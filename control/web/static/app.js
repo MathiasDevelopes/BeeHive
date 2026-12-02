@@ -390,10 +390,13 @@ function SetupTab({ w }) {
           <${Action} worker=${w.name} path="mode" body=${{ mode: "setup" }} label="Enter setup mode" icon="wrench" kind="btn-primary" small disabled=${setup} />
         <//>
         <${Step} done=${s.build_present} title="Download Roblox">
-          <p>Open the Screen tab and press Download Roblox in Cordial. It checks Roblox's own signature before keeping the build.</p>
+          <p>Open the Screen tab and untick View only. In Cordial, open the ☰ menu (top right) → Preferences → Roblox,
+             and press Download Roblox on the "Roblox build" row. It checks Roblox's own signature before keeping the
+             build. (Cordial won't download in the background here, so updates are also done from this page.)</p>
         <//>
         <${Step} done=${s.session_saved} title="Sign in">
-          <p>Still on the Screen tab, sign in to the account this worker plays. The session stays in this worker's data volume.</p>
+          <p>Close Preferences and press the big Roblox button: the game opens in this setup desktop. Sign in to the
+             account this worker plays, then close the game. The session stays in this worker's data volume.</p>
         <//>
         <${Step} done=${!setup && s.session_saved} title="Back to run mode">
           <p>Roblox starts fullscreen and joins Bee Swarm Simulator. Then pick fields and patterns in the Macro tab.</p>
