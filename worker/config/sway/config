@@ -1,12 +1,16 @@
 # Setup-mode compositor: one headless output, nothing else.
 # The agent starts sway, then wayvnc on 127.0.0.1, then Cordial's launcher.
+#
+# No fullscreen rules: tiled, Cordial's window already fills the output, and
+# its dialogs ("Set up Roblox", Settings) must stay floating on top of it.
+# Forcing them fullscreen hid them while they held focus, which greyed out the
+# launcher and made its menus close as soon as they opened.
 output HEADLESS-1 resolution 1280x800 position 0,0 bg #101418 solid_color
 default_border none
-default_floating_border none
+default_floating_border normal 2
 focus_follows_mouse no
+focus_on_window_activation focus
 xwayland disable
 bar {
     mode invisible
 }
-# fullscreen everything Cordial opens so it fits the VNC view
-for_window [app_id=".*"] fullscreen enable
