@@ -1,0 +1,787 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: beehive <beehive@localhost>
+Date: Wed, 2 Dec 2026 17:57:22 +0000
+Subject: [PATCH] beehive: Linux/X11 platform backend
+
+Run Fuzzy on Linux inside a beehive worker: Roblox (Cordial) fullscreen on
+Xvfb, input over XTEST, windows found through Xlib, and client start/join/
+close delegated to the worker agent's local socket. Game logic written for
+the Windows client follows WINDOWS_UI, which is also true on Linux.
+---
+ src/gui.py                                 |   2 +
+ src/modules/app.py                         |   6 +-
+ src/modules/controls/keyboard.py           |   5 +
+ src/modules/controls/mouse.py              |  22 +-
+ src/modules/macro/collectibles.py          |   7 +-
+ src/modules/macro/hive.py                  |  21 +-
+ src/modules/macro/quests.py                |   3 +-
+ src/modules/macro/rejoin.py                |   9 +-
+ src/modules/misc/appManager.py             |  41 ++-
+ src/modules/misc/imageManipulation.py      |   3 +-
+ src/modules/misc/messageBox.py             |  10 +
+ src/modules/platformLinux.py               | 274 +++++++++++++++++++++
+ src/modules/reports/buffs.py               |   3 +-
+ src/modules/submacros/hasteCompensation.py |   3 +-
+ 14 files changed, 382 insertions(+), 27 deletions(-)
+ create mode 100644 src/modules/platformLinux.py
+
+diff --git a/src/gui.py b/src/gui.py
+index b9220fd..cafc130 100644
+--- a/src/gui.py
++++ b/src/gui.py
+@@ -589,6 +589,8 @@ def configureToolRuntime(logger=None, status=None, presence=None, ssa_command=No
+ def openLogFolder():
+     if sys.platform == "win32":
+         os.startfile(logModule.getLogDir())
++    elif sys.platform.startswith("linux"):
++        return logModule.getLogDir() #headless: nothing to open it with
+     else:
+         subprocess.call(["open", logModule.getLogDir()])
+ 
+diff --git a/src/modules/app.py b/src/modules/app.py
+index d7737f7..8b05db0 100644
+--- a/src/modules/app.py
++++ b/src/modules/app.py
+@@ -139,6 +139,8 @@ def runApp(macroTarget):
+         if sys.platform == "win32":
+             ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS)
+             return
++        if sys.platform.startswith("linux"):
++            return #a container has no sleep to hold off
+         if standbyCaffeinateProc is None:
+             return
+         if standbyCaffeinateProc.poll() is None:
+@@ -155,6 +157,8 @@ def runApp(macroTarget):
+ 
+     def startStandbyKeepAwake():
+         nonlocal standbyCaffeinateProc
++        if sys.platform.startswith("linux"):
++            return True
+         if sys.platform == "win32":
+             #applies to the calling thread until stopStandbyKeepAwake runs on it
+             return bool(ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED))
+@@ -1006,7 +1010,7 @@ def runApp(macroTarget):
+             # Closing Roblox on Windows shows no pop-up, and the macro kept sending keys to other windows for
+             # almost three minutes. A rejoin closes Roblox itself, and a new macro may not have opened it yet.
+             # It runs during the pop-up's 5 minute pause, since only the replacement macro's own window counts.
+-            if sys.platform == "win32":
++            if sys.platform == "win32" or sys.platform.startswith("linux"):
+                 if appManager.hasRobloxWindow():
+                     robloxWindowSeenBy, robloxWindowMisses = macroProc, 0
+                 elif robloxWindowSeenBy is macroProc and status.value != "rejoining":
+diff --git a/src/modules/controls/keyboard.py b/src/modules/controls/keyboard.py
+index fd5d018..11559ce 100644
+--- a/src/modules/controls/keyboard.py
++++ b/src/modules/controls/keyboard.py
+@@ -34,6 +34,11 @@ if sys.platform == "win32":
+         return wrapper
+     keys.keyDown = _pageKeys(keys.keyDown, False)
+     keys.keyUp = _pageKeys(keys.keyUp, True)
++elif sys.platform.startswith("linux"):
++    #pyautogui sends X keysyms through XTEST, which Cordial's X11 backend reads like real keys
++    from modules import platformLinux
++    platformLinux.guardPyautogui()
++    keys = pag
+ else:
+     from modules.misc.appManager import useSessionEventTap
+     useSessionEventTap()
+diff --git a/src/modules/controls/mouse.py b/src/modules/controls/mouse.py
+index 2830069..da71763 100644
+--- a/src/modules/controls/mouse.py
++++ b/src/modules/controls/mouse.py
+@@ -6,12 +6,16 @@ from pynput.mouse import Button, Controller
+ from modules.controls.sleep import heartbeat
+ 
+ IS_WINDOWS = sys.platform == "win32"
++IS_LINUX = sys.platform.startswith("linux")
+ if IS_WINDOWS:
+     import ctypes
+     from modules.misc.appManager import robloxWindowGone
+     MOUSEEVENTF_MOVE = 0x0001
+     MOUSEEVENTF_WHEEL = 0x0800
+     MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x0002, 0x0004
++elif IS_LINUX:
++    from modules import platformLinux
++    platformLinux.guardPyautogui()
+ else:
+     import Quartz
+     from modules.misc.appManager import useSessionEventTap
+@@ -49,6 +53,12 @@ def postLeftButton(eventType):
+         ctypes.windll.user32.mouse_event(MOUSEEVENTF_LEFTDOWN if eventType == "down" else MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+         time.sleep(pag.PAUSE)
+         return
++    if IS_LINUX:
++        if eventType == "down" and platformLinux.robloxWindowGone():
++            return
++        (pag.mouseDown if eventType == "down" else pag.mouseUp)(_pause=False)
++        time.sleep(pag.PAUSE)
++        return
+     event = Quartz.CGEventCreateMouseEvent(None, eventType, tuple(pag.position()), Quartz.kCGMouseButtonLeft)
+     Quartz.CGEventSetIntegerValueField(event, Quartz.kCGMouseEventClickState, 1)
+     Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
+@@ -57,10 +67,10 @@ def postLeftButton(eventType):
+ #send a single press/release; posting through both pynput and pyautogui doubled every event
+ def mouseDown():
+     if virtual_display.active(): virtual_display.state(require_window=True)
+-    postLeftButton("down" if IS_WINDOWS else Quartz.kCGEventLeftMouseDown)
++    postLeftButton("down" if IS_WINDOWS or IS_LINUX else Quartz.kCGEventLeftMouseDown)
+ 
+ def mouseUp():
+-    postLeftButton("up" if IS_WINDOWS else Quartz.kCGEventLeftMouseUp)
++    postLeftButton("up" if IS_WINDOWS or IS_LINUX else Quartz.kCGEventLeftMouseUp)
+ 
+ def moveBy(x = 0,y = 0, pause=True):
+     if virtual_display.active(): virtual_display.state(require_window=True)
+@@ -74,6 +84,10 @@ def rightDragBy(x, y):
+         #Roblox reads relative motion while the right button is held, so absolute moves don't turn the camera
+         ctypes.windll.user32.mouse_event(MOUSEEVENTF_MOVE, int(x), int(y), 0, 0)
+         return
++    if IS_LINUX:
++        #same as Windows: Roblox turns the camera from relative motion while the right button is held
++        platformLinux.relativeMotion(x, y)
++        return
+     currentX, currentY = pag.position()
+     event = Quartz.CGEventCreateMouseEvent(
+         None, Quartz.kCGEventRightMouseDragged,
+@@ -123,9 +137,9 @@ def dragTo(x, y, duration=0.6, button="left"):
+         pag.dragTo(gx, gy, duration, button=button)
+         return
+ 
+-    if IS_WINDOWS:
++    if IS_WINDOWS or IS_LINUX:
+         # a press while Roblox has no window would land on whatever is in front
+-        if robloxWindowGone():
++        if (platformLinux.robloxWindowGone() if IS_LINUX else robloxWindowGone()):
+             return
+         mouseDown()
+         try:
+diff --git a/src/modules/macro/collectibles.py b/src/modules/macro/collectibles.py
+index 1802df8..54fb6b3 100644
+--- a/src/modules/macro/collectibles.py
++++ b/src/modules/macro/collectibles.py
+@@ -21,6 +21,7 @@ from modules.macro.game_data import (
+ from modules.screen.imageSearch import captureRegionBGR, locateImageInScreen, locateImageOnScreen, locateTransparentImageOnScreen
+ from modules.screen.screenshot import mssScreenshot
+ from modules.macro.events import BUFF_BAND_HEIGHT
++from modules.platformLinux import WINDOWS_UI #beehive: the Linux client behaves like the Windows one
+ 
+ # Fields the Wind Shrine can boost, checked in this order (first match wins).
+ # A field is only searched for when its images/buffs/winds_<field> icon exists.
+@@ -118,10 +119,10 @@ class CollectiblesMixin:
+ 
+         # Windows draws the item picker at the same pixel size at every resolution; only its centre moves.
+         def shrineScaleX(value):
+-            return value if sys.platform == "win32" else math.floor(value * (self.robloxWindow.mw / 1920))
++            return value if WINDOWS_UI else math.floor(value * (self.robloxWindow.mw / 1920))
+ 
+         def shrineScaleY(value):
+-            return value if sys.platform == "win32" else math.floor(value * (self.robloxWindow.mh / 1080))
++            return value if WINDOWS_UI else math.floor(value * (self.robloxWindow.mh / 1080))
+ 
+         def clickWindShrineDialogsUntilGone():
+             dialogImg = self.adjustImage("./images/menu", "dialog")
+@@ -249,7 +250,7 @@ class CollectiblesMixin:
+ 
+         if not foundItem:
+             self.logger.webhook("", f"Wind Shrine offering failed: could not find {item.title()} in shrine selector", "red", "screen")
+-            if sys.platform == "win32":
++            if WINDOWS_UI:
+                 # E leaves the picker open on Windows. Click Cancel, then the message that follows it.
+                 mouse.moveTo(selectorCenterX + 78, selectorCenterY + 127)
+                 mouse.click()
+diff --git a/src/modules/macro/hive.py b/src/modules/macro/hive.py
+index 5a021dc..481c2ac 100644
+--- a/src/modules/macro/hive.py
++++ b/src/modules/macro/hive.py
+@@ -10,6 +10,7 @@ from modules.misc.imageManipulation import pillowToCv2
+ from modules.screen.imageSearch import locateImageOnScreen
+ from modules.screen.screenshot import mssScreenshot, mssScreenshotNP
+ from modules.screen import virtual_display
++from modules.platformLinux import WINDOWS_UI #beehive: the Linux client behaves like the Windows one
+ 
+ 
+ def formatHoney(n):
+@@ -91,7 +92,7 @@ class HiveMixin:
+             # Right after a claim the player can be just off the front of the pad, where there is no prompt and E
+             # does nothing. With pollen left, honey still trickles in, so nothing below notices until the time
+             # limit. Step forward until a honey prompt shows. Resetting instead would throw the pollen away.
+-            if bypass and sys.platform == "win32":
++            if bypass and WINDOWS_UI:
+                 for step in range(5):
+                     prompt = self.getTextBesideE()
+                     if any(word in prompt for word in ("mak", "stop", "pollen", "flower", "field")):
+@@ -442,7 +443,7 @@ class HiveMixin:
+             x = self.robloxWindow.mx+250
+             y = self.robloxWindow.my+110
+             # on Windows the close button reaches 90 pixels below the top of this area
+-            res = locateImageOnScreen(stickerBookImg, x, y, 100, 100 if sys.platform == "win32" else 80, 0.8)
++            res = locateImageOnScreen(stickerBookImg, x, y, 100, 100 if WINDOWS_UI else 80, 0.8)
+             if res:
+                 if is_stopped():
+                     return _finish_reset(False)
+@@ -612,7 +613,7 @@ class HiveMixin:
+     def stepBackAfterClaim(self):
+         # On Windows the walk ends no more than about 4 studs inside the front of the pad, so this step
+         # often took the player off it, where the convert that follows can't start.
+-        if sys.platform != "win32":
++        if not WINDOWS_UI:
+             self.walkStuds("s", 4)
+ 
+     def walkStudsAsyncThen(self, async_key, async_studs, sync_key, sync_studs):
+@@ -677,7 +678,7 @@ class HiveMixin:
+         # On Windows a text read takes about a second, long enough to walk past an open pad. While
+         # walking, only read when the E key is up and the images haven't shown that the hive is taken.
+         # A standing check always reads, since a Roblox pop-up can cover the E key and part of the prompt.
+-        if walking and sys.platform == "win32":
++        if walking and WINDOWS_UI:
+             if self.occupiedHiveImageVisible() or not self.isBesideEImage("ebutton"):
+                 return False
+             # Stand still for the read. Walking on, the player reaches the next pad, and the next step
+@@ -697,7 +698,7 @@ class HiveMixin:
+     def occupiedHivePromptVisible(self, walking=False):
+         if self.occupiedHiveImageVisible():
+             return True
+-        if walking and sys.platform == "win32":
++        if walking and WINDOWS_UI:
+             if not self.isBesideEImage("ebutton"):
+                 return False
+             self.keyboard.releaseMovement()
+@@ -765,7 +766,7 @@ class HiveMixin:
+                     return 0
+                 if time.monotonic() >= deadline or not self.anyHivePromptVisible(walking=True):
+                     break
+-                if sys.platform == "win32":
++                if WINDOWS_UI:
+                     self.keyboard.keyDown(direction, False)  # a text read stops the walk
+                 time.sleep(0.01)
+             # Walk until the next pad's claim/occupied prompt appears.
+@@ -775,7 +776,7 @@ class HiveMixin:
+                 if time.monotonic() >= deadline:
+                     self.logger.webhook("", f"Hive {slot} prompt not seen", "orange")
+                     break
+-                if sys.platform == "win32":
++                if WINDOWS_UI:
+                     self.keyboard.keyDown(direction, False)
+                 if self.claimHivePromptVisible(walking=True):
+                     self.keyboard.keyUp("a", False)
+@@ -903,7 +904,7 @@ class HiveMixin:
+         # On Windows the 3D view scales with the window height around its centre, so use the band a 16:9 window
+         # of this height would have. At 4:3, pad 1 was rejected, pad 5 read as 6, and pad 6 is out of view.
+         view_w, view_left = band_w, 0.0
+-        if sys.platform == "win32":
++        if WINDOWS_UI:
+             view_w = band_w * (16 * self.robloxWindow.mh) / (9 * self.robloxWindow.mw)
+             view_left = (band_w - view_w) / 2
+         min_area = 0.00004 * view_w ** 2  # small enough for a head half-covered by another player
+@@ -924,7 +925,7 @@ class HiveMixin:
+             pad = ((xs[top] - view_left) / view_w - first_pad) / pad_pitch
+             if 0 <= round(pad) <= 5 and abs(pad - round(pad)) < 0.4:
+                 slots.add(6 - round(pad))
+-        if sys.platform == "win32" and pad6ArrowHeadHidden(
++        if WINDOWS_UI and pad6ArrowHeadHidden(
+                 bgr, self.robloxWindow.mw, self.robloxWindow.mh,
+                 int(self.robloxWindow.mw * 0.01), int(self.robloxWindow.mh * 0.12)):
+             slots.add(6)
+@@ -984,7 +985,7 @@ class HiveMixin:
+             available = self.detectOpenHiveSlotsFromSpawn()
+             # Some Windows joins start with the camera facing straight away from the hives, and the spin check
+             # above never matches at spawn. A pad is always open here, so seeing none means look behind.
+-            if not available and sys.platform == "win32":
++            if not available and WINDOWS_UI:
+                 for turn in range(2): # turn round, and back again if that shows nothing either
+                     for _ in range(4):
+                         self.keyboard.press(".")
+diff --git a/src/modules/macro/quests.py b/src/modules/macro/quests.py
+index f17693a..ca9cd58 100644
+--- a/src/modules/macro/quests.py
++++ b/src/modules/macro/quests.py
+@@ -19,6 +19,7 @@ from modules.quest_planning import (make_quest_objectives, objective_matches_tex
+                                     quest_item, FIXED_LINE_GIVERS, QUEST_ITEMS)
+ from modules.screen.imageSearch import locateImageOnScreen
+ from modules.screen.screenshot import mssScreenshot, mssScreenshotNP, mssScreenshotPillowRGBA
++from modules.platformLinux import WINDOWS_UI #beehive: the Linux client behaves like the Windows one
+ 
+ 
+ # What the OCR tends to read in place of the number at the end of a numbered title ("Star Journey 3").
+@@ -1009,7 +1010,7 @@ class QuestMixin:
+         try:
+             titleFile = f"./images/quest/{questGiver}-{self.robloxWindow.display_type}.png"
+             # Windows draws some of these names larger than the macOS 1x files, so it has its own crops
+-            if sys.platform == "win32" and os.path.exists(f"./images/quest/{questGiver}-windows.png"):
++            if WINDOWS_UI and os.path.exists(f"./images/quest/{questGiver}-windows.png"):
+                 titleFile = f"./images/quest/{questGiver}-windows.png"
+             questGiverImg = Image.open(titleFile).convert('RGBA')
+             questGiverTemplates.extend(buildScaledTemplates(questGiverImg, primaryScales, self.robloxWindow.display_type))
+diff --git a/src/modules/macro/rejoin.py b/src/modules/macro/rejoin.py
+index 59fb3d8..f58166d 100644
+--- a/src/modules/macro/rejoin.py
++++ b/src/modules/macro/rejoin.py
+@@ -21,6 +21,7 @@ from modules.macro.game_data import (
+ from modules.screen.color_check import percent_pixels_similar_to_color
+ from modules.screen.imageSearch import locateImageOnScreen
+ from modules.screen.screenshot import mssScreenshot
++from modules.platformLinux import WINDOWS_UI #beehive: the Linux client behaves like the Windows one
+ 
+ 
+ class RejoinMixin:
+@@ -262,7 +263,7 @@ class RejoinMixin:
+         # On Windows and on macOS below 11 (where ocr.py uses EasyOCR) loading the text engine can take
+         # most of a minute. Left to the join loop's first read, it uses up the load time limit and the
+         # loading screen passes unseen.
+-        if sys.platform == "win32" or ocr.mac_version < (10, 16):
++        if WINDOWS_UI or ocr.mac_version < (10, 16):
+             ocr.loadOcrEngine()
+ 
+         # Retry each configured private server in failover order, then use a
+@@ -344,10 +345,10 @@ class RejoinMixin:
+             # loading screen can be up for only 2, so it is also watched on its own thread.
+             watchedLoad = threading.Event()
+             watchFinished = self._loadWatchFinished = threading.Event()
+-            if sys.platform == "win32":
++            if WINDOWS_UI:
+                 threading.Thread(target=self._watchLoadingScreen, args=(watchedLoad, watchFinished), daemon=True).start()
+             # Joins from a closed Roblox have taken up to 43 seconds on Windows.
+-            loadTimeout = 60 if sys.platform == "win32" else 36
++            loadTimeout = 60 if WINDOWS_UI else 36
+             while not is_stopped() and time.time() - loadStartTime < loadTimeout and not watchedLoad.is_set():
+                 if joinPS and self.skipServer is not None and self.skipServer.value == 1:
+                     self.skipServer.value = 0
+@@ -589,7 +590,7 @@ class RejoinMixin:
+             else:
+                 # The convert itself can travel (Auto Field Boost), and it starts on the claimed pad. Without
+                 # this, Windows walked to the cannon as if the hive had never been found, and missed it.
+-                if sys.platform == "win32":
++                if WINDOWS_UI:
+                     self.cannonFromHive = True
+                 self.convert(bypass=True)
+             self.cannonFromHive = True
+diff --git a/src/modules/misc/appManager.py b/src/modules/misc/appManager.py
+index 546e412..d97e7ed 100644
+--- a/src/modules/misc/appManager.py
++++ b/src/modules/misc/appManager.py
+@@ -6,7 +6,8 @@ import time
+ import pyautogui as pag
+ from modules.screen import virtual_display
+ IS_WINDOWS = sys.platform == "win32"
+-if not IS_WINDOWS:
++IS_LINUX = sys.platform.startswith("linux")
++if sys.platform == "darwin":
+     from AppKit import NSWorkspace
+ mw,mh = pag.size()
+ 
+@@ -378,6 +379,44 @@ if IS_WINDOWS:
+     getWindowSize = getWindowSizeWin
+     enterRobloxFullscreen = enterRobloxFullscreenWin
+     missingPermissions = missingPermissionsWin
++elif IS_LINUX:
++    # beehive: Roblox runs under Cordial on the worker's X display, owned by the agent
++    from modules import platformLinux
++
++    def openAppLinux(app="Roblox"):
++        if not platformLinux.hasRobloxWindow():
++            return False
++        return platformLinux.focusRoblox()
++
++    def isAppOpenLinux(app="roblox"):
++        return platformLinux.clientRunning()
++
++    def isAppFocusedLinux(app="Roblox"):
++        return platformLinux.isRobloxFocused()
++
++    def closeAppLinux(app):
++        platformLinux.closeClient()
++
++    def getWindowSizeLinux(windowName):
++        return platformLinux.windowBounds()
++
++    def enterRobloxFullscreenLinux():
++        # Cordial is started fullscreen on a display of exactly the game's size
++        return
++
++    def missingPermissionsLinux():
++        return []
++
++    hasRobloxWindow = platformLinux.hasRobloxWindow
++    robloxWindowGone = platformLinux.robloxWindowGone
++    openApp = openAppLinux
++    isAppOpen = isAppOpenLinux
++    isAppFocused = isAppFocusedLinux
++    openDeeplink = platformLinux.openDeeplink
++    closeApp = closeAppLinux
++    getWindowSize = getWindowSizeLinux
++    enterRobloxFullscreen = enterRobloxFullscreenLinux
++    missingPermissions = missingPermissionsLinux
+ else:
+     # Set the functions to use macOS implementations
+     openApp = openAppMac
+diff --git a/src/modules/misc/imageManipulation.py b/src/modules/misc/imageManipulation.py
+index 4cf7724..99e6135 100644
+--- a/src/modules/misc/imageManipulation.py
++++ b/src/modules/misc/imageManipulation.py
+@@ -4,6 +4,7 @@ import os
+ import sys
+ from functools import lru_cache
+ from PIL import Image
++from modules.platformLinux import WINDOWS_UI #beehive: the Linux client behaves like the Windows one
+ 
+ 
+ class ImageHash:
+@@ -54,7 +55,7 @@ def _loadImage(folder, imageName, display_type):
+             found[res] = x
+     #"windows" files are 1x crops from Windows screenshots, which only Windows may use
+     windows = found.pop("windows", None)
+-    if windows and sys.platform == "win32":
++    if windows and WINDOWS_UI:
+         return pillowToCv2(Image.open(f"{folder}/{windows}"))
+     if not found:
+         return None
+diff --git a/src/modules/misc/messageBox.py b/src/modules/misc/messageBox.py
+index e254b0d..36227da 100644
+--- a/src/modules/misc/messageBox.py
++++ b/src/modules/misc/messageBox.py
+@@ -18,6 +18,11 @@ def msgBox(title, text):
+     if sys.platform == "win32":
+         _windowsBox(title, text, MB_OK)
+         return
++    if sys.platform.startswith("linux"):
++        #no desktop to show it on; the worker agent forwards it to the control plane
++        from modules import platformLinux
++        platformLinux.notify(title, text)
++        return
+     # StandardAdditions can display the dialog from osascript without targeting
+     # System Events, so it needs no Automation permission.
+     script = f'''display dialog "{_escapeAppleScript(text)}" with title "{_escapeAppleScript(title)}"'''
+@@ -28,6 +33,11 @@ def msgBoxOkCancel(title, text):
+     #message box with OK/Cancel buttons and callback functions
+     if sys.platform == "win32":
+         return _windowsBox(title, text, MB_OKCANCEL) == IDOK
++    if sys.platform.startswith("linux"):
++        #nobody can answer a dialog in a worker: report it and take the safe answer
++        from modules import platformLinux
++        platformLinux.notify(title, f"{text}\n(answered Cancel automatically)")
++        return False
+     
+     #appleScript
+     script = f'''
+diff --git a/src/modules/platformLinux.py b/src/modules/platformLinux.py
+new file mode 100644
+index 0000000..e714b79
+--- /dev/null
++++ b/src/modules/platformLinux.py
+@@ -0,0 +1,274 @@
++"""Linux backend for Fuzzy Macro inside a beehive worker.
++
++beehive runs Roblox (through Cordial) fullscreen on its own X display, Xvfb, and
++the worker's agent owns the client process. So on Linux:
++
++* windows are found and focused through Xlib, with no window manager needed;
++* input goes through the XTEST extension (pyautogui does the same for most
++  calls; this module adds what pyautogui lacks: relative pointer motion for
++  camera turns);
++* starting, joining and closing Roblox are requests to the agent over its local
++  Unix socket, because the agent restarts the client and keeps its state.
++
++Game behaviour follows the Windows branches (WINDOWS_UI): the client draws the
++desktop UI at 1920x1080 with no title bar, the same as Windows fullscreen.
++"""
++
++import http.client
++import json
++import os
++import socket
++import sys
++import threading
++import time
++
++IS_LINUX = sys.platform.startswith("linux")
++IS_WINDOWS = sys.platform == "win32"
++# Game-logic branches written for the Windows client also hold for the Linux one.
++WINDOWS_UI = IS_WINDOWS or IS_LINUX
++
++AGENT_SOCKET = os.environ.get("BEEHIVE_AGENT_SOCKET", "/tmp/beehive/agent.sock")
++AGENT_TOKEN = os.environ.get("BEEHIVE_LOCAL_TOKEN", "")
++WINDOW_HINTS = tuple(
++    hint.strip().lower()
++    for hint in os.environ.get("BEEHIVE_ROBLOX_WINDOW_HINTS", "roblox,cordial").split(",")
++    if hint.strip()
++)
++CLIENT_PROCESS_NAMES = ("cordial-run",)
++
++_local = threading.local()
++
++
++def _display():
++    """One Xlib connection per thread; Xlib connections are not thread-safe."""
++    conn = getattr(_local, "display", None)
++    if conn is None:
++        from Xlib import display as xdisplay
++        conn = xdisplay.Display()
++        _local.display = conn
++    return conn
++
++
++def _windowText(window):
++    parts = []
++    try:
++        name = window.get_wm_name()
++        if name:
++            parts.append(name if isinstance(name, str) else name.decode("utf-8", "replace"))
++    except Exception:
++        pass
++    try:
++        cls = window.get_wm_class()
++        if cls:
++            parts.extend(cls)
++    except Exception:
++        pass
++    return " ".join(parts).lower()
++
++
++def _walk(window, depth=0):
++    """Viewable windows under window, depth first; Cordial's surface can sit under a wrapper."""
++    from Xlib import X
++    try:
++        children = window.query_tree().children
++    except Exception:
++        return
++    for child in children:
++        try:
++            attrs = child.get_attributes()
++        except Exception:
++            continue
++        if attrs.map_state != X.IsViewable:
++            continue
++        yield child
++        if depth < 2:
++            yield from _walk(child, depth + 1)
++
++
++def robloxWindows():
++    """Viewable Roblox windows, largest first, as (window, x, y, w, h) in root coordinates."""
++    d = _display()
++    root = d.screen().root
++    found = []
++    for window in _walk(root):
++        text = _windowText(window)
++        if not text or not any(hint in text for hint in WINDOW_HINTS):
++            continue
++        try:
++            geo = window.get_geometry()
++            pos = window.translate_coords(root, 0, 0)
++            x, y = -pos.x, -pos.y
++        except Exception:
++            continue
++        if geo.width >= 200 and geo.height >= 200:
++            found.append((window, x, y, geo.width, geo.height))
++    found.sort(key=lambda item: item[3] * item[4], reverse=True)
++    return found
++
++
++def screenSize():
++    screen = _display().screen()
++    return screen.width_in_pixels, screen.height_in_pixels
++
++
++def clientRunning():
++    """True while a Cordial runtime process exists in this container."""
++    for pid in os.listdir("/proc"):
++        if not pid.isdigit():
++            continue
++        try:
++            with open(f"/proc/{pid}/comm", "r") as f:
++                if f.read().strip() in CLIENT_PROCESS_NAMES:
++                    return True
++        except OSError:
++            continue
++    return False
++
++
++def hasRobloxWindow():
++    return bool(robloxWindows())
++
++
++def robloxWindowGone():
++    return not robloxWindows()
++
++
++def focusRoblox():
++    """Give the Roblox window X input focus. Without a window manager nothing else does."""
++    from Xlib import X
++    windows = robloxWindows()
++    if not windows:
++        return False
++    d = _display()
++    window = windows[0][0]
++    try:
++        window.raise_window()
++        window.set_input_focus(X.RevertToParent, X.CurrentTime)
++        d.sync()
++    except Exception:
++        return False
++    return True
++
++
++def isRobloxFocused():
++    windows = robloxWindows()
++    if not windows:
++        return False
++    try:
++        focus = _display().get_input_focus().focus
++    except Exception:
++        return False
++    ids = {w[0].id for w in windows}
++    while focus and getattr(focus, "id", None):
++        if focus.id in ids:
++            return True
++        try:
++            focus = focus.query_tree().parent
++        except Exception:
++            return False
++    return False
++
++
++def windowBounds():
++    windows = robloxWindows()
++    if windows:
++        _, x, y, w, h = windows[0]
++        return x, y, w, h
++    w, h = screenSize()
++    return 0, 0, w, h
++
++
++def relativeMotion(dx, dy):
++    """Move the pointer by (dx, dy) as relative motion, which Roblox reads for camera turns."""
++    from Xlib import X
++    from Xlib.ext import xtest
++    d = _display()
++    xtest.fake_input(d, X.MotionNotify, detail=True, x=int(dx), y=int(dy))
++    d.sync()
++
++
++# ---- pyautogui thread safety ----
++# pyautogui's X11 backend sends every call over one module-level Xlib connection.
++# Xlib connections are not thread-safe, and Fuzzy calls pyautogui from several
++# threads (macro, hotkeys, haste compensation), so replies get mixed up
++# ("Expected reply for request 17, but got 43") and the app dies. Serialise them.
++
++_pyautoguiLock = threading.RLock()
++_pyautoguiGuarded = False
++_X11_CALLS = ("_position", "_size", "_vscroll", "_hscroll", "_scroll", "_click", "_mouse_is_swapped",
++              "_moveTo", "_mouseDown", "_mouseUp", "_keyDown", "_keyUp")
++
++
++def guardPyautogui():
++    global _pyautoguiGuarded
++    if _pyautoguiGuarded or not IS_LINUX:
++        return
++    import functools
++    import pyautogui._pyautogui_x11 as x11
++
++    def locked(fn):
++        @functools.wraps(fn)
++        def wrapper(*args, **kwargs):
++            with _pyautoguiLock:
++                return fn(*args, **kwargs)
++        return wrapper
++
++    for name in _X11_CALLS:
++        fn = getattr(x11, name, None)
++        if fn is not None:
++            setattr(x11, name, locked(fn))
++    _pyautoguiGuarded = True
++
++
++# ---- agent requests ----
++
++class _UnixHTTPConnection(http.client.HTTPConnection):
++    def __init__(self, path, timeout=10):
++        super().__init__("localhost", timeout=timeout)
++        self._path = path
++
++    def connect(self):
++        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
++        sock.settimeout(self.timeout)
++        sock.connect(self._path)
++        self.sock = sock
++
++
++def agentRequest(method, path, body=None, timeout=10):
++    """Call the worker agent. Returns the decoded JSON reply, or None when the agent is unreachable."""
++    payload = json.dumps(body).encode() if body is not None else None
++    headers = {"Content-Type": "application/json", "X-Beehive-Local-Token": AGENT_TOKEN}
++    try:
++        conn = _UnixHTTPConnection(AGENT_SOCKET, timeout=timeout)
++        conn.request(method, path, body=payload, headers=headers)
++        resp = conn.getresponse()
++        data = resp.read()
++        conn.close()
++    except OSError as e:
++        print(f"[beehive] agent unreachable at {AGENT_SOCKET}: {e}")
++        return None
++    try:
++        return json.loads(data or b"{}")
++    except ValueError:
++        return None
++
++
++def openDeeplink(link):
++    agentRequest("POST", "/local/client/join", {"link": str(link)})
++
++
++def closeClient():
++    agentRequest("POST", "/local/client/stop", {})
++    deadline = time.monotonic() + 15
++    while clientRunning() and time.monotonic() < deadline:
++        time.sleep(0.2)
++
++
++def startClient():
++    agentRequest("POST", "/local/client/start", {})
++
++
++def notify(title, text):
++    """Fuzzy's message boxes become agent events (shown in the control plane) and log lines."""
++    print(f"[beehive] {title}: {text}", file=sys.stderr)
++    agentRequest("POST", "/local/event", {"kind": "fuzzy.message", "title": str(title), "text": str(text)}, timeout=3)
+diff --git a/src/modules/reports/buffs.py b/src/modules/reports/buffs.py
+index aecf3a0..8164e04 100644
+--- a/src/modules/reports/buffs.py
++++ b/src/modules/reports/buffs.py
+@@ -10,6 +10,7 @@ from modules.screen.imageSearch import locateTransparentImage
+ from modules.screen.ocr import ocrRead
+ from modules.screen.robloxWindow import RobloxWindowBounds
+ from modules.screen.screenshot import mssScreenshotNP
++from modules.platformLinux import WINDOWS_UI #beehive: the Linux client behaves like the Windows one
+ 
+ 
+ NATRO_BUFF_CHARACTER_TEMPLATES = {
+@@ -457,7 +458,7 @@ class BuffDetector():
+             for attempt in range(3):
+                 if ownScreen and attempt > 0:
+                     screen = self.screenshotBuffArea()
+-                if buff == "blessing" and colourMatch and sys.platform == "win32":
++                if buff == "blessing" and colourMatch and WINDOWS_UI:
+                     iconX = self.findBlessingIconWindows(screen)
+                     res = None if iconX is None else (1.0, (iconX, 0))
+                 else:
+diff --git a/src/modules/submacros/hasteCompensation.py b/src/modules/submacros/hasteCompensation.py
+index 1e56a07..20b3eb0 100644
+--- a/src/modules/submacros/hasteCompensation.py
++++ b/src/modules/submacros/hasteCompensation.py
+@@ -8,6 +8,7 @@ from modules import bitmap_matcher
+ from modules.screen.robloxWindow import RobloxWindowBounds
+ from modules.screen.screenshot import mssScreenshotPillowRGBA
+ from modules.reports.buffs import NATRO_BUFF_CHARACTER_TEMPLATES
++from modules.platformLinux import WINDOWS_UI #beehive: the Linux client behaves like the Windows one
+ 
+ class HasteCompensationRevamped():
+     def __init__(self, robloxWindow: RobloxWindowBounds, baseMoveSpeed):
+@@ -43,7 +44,7 @@ class HasteCompensationRevamped():
+         # On Windows a plain white line also matches hive art, pads and name tags far from the buffs,
+         # so haste is recognised by the running figure on its icon instead.
+         self.hasteFigure = None
+-        if sys.platform == "win32" and not self.robloxWindow.isRetina:
++        if WINDOWS_UI and not self.robloxWindow.isRetina:
+             self.hasteFigure = self._loadHasteFigure()
+ 
+         self.prevHaste = 0

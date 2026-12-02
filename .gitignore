@@ -1,0 +1,6 @@
+.env
+secrets/*
+!secrets/.gitkeep
+.work/
+__pycache__/
+*.pyc

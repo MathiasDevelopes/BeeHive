@@ -1,0 +1,344 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: beehive <beehive@localhost>
+Date: Wed, 2 Dec 2026 18:00:02 +0000
+Subject: [PATCH] beehive: headless web UI, control API, pinned updates
+
+FUZZY_HEADLESS=1 serves the UI on FUZZY_BIND:FUZZY_PORT without opening a
+browser, never exits when the last tab closes, and uses relative URLs so it
+works behind a path prefix. FUZZY_API_TOKEN enables /beehive/api (status,
+logs, start, stop, pause, resume). FUZZY_DISABLE_SELF_UPDATE=1 turns off the
+in-app updater, since the image pins the macro.
+---
+ src/gui.py                                 | 150 +++++++++++++++++++++
+ src/webapp/index.html                      |   3 +-
+ src/webapp/scripts/memory-match-rewards.js |  80 +++++------
+ src/webapp/scripts/report-buffs.js         |   2 +-
+ src/webapp/scripts/tabs/boost.js           |   8 +-
+ 5 files changed, 197 insertions(+), 46 deletions(-)
+
+diff --git a/src/gui.py b/src/gui.py
+index cafc130..3cf6d0c 100644
+--- a/src/gui.py
++++ b/src/gui.py
+@@ -1409,6 +1409,13 @@ def syncToolSession(session_id):
+ 
+ @eel.expose
+ def update():
++    if os.environ.get("FUZZY_DISABLE_SELF_UPDATE") == "1":
++        #beehive: the image pins Fuzzy and its patches; update by rebuilding the image
++        try:
++            eel.updateButtonReset()()
++        except Exception:
++            pass
++        return
+     def send_update_progress(percent, message):
+         try:
+             eel.updateProgress(percent, message)()
+@@ -1435,6 +1442,13 @@ def update():
+ 
+ @eel.expose
+ def updateFromHash(commit_hash):
++    if os.environ.get("FUZZY_DISABLE_SELF_UPDATE") == "1":
++        #beehive: the image pins Fuzzy and its patches; update by rebuilding the image
++        try:
++            eel.updateButtonReset()()
++        except Exception:
++            pass
++        return
+     def send_update_progress(percent, message):
+         try:
+             eel.updateProgress(percent, message)()
+@@ -1458,6 +1472,8 @@ def updateFromHash(commit_hash):
+ @eel.expose
+ def checkForUpdates():
+     """Check for updates silently and return update information"""
++    if os.environ.get("FUZZY_DISABLE_SELF_UPDATE") == "1":
++        return None
+     try:
+         # Get the update channel preference
+         update_channel = settingsManager.loadAllSettings().get("update_channel", "stable")
+@@ -1582,8 +1598,142 @@ def clearRecentLogs():
+         # Fallback to re-initializing if clear fails
+         _recent_logs = []
+ 
++# ---- beehive: headless web UI and control API ----
++# In a beehive worker nobody opens a browser here. The UI is served on
++# FUZZY_BIND:FUZZY_PORT for the worker agent to proxy, and a small JSON API
++# under /beehive/api lets the agent and control plane drive the macro. Every
++# API call needs the X-Beehive-Token header to equal FUZZY_API_TOKEN.
++
++_RUN_STATE_NAMES = {0: "stopping", 1: "starting", 2: "running", 3: "stopped", 4: "disconnected", 6: "paused"}
++
++def _beehiveApiToken():
++    return os.environ.get("FUZZY_API_TOKEN", "")
++
++def _beehiveAuthorized():
++    import hmac
++    expected = _beehiveApiToken()
++    given = request.headers.get("X-Beehive-Token", "")
++    return bool(expected) and hmac.compare_digest(given.encode(), expected.encode())
++
++def _beehiveJson(payload, status=200):
++    from bottle import HTTPResponse
++    return HTTPResponse(body=json.dumps(payload, default=str), status=status,
++                        headers={"Content-Type": "application/json", "Cache-Control": "no-store"})
++
++def _beehiveRunState():
++    value = None
++    try:
++        value = int(run.value) if run is not None else None
++    except Exception:
++        pass
++    return value, _RUN_STATE_NAMES.get(value, "unknown")
++
++def _beehiveRegisterApi():
++    from bottle import get, post
++
++    def guarded(fn):
++        def wrapper(*args, **kwargs):
++            if not _beehiveAuthorized():
++                return _beehiveJson({"ok": False, "error": "unauthorized"}, 401)
++            try:
++                return fn(*args, **kwargs)
++            except Exception as e:
++                return _beehiveJson({"ok": False, "error": str(e)}, 500)
++        return wrapper
++
++    @get("/beehive/api/status")
++    @guarded
++    def _status():
++        value, name = _beehiveRunState()
++        settings = {}
++        try:
++            settings = settingsManager.loadAllSettings()
++        except Exception:
++            pass
++        status = None
++        try:
++            status = _tool_status.value if _tool_status is not None else None
++        except Exception:
++            pass
++        fields = [settings.get(f"fields_{i}") for i in range(1, 6) if settings.get(f"fields_enabled_{i}", i == 1)]
++        return _beehiveJson({
++            "ok": True,
++            "run_state": value,
++            "run_state_name": name,
++            "status": status,
++            "profile": settingsManager.getCurrentProfile() if hasattr(settingsManager, "getCurrentProfile") else None,
++            "fields": [f for f in fields if f],
++            "version": open(os.path.join(os.path.dirname(__file__), "webapp", "version.txt")).read().strip()
++                       if os.path.exists(os.path.join(os.path.dirname(__file__), "webapp", "version.txt")) else None,
++            "time": time.time(),
++        })
++
++    @get("/beehive/api/logs")
++    @guarded
++    def _logs():
++        try:
++            limit = max(1, min(500, int(request.query.get("limit", "100"))))
++        except ValueError:
++            limit = 100
++        try:
++            items = list(_recent_logs)[-limit:]
++        except Exception:
++            items = []
++        return _beehiveJson({"ok": True, "logs": items})
++
++    def _command(fn):
++        result = fn()
++        return _beehiveJson(result if isinstance(result, dict) else {"ok": result is not False})
++
++    @post("/beehive/api/start")
++    @guarded
++    def _start():
++        return _command(start)
++
++    @post("/beehive/api/stop")
++    @guarded
++    def _stop():
++        return _command(stop)
++
++    @post("/beehive/api/pause")
++    @guarded
++    def _pause():
++        return _command(pause) if _beehiveRunState()[0] == 2 else _beehiveJson({"ok": False, "message": "not running"})
++
++    @post("/beehive/api/resume")
++    @guarded
++    def _resume():
++        return _command(resume) if _beehiveRunState()[0] == 6 else _beehiveJson({"ok": False, "message": "not paused"})
++
++def _launchHeadless(allowed_origins):
++    host = os.environ.get("FUZZY_BIND", "127.0.0.1")
++    port = int(os.environ.get("FUZZY_PORT", "8765"))
++    allowed_origins.update({f"http://{host}:{port}", f"http://localhost:{port}", f"http://127.0.0.1:{port}"})
++    allowed_origins.update(o.strip() for o in os.environ.get("FUZZY_ALLOWED_ORIGINS", "").split(",") if o.strip())
++
++    @hook("before_request")
++    def reject_foreign_origin():
++        origin = request.headers.get("Origin")
++        if origin and origin not in allowed_origins:
++            abort(403, "Forbidden origin")
++
++    try:
++        eel.expose(getRecentLogs)
++    except Exception:
++        pass
++    if _beehiveApiToken():
++        _beehiveRegisterApi()
++    # a closed browser tab must not stop the macro, so never let eel shut down on its own
++    eel.start('index.html', mode=None, host=host, port=port, block=False,
++              close_callback=lambda page, sockets: None)
++    print(f"Fuzzy web UI on http://{host}:{port}/ (headless)")
++
+ def launch():
+ 
++    if os.environ.get("FUZZY_HEADLESS") == "1":
++        _launchHeadless(set())
++        return
++
+     import socket
+     def get_free_port(start_port=8000, max_tries=100):
+         port = start_port
+diff --git a/src/webapp/index.html b/src/webapp/index.html
+index 1cdd8c3..3f181a7 100644
+--- a/src/webapp/index.html
++++ b/src/webapp/index.html
+@@ -85,7 +85,8 @@
+     </main>
+   </div>
+ 
+-  <script type="text/javascript" src="/eel.js"></script>
++  <script type="text/javascript" src="eel.js"></script>
++    <script>/* beehive: talk to eel relative to this page, so it works behind a path prefix */eel.set_host(new URL(".", location.href).href.replace(/\/$/, ""));</script>
+   <script src="./scripts/script.js"></script>
+   <script src="./scripts/tabs/tab.js"></script>
+   <script src="./scripts/tabs/home.js"></script>
+diff --git a/src/webapp/scripts/memory-match-rewards.js b/src/webapp/scripts/memory-match-rewards.js
+index e7d2c63..0f86f58 100644
+--- a/src/webapp/scripts/memory-match-rewards.js
++++ b/src/webapp/scripts/memory-match-rewards.js
+@@ -1,43 +1,43 @@
+ // Icons are served from src/images/memorymatch by gui.py
+ window.memoryMatchRewards = [
+-  {"label": "Blueberries", "value": "blueberries", "image": "/memory-match-icons/normal/blueberries.webp", "first_type": "Memory Match"},
+-  {"label": "Enzymes", "value": "enzymes", "image": "/memory-match-icons/normal/enzymes.webp", "first_type": "Memory Match"},
+-  {"label": "Field Dice", "value": "field dice", "image": "/memory-match-icons/normal/field%20dice.webp", "first_type": "Memory Match"},
+-  {"label": "Glitter", "value": "glitter", "image": "/memory-match-icons/normal/glitter.webp", "first_type": "Memory Match"},
+-  {"label": "Gumdrops", "value": "gumdrops", "image": "/memory-match-icons/normal/gumdrops.webp", "first_type": "Memory Match"},
+-  {"label": "Honeysuckles", "value": "honeysuckles", "image": "/memory-match-icons/normal/honeysuckles.webp", "first_type": "Memory Match"},
+-  {"label": "Jelly Beans", "value": "jelly beans", "image": "/memory-match-icons/normal/jelly%20beans.webp", "first_type": "Memory Match"},
+-  {"label": "Magic Bean", "value": "magic bean", "image": "/memory-match-icons/normal/magic%20bean.webp", "first_type": "Memory Match"},
+-  {"label": "Micro-Converter", "value": "micro-converter", "image": "/memory-match-icons/normal/micro-converter.webp", "first_type": "Memory Match"},
+-  {"label": "Moon Charms", "value": "moon charms", "image": "/memory-match-icons/normal/moon%20charms.webp", "first_type": "Memory Match"},
+-  {"label": "Oil", "value": "oil", "image": "/memory-match-icons/normal/oil.webp", "first_type": "Memory Match"},
+-  {"label": "Pineapples", "value": "pineapples", "image": "/memory-match-icons/normal/pineapples.webp", "first_type": "Memory Match"},
+-  {"label": "Royal Jelly", "value": "royal jelly", "image": "/memory-match-icons/normal/royal%20jelly.webp", "first_type": "Memory Match"},
+-  {"label": "Strawberries", "value": "strawberries", "image": "/memory-match-icons/normal/strawberries.webp", "first_type": "Memory Match"},
+-  {"label": "Sunflower Seeds", "value": "sunflower seeds", "image": "/memory-match-icons/normal/sunflower%20seeds.webp", "first_type": "Memory Match"},
+-  {"label": "Tickets", "value": "tickets", "image": "/memory-match-icons/normal/tickets.webp", "first_type": "Memory Match"},
+-  {"label": "Treats", "value": "treats", "image": "/memory-match-icons/normal/treats.webp", "first_type": "Memory Match"},
+-  {"label": "Coconuts", "value": "coconuts", "image": "/memory-match-icons/mega/coconuts.webp", "first_type": "Mega Memory Match"},
+-  {"label": "Glue", "value": "glue", "image": "/memory-match-icons/mega/glue.webp", "first_type": "Mega Memory Match"},
+-  {"label": "Cyan Decorative Border Sticker", "value": "cyan decorative border sticker", "image": "/memory-match-icons/mega/cyan%20decorative%20border%20sticker.webp", "first_type": "Mega Memory Match"},
+-  {"label": "Star Jelly", "value": "star jelly", "image": "/memory-match-icons/mega/star%20jelly.webp", "first_type": "Mega Memory Match"},
+-  {"label": "Blue Extract", "value": "blue extract", "image": "/memory-match-icons/extreme/blue%20extract.webp", "first_type": "Extreme Memory Match"},
+-  {"label": "Cloud Vial", "value": "cloud vial", "image": "/memory-match-icons/extreme/cloud%20vial.webp", "first_type": "Extreme Memory Match"},
+-  {"label": "Diamond Egg", "value": "diamond egg", "image": "/memory-match-icons/extreme/diamond%20egg.webp", "first_type": "Extreme Memory Match"},
+-  {"label": "Gold Egg", "value": "gold egg", "image": "/memory-match-icons/extreme/gold%20egg.webp", "first_type": "Extreme Memory Match"},
+-  {"label": "Sideways Spirit Bear Sticker", "value": "sideways spirit bear sticker", "image": "/memory-match-icons/extreme/sideways%20spirit%20bear%20sticker.webp", "first_type": "Extreme Memory Match"},
+-  {"label": "Red Extract", "value": "red extract", "image": "/memory-match-icons/extreme/red%20extract.webp", "first_type": "Extreme Memory Match"},
+-  {"label": "Star Treat", "value": "star treat", "image": "/memory-match-icons/extreme/star%20treat.webp", "first_type": "Extreme Memory Match"},
+-  {"label": "Stingers", "value": "stingers", "image": "/memory-match-icons/extreme/stingers.webp", "first_type": "Extreme Memory Match"},
+-  {"label": "Tropical Drink", "value": "tropical drink", "image": "/memory-match-icons/extreme/tropical%20drink.webp", "first_type": "Extreme Memory Match"},
+-  {"label": "Festive Bean", "value": "festive bean", "image": "/memory-match-icons/winter/festive%20bean.webp", "first_type": "Winter Memory Match"},
+-  {"label": "Gingerbread Bear", "value": "gingerbread bear", "image": "/memory-match-icons/winter/gingerbread%20bear.webp", "first_type": "Winter Memory Match"},
+-  {"label": "Hard Wax", "value": "hard wax", "image": "/memory-match-icons/winter/hard%20wax.webp", "first_type": "Winter Memory Match"},
+-  {"label": "Mythic Egg", "value": "mythic egg", "image": "/memory-match-icons/winter/mythic%20egg.webp", "first_type": "Winter Memory Match"},
+-  {"label": "Night Bell", "value": "night bell", "image": "/memory-match-icons/winter/night%20bell.webp", "first_type": "Winter Memory Match"},
+-  {"label": "Silver Egg", "value": "silver egg", "image": "/memory-match-icons/winter/silver%20egg.webp", "first_type": "Winter Memory Match"},
+-  {"label": "Smooth Dice", "value": "smooth dice", "image": "/memory-match-icons/winter/smooth%20dice.webp", "first_type": "Winter Memory Match"},
+-  {"label": "Soft Wax", "value": "soft wax", "image": "/memory-match-icons/winter/soft%20wax.webp", "first_type": "Winter Memory Match"},
+-  {"label": "Super Smoothie", "value": "super smoothie", "image": "/memory-match-icons/winter/super%20smoothie.webp", "first_type": "Winter Memory Match"},
+-  {"label": "Swirled Wax", "value": "swirled wax", "image": "/memory-match-icons/winter/swirled%20wax.webp", "first_type": "Winter Memory Match"}
++  {"label": "Blueberries", "value": "blueberries", "image": "memory-match-icons/normal/blueberries.webp", "first_type": "Memory Match"},
++  {"label": "Enzymes", "value": "enzymes", "image": "memory-match-icons/normal/enzymes.webp", "first_type": "Memory Match"},
++  {"label": "Field Dice", "value": "field dice", "image": "memory-match-icons/normal/field%20dice.webp", "first_type": "Memory Match"},
++  {"label": "Glitter", "value": "glitter", "image": "memory-match-icons/normal/glitter.webp", "first_type": "Memory Match"},
++  {"label": "Gumdrops", "value": "gumdrops", "image": "memory-match-icons/normal/gumdrops.webp", "first_type": "Memory Match"},
++  {"label": "Honeysuckles", "value": "honeysuckles", "image": "memory-match-icons/normal/honeysuckles.webp", "first_type": "Memory Match"},
++  {"label": "Jelly Beans", "value": "jelly beans", "image": "memory-match-icons/normal/jelly%20beans.webp", "first_type": "Memory Match"},
++  {"label": "Magic Bean", "value": "magic bean", "image": "memory-match-icons/normal/magic%20bean.webp", "first_type": "Memory Match"},
++  {"label": "Micro-Converter", "value": "micro-converter", "image": "memory-match-icons/normal/micro-converter.webp", "first_type": "Memory Match"},
++  {"label": "Moon Charms", "value": "moon charms", "image": "memory-match-icons/normal/moon%20charms.webp", "first_type": "Memory Match"},
++  {"label": "Oil", "value": "oil", "image": "memory-match-icons/normal/oil.webp", "first_type": "Memory Match"},
++  {"label": "Pineapples", "value": "pineapples", "image": "memory-match-icons/normal/pineapples.webp", "first_type": "Memory Match"},
++  {"label": "Royal Jelly", "value": "royal jelly", "image": "memory-match-icons/normal/royal%20jelly.webp", "first_type": "Memory Match"},
++  {"label": "Strawberries", "value": "strawberries", "image": "memory-match-icons/normal/strawberries.webp", "first_type": "Memory Match"},
++  {"label": "Sunflower Seeds", "value": "sunflower seeds", "image": "memory-match-icons/normal/sunflower%20seeds.webp", "first_type": "Memory Match"},
++  {"label": "Tickets", "value": "tickets", "image": "memory-match-icons/normal/tickets.webp", "first_type": "Memory Match"},
++  {"label": "Treats", "value": "treats", "image": "memory-match-icons/normal/treats.webp", "first_type": "Memory Match"},
++  {"label": "Coconuts", "value": "coconuts", "image": "memory-match-icons/mega/coconuts.webp", "first_type": "Mega Memory Match"},
++  {"label": "Glue", "value": "glue", "image": "memory-match-icons/mega/glue.webp", "first_type": "Mega Memory Match"},
++  {"label": "Cyan Decorative Border Sticker", "value": "cyan decorative border sticker", "image": "memory-match-icons/mega/cyan%20decorative%20border%20sticker.webp", "first_type": "Mega Memory Match"},
++  {"label": "Star Jelly", "value": "star jelly", "image": "memory-match-icons/mega/star%20jelly.webp", "first_type": "Mega Memory Match"},
++  {"label": "Blue Extract", "value": "blue extract", "image": "memory-match-icons/extreme/blue%20extract.webp", "first_type": "Extreme Memory Match"},
++  {"label": "Cloud Vial", "value": "cloud vial", "image": "memory-match-icons/extreme/cloud%20vial.webp", "first_type": "Extreme Memory Match"},
++  {"label": "Diamond Egg", "value": "diamond egg", "image": "memory-match-icons/extreme/diamond%20egg.webp", "first_type": "Extreme Memory Match"},
++  {"label": "Gold Egg", "value": "gold egg", "image": "memory-match-icons/extreme/gold%20egg.webp", "first_type": "Extreme Memory Match"},
++  {"label": "Sideways Spirit Bear Sticker", "value": "sideways spirit bear sticker", "image": "memory-match-icons/extreme/sideways%20spirit%20bear%20sticker.webp", "first_type": "Extreme Memory Match"},
++  {"label": "Red Extract", "value": "red extract", "image": "memory-match-icons/extreme/red%20extract.webp", "first_type": "Extreme Memory Match"},
++  {"label": "Star Treat", "value": "star treat", "image": "memory-match-icons/extreme/star%20treat.webp", "first_type": "Extreme Memory Match"},
++  {"label": "Stingers", "value": "stingers", "image": "memory-match-icons/extreme/stingers.webp", "first_type": "Extreme Memory Match"},
++  {"label": "Tropical Drink", "value": "tropical drink", "image": "memory-match-icons/extreme/tropical%20drink.webp", "first_type": "Extreme Memory Match"},
++  {"label": "Festive Bean", "value": "festive bean", "image": "memory-match-icons/winter/festive%20bean.webp", "first_type": "Winter Memory Match"},
++  {"label": "Gingerbread Bear", "value": "gingerbread bear", "image": "memory-match-icons/winter/gingerbread%20bear.webp", "first_type": "Winter Memory Match"},
++  {"label": "Hard Wax", "value": "hard wax", "image": "memory-match-icons/winter/hard%20wax.webp", "first_type": "Winter Memory Match"},
++  {"label": "Mythic Egg", "value": "mythic egg", "image": "memory-match-icons/winter/mythic%20egg.webp", "first_type": "Winter Memory Match"},
++  {"label": "Night Bell", "value": "night bell", "image": "memory-match-icons/winter/night%20bell.webp", "first_type": "Winter Memory Match"},
++  {"label": "Silver Egg", "value": "silver egg", "image": "memory-match-icons/winter/silver%20egg.webp", "first_type": "Winter Memory Match"},
++  {"label": "Smooth Dice", "value": "smooth dice", "image": "memory-match-icons/winter/smooth%20dice.webp", "first_type": "Winter Memory Match"},
++  {"label": "Soft Wax", "value": "soft wax", "image": "memory-match-icons/winter/soft%20wax.webp", "first_type": "Winter Memory Match"},
++  {"label": "Super Smoothie", "value": "super smoothie", "image": "memory-match-icons/winter/super%20smoothie.webp", "first_type": "Winter Memory Match"},
++  {"label": "Swirled Wax", "value": "swirled wax", "image": "memory-match-icons/winter/swirled%20wax.webp", "first_type": "Winter Memory Match"}
+ ];
+diff --git a/src/webapp/scripts/report-buffs.js b/src/webapp/scripts/report-buffs.js
+index 31813ed..97b3440 100644
+--- a/src/webapp/scripts/report-buffs.js
++++ b/src/webapp/scripts/report-buffs.js
+@@ -1,4 +1,4 @@
+-const reportBuffAssetPath = "/hourly-report-assets/";
++const reportBuffAssetPath = "hourly-report-assets/";
+ 
+ window.hourlyReportUptimeBuffOptions = [
+   { label: "Boost", value: "boost", image: `${reportBuffAssetPath}boost_buff.png` },
+diff --git a/src/webapp/scripts/tabs/boost.js b/src/webapp/scripts/tabs/boost.js
+index 04e3cf9..b9abf04 100644
+--- a/src/webapp/scripts/tabs/boost.js
++++ b/src/webapp/scripts/tabs/boost.js
+@@ -11,21 +11,21 @@ const boostHotbarItems = [
+     { name: "Black Balloon", icon: "./assets/icons/black_balloon.png", every: 5, unit: "mins" },
+     { name: "Blue Extract", icon: "./assets/icons/blue_extract.png", every: 10, unit: "mins" },
+     { name: "Box-O-Frogs", icon: "./assets/icons/box_o_frogs.png", every: 3, unit: "mins" },
+-    { name: "Coconut", icon: "/memory-match-icons/extreme/coconuts.webp", every: 10, unit: "secs" },
++    { name: "Coconut", icon: "memory-match-icons/extreme/coconuts.webp", every: 10, unit: "secs" },
+     { name: "Enzymes", icon: "./assets/icons/enzymes.png", every: 10, unit: "mins" },
+     { name: "Field Dice", icon: "./assets/icons/field_dice.png", every: 15, unit: "mins" },
+     { name: "Glitter", icon: "./assets/icons/glitter.png", every: 905, unit: "secs" },
+     { name: "Glue", icon: "./assets/icons/glue.png", every: 10, unit: "mins" },
+     { name: "Gumdrops", icon: "./assets/icons/gumdrops.png", every: 2, unit: "secs" },
+-    { name: "Jelly Beans", icon: "/memory-match-icons/normal/jelly%20beans.webp", every: 30, unit: "secs" },
+-    { name: "Micro-Converter", icon: "/memory-match-icons/normal/micro-converter.webp", every: 5, unit: "secs" },
++    { name: "Jelly Beans", icon: "memory-match-icons/normal/jelly%20beans.webp", every: 30, unit: "secs" },
++    { name: "Micro-Converter", icon: "memory-match-icons/normal/micro-converter.webp", every: 5, unit: "secs" },
+     { name: "Oil", icon: "./assets/icons/oil.png", every: 10, unit: "mins" },
+     { name: "Pink Balloon", icon: "./assets/icons/pink_balloon.png", every: 3, unit: "mins" },
+     { name: "Purple Potion", icon: "./assets/icons/purple_potion.png", every: 15, unit: "mins" },
+     { name: "Red Balloon", icon: "./assets/icons/red_balloon.png", every: 3, unit: "mins" },
+     { name: "Red Extract", icon: "./assets/icons/red_extract.png", every: 10, unit: "mins" },
+     { name: "Snowflake", icon: "./assets/icons/snowflake.png", every: 3, unit: "secs" },
+-    { name: "Stinger", icon: "/memory-match-icons/extreme/stingers.webp", every: 30, unit: "secs" },
++    { name: "Stinger", icon: "memory-match-icons/extreme/stingers.webp", every: 30, unit: "secs" },
+     { name: "Super Smoothie", icon: "./assets/icons/super_smoothie.png", every: 20, unit: "mins" },
+     { name: "Tropical Drink", icon: "./assets/icons/tropical_drink.png", every: 10, unit: "mins" },
+     { name: "Whirligig", icon: "./assets/icons/whirligig.png", every: 3, unit: "mins" },

@@ -1,0 +1,10 @@
+{
+  "DFIntDebugFRMQualityLevelOverride": 1,
+  "FIntDebugForceMSAASamples": 0,
+  "DFFlagTextureQualityOverrideEnabled": true,
+  "DFIntTextureQualityOverride": 0,
+  "FIntFRMMaxGrassDistance": 0,
+  "FIntFRMMinGrassDistance": 0,
+  "FIntGrassMovementReducedMotionFactor": 0,
+  "DFFlagDisableDPIScale": true
+}
