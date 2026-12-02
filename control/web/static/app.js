@@ -211,7 +211,8 @@ function Fleet({ fleet }) {
 
 function MacroButtons({ w, small }) {
   const run = w.macro?.run_state_name;
-  const usable = w.reachable && w.client?.mode === "run";
+  // the macro needs the game: a running client in run mode
+  const usable = w.reachable && w.client?.mode === "run" && !!w.client?.cordial?.running;
   const common = { worker: w.name, small, disabled: !usable };
   return html`<div class="btn-group">
     ${run === "running"
@@ -228,7 +229,8 @@ function WorkerCard({ w }) {
   const res = w.resources?.container || {};
   const cpuMax = res.cpu_limit_cores || 4;
   const memMax = res.memory_limit_bytes || 4 * 2 ** 30;
-  const href = `#/w/${encodeURIComponent(w.name)}`;
+  const needsSetup = w.client?.cordial?.halted || w.client?.mode === "setup";
+  const href = `#/w/${encodeURIComponent(w.name)}${needsSetup ? "/setup" : ""}`;
   const picture = w.reachable && w.client?.mode === "run";
   return html`<article class="card">
     <a class="thumb" href=${href} aria-label=${`Open ${w.name}`}>
@@ -244,7 +246,7 @@ function WorkerCard({ w }) {
         <${Meter} label="CPU" value=${res.cpu_cores_used || 0} max=${cpuMax} text=${`${fmtCores(res.cpu_cores_used)} / ${cpuMax}`} />
         <${Meter} label="Memory" value=${res.memory_bytes || 0} max=${memMax} text=${fmtBytes(res.memory_bytes)} />
       </div>
-      <div class="card-actions"><${MacroButtons} w=${w} small /><a class="btn btn-sm btn-ghost" href=${href}>Open</a></div>
+      <div class="card-actions"><${MacroButtons} w=${w} small /><a class="btn btn-sm ${needsSetup ? "btn-primary" : "btn-ghost"}" href=${href}>${needsSetup ? "Set up" : "Open"}</a></div>
     </div>
   </article>`;
 }
