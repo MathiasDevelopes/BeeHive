@@ -22,8 +22,11 @@ one control plane over all of them.
 * **Client: [Cordial](https://github.com/luohoa97/cordial)** (GPL-3.0) runs
   Roblox's official Android build natively on Linux. It is the only Linux
   client built for headless launches (`--profile X --play --place-id N`), one
-  data root per instance and several accounts. Installed from Cordial's signed
-  apt repository, pinned to a version and key fingerprint.
+  data root per instance and several accounts. Installed from Cordial's GitHub
+  release `.deb`, pinned by SHA-256 and checked against Cordial's keyless
+  Sigstore signature during the build (the apt repository lags releases, and
+  new Roblox builds need new Cordials: Roblox 2.748 needs 0.34.2).
+  `just cordial-bump <version> <sha256>` moves to a newer one.
 * **Macro: [Fuzzy Macro](https://github.com/Fuzzy-Team/Fuzzy-Macro)**
   (BSD-3), pinned to a commit, plus the patches in `patches/fuzzy/`. They're
   ours and only add what this setup needs:
@@ -92,7 +95,7 @@ Separate Dockerfiles, one bake file:
 `docker buildx bake worker` builds `cordial` first: in `docker-bake.hcl` the
 worker's `FROM cordial` is the cordial target (`contexts = { cordial =
 "target:cordial" }`). Builds pin base images by digest, Fuzzy and noVNC by
-commit, and Cordial by version and signer fingerprint.
+commit, and Cordial by version, SHA-256 and Sigstore signature.
 
 ## Lean by default
 
