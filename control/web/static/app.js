@@ -286,7 +286,7 @@ function Overview({ w }) {
     ["Server", g.job_id ? `${String(g.job_id).slice(0, 13)}…` : "—"],
     ["Signed in", g.signed_in == null ? (w.client?.setup?.session_saved ? "session saved" : "unknown") : g.signed_in ? `yes (${g.user_id ?? "?"})` : "no"],
     ["Roblox build", g.engine_version || g.client_version || (w.client?.setup?.build_present ? "present" : "not downloaded")],
-    ["Display", `${w.client?.resolution || "—"} · ${w.client?.fps_cap || "—"} fps cap · ${w.client?.graphics || "—"}`],
+    ["Display", `${w.client?.resolution || "—"} · ${w.client?.display_backend || "—"} · ${w.client?.fps_cap || "—"} fps cap · ${w.client?.graphics || "—"}`],
     ["Client restarts", w.client?.cordial?.restarts ?? 0],
   ];
   const r = w.resources || {};
@@ -300,7 +300,7 @@ function Overview({ w }) {
         <dl class="kv">${rows.map(([k, v]) => html`<dt>${k}</dt><dd title=${String(v ?? "")}>${String(v ?? "—")}</dd>`)}</dl></div>
       <div class="panel panel-pad"><h3>Resources</h3>
         <table class="res-table"><tr><th></th><th>CPU cores</th><th>Memory</th></tr>
-          ${line("Container", r.container)}${line("Roblox (Cordial)", r.cordial)}${line("Macro (Fuzzy)", r.fuzzy)}${line("Display", r.display)}
+          ${line("Container", r.container)}${line("Roblox (Cordial)", r.cordial)}${line("Macro (Fuzzy)", r.fuzzy)}${line("Display", r.display)}${r.xwayland && line("Xwayland", r.xwayland)}
         </table></div>
     </div>
   </div>`;
@@ -356,7 +356,7 @@ function LogsTab({ w }) {
   return html`
     <div class="toolbar">
       <select class="select" value=${source} onChange=${(e) => setSource(e.target.value)}>
-        ${["cordial", "fuzzy", "display", "vnc"].map((s) => html`<option value=${s}>${s}</option>`)}</select>
+        ${["cordial", "fuzzy", "display", "xwayland", "vnc"].map((s) => html`<option value=${s}>${s}</option>`)}</select>
       <label class="toggle"><input type="checkbox" checked=${follow} onChange=${(e) => setFollow(e.target.checked)} /> Follow</label>
     </div>
     <pre class="logbox" ref=${box} tabindex="0">${lines ? lines.join("\n") : "loading…"}</pre>`;

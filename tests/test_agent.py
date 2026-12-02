@@ -74,6 +74,32 @@ class RunEnvironment(unittest.TestCase):
             self.assertNotIn("WAYLAND_DISPLAY", env)
 
 
+class DisplayBackend(unittest.TestCase):
+    def test_auto_picks_gpu_only_with_a_render_node(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c = client_mod.Client(_cfg(Path(tmp)), _Events())
+            c.render_node = lambda: None
+            self.assertEqual(c.backend(), "cpu")
+            c.render_node = lambda: "/dev/dri/renderD128"
+            self.assertEqual(c.backend(), "gpu")
+            c.cfg.display_backend = "cpu"
+            self.assertEqual(c.backend(), "cpu")
+
+    def test_gpu_backend_renders_sway_on_the_node_and_runs_rootful_xwayland(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = _cfg(Path(tmp))
+            cfg.run_dir.mkdir(parents=True)
+            c = client_mod.Client(cfg, _Events())
+            c.render_node = lambda: "/dev/dri/renderD128"
+            c.configure_display()
+            self.assertEqual(c.display._argv[0], "sway")
+            self.assertEqual(c.display._env["WLR_RENDER_DRM_DEVICE"], "/dev/dri/renderD128")
+            self.assertEqual(c.display._env["WLR_RENDERER"], "gles2")
+            self.assertIn("-geometry", c.xwayland._argv)
+            self.assertIn("1920x1080", c.xwayland._argv)
+            self.assertIn("resolution 1920x1080", (cfg.run_dir / "sway-run.config").read_text())
+
+
 class _Events:
     def add(self, *a, **k):
         pass
@@ -82,7 +108,8 @@ class _Events:
 def _cfg(tmp, graphics="lean"):
     from beehive_agent.config import Config
     return Config(name="t", profile="bee", place_id=1, width=1920, height=1080, fps=30, graphics_profile=graphics,
-                  graphics_backend="auto", mode="run", autostart_client=False, autostart_macro=False,
+                  graphics_backend="auto", mode="run", display_backend="auto", wlr_renderer="gles2",
+                  autostart_client=False, autostart_macro=False,
                   token="x" * 32, listen_host="127.0.0.1", listen_port=0, data=tmp, fuzzy_src=tmp / "src",
                   fuzzy_app=tmp / "app", fuzzy_port=0, run_dir=tmp / "run")
 

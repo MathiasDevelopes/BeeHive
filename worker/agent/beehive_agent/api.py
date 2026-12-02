@@ -98,7 +98,7 @@ async def logs(request):
     agent = request.app["agent"]
     source = request.query.get("source", "cordial")
     procs = {"cordial": agent.client.cordial, "fuzzy": agent.macro.proc, "display": agent.client.display,
-             "vnc": agent.client.vnc}
+             "xwayland": agent.client.xwayland, "vnc": agent.client.vnc}
     proc = procs.get(source)
     if proc is None:
         return web.json_response({"ok": False, "error": f"source is one of {sorted(procs)}"}, status=400)

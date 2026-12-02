@@ -29,9 +29,10 @@ x-worker: &worker
     BEEHIVE_GRAPHICS: ${BEEHIVE_GRAPHICS:-lean}
     BEEHIVE_GRAPHICS_BACKEND: ${BEEHIVE_GRAPHICS_BACKEND:-auto}
     BEEHIVE_AUTOSTART_MACRO: ${BEEHIVE_AUTOSTART_MACRO:-false}
-  # With a GPU on the host, rendering moves off the CPU. Intel/AMD:
-  # devices: ["/dev/dri:/dev/dri"]
-  # group_add: ["video", "render"]
+    # auto: GPU display (sway + Xwayland on the render node) when /dev/dri is passed in, else Xvfb
+    BEEHIVE_DISPLAY_BACKEND: ${BEEHIVE_DISPLAY_BACKEND:-auto}
+  # GPU rendering (strongly recommended; software rendering needs many cores):
+  # copy examples/compose.override.nvidia.yaml or .dri.yaml to compose.override.yaml
 
 services:
   control:

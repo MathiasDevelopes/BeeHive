@@ -107,8 +107,12 @@ commit, and Cordial by version, SHA-256 and Sigstore signature.
   also pauses lighting voxels; check detection before using it.
 * VNC only runs while someone is watching (stops 60 s after the last viewer).
 * Thumbnails only refresh while the dashboard tab is visible.
-* Software rendering (lavapipe) costs CPU. Pass `/dev/dri` in (see
-  `compose.yaml`) to render on an Intel/AMD GPU instead.
+* **Use a GPU.** Software rendering (lavapipe) can't keep Roblox playable at
+  1080p even with 8 cores. Copy `examples/compose.override.nvidia.yaml` (or
+  `.dri.yaml` for Intel/AMD) to `compose.override.yaml` and set `RENDER_GID`.
+  The worker then runs sway on the GPU's render node with a rootful Xwayland
+  inside it as the game's X display; capture, input, VNC and screenshots are
+  unchanged.
 
 The resolution defaults to 1920×1080 because much of Fuzzy's on-screen
 geometry assumes it. Smaller is cheaper, but some detections may stop working.

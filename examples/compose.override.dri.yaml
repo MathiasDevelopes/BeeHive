@@ -1,0 +1,8 @@
+# GPU rendering on an Intel or AMD GPU (Mesa). Copy to ./compose.override.yaml,
+# set RENDER_GID in .env, then: docker compose up -d --force-recreate
+services:
+  alpha:
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:?set RENDER_GID in .env to the output of: getent group render | cut -d: -f3}"

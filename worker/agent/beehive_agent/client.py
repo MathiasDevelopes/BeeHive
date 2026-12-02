@@ -1,14 +1,21 @@
 """The display server and the Roblox client (Cordial), in run or setup mode.
 
-run    Xvfb at the game resolution; Cordial `--play` fullscreen on X11. This is
-       what the macro drives. Cheapest, but X11 has no web views, so it cannot
-       sign in.
+run    An X display at the game resolution; Cordial `--play` fullscreen on X11.
+       This is what the macro drives (X11 capture and XTEST input). X11 has no
+       web views, so it cannot sign in. Two ways to provide that X display:
+         cpu  Xvfb. Roblox renders in software (lavapipe), which needs many
+              cores and still struggles at 1080p.
+         gpu  sway, headless but rendering on the GPU's render node, with a
+              rootful Xwayland in it as the X display. Roblox's Vulkan then
+              runs on the GPU and presents to Xwayland. Chosen automatically
+              when a /dev/dri render node is passed into the container.
 setup  sway (headless Wayland) + wayvnc; Cordial's normal launcher window, so
        you can download the Roblox build and sign in over noVNC. The session
        is saved in the profile (CORDIAL_SECRET_STORE=file) for run mode.
 """
 
 import asyncio
+import glob
 import json
 import logging
 import os
@@ -78,6 +85,7 @@ class Client:
         self.cfg = cfg
         self.events = events
         self.display = Managed("display", events)
+        self.xwayland = Managed("xwayland", events)
         self.vnc = Managed("vnc", events)
         self.compositor_vnc = None
         self.cordial = CordialProcess(events)
@@ -151,40 +159,88 @@ class Client:
 
     # ---- display ----
 
+    def render_node(self):
+        nodes = sorted(glob.glob("/dev/dri/renderD*"))
+        return next((n for n in nodes if os.access(n, os.R_OK | os.W_OK)), None)
+
+    def backend(self):
+        """cpu or gpu, for run mode."""
+        if self.cfg.display_backend != "auto":
+            return self.cfg.display_backend
+        return "gpu" if self.render_node() else "cpu"
+
+    def _sway_env(self, renderer):
+        env = dict(os.environ, XDG_RUNTIME_DIR=str(self.cfg.run_dir / "xdg"))
+        env.update({
+            "WLR_BACKENDS": "headless", "WLR_RENDERER": renderer, "WLR_LIBINPUT_NO_DEVICES": "1",
+            "WLR_HEADLESS_OUTPUTS": "1", "WLR_NO_HARDWARE_CURSORS": "1",
+        })
+        node = self.render_node()
+        if renderer != "pixman" and node:
+            env["WLR_RENDER_DRM_DEVICE"] = node
+        return env
+
+    def _write_run_sway_config(self):
+        """One headless output exactly the game's size; the rootful Xwayland fills it."""
+        path = self.cfg.run_dir / "sway-run.config"
+        path.write_text(
+            f"output HEADLESS-1 resolution {self.cfg.width}x{self.cfg.height} position 0,0 bg #000000 solid_color\n"
+            "default_border none\nfocus_follows_mouse no\nxwayland disable\nbar {\n    mode invisible\n}\n"
+        )
+        return path
+
     def configure_display(self):
         env = dict(os.environ, XDG_RUNTIME_DIR=str(self.cfg.run_dir / "xdg"))
-        if self.mode == "run":
+        x11vnc = [
+            "x11vnc", "-display", self.cfg.display, "-localhost", "-rfbport", str(self.cfg.vnc_port),
+            "-shared", "-forever", "-nopw", "-noxdamage", "-quiet", "-noipv6",
+        ]
+        if self.mode == "run" and self.backend() == "cpu":
             self.display.configure([
                 "Xvfb", self.cfg.display, "-screen", "0", f"{self.cfg.width}x{self.cfg.height}x24",
                 "-nolisten", "tcp", "-noreset", "+extension", "RECORD", "+extension", "XTEST",
                 "-dpi", "96",
             ], env=env)
-            self.vnc.configure([
-                "x11vnc", "-display", self.cfg.display, "-localhost", "-rfbport", str(self.cfg.vnc_port),
-                "-shared", "-forever", "-nopw", "-noxdamage", "-quiet", "-noipv6",
-            ], env=env)
+            self.vnc.configure(x11vnc, env=env)
+        elif self.mode == "run":
+            sway_env = self._sway_env(self.cfg.wlr_renderer)
+            self.display.configure(["sway", "--unsupported-gpu", "-c", str(self._write_run_sway_config())],
+                                   env=sway_env)
+            self.xwayland.configure([
+                "Xwayland", self.cfg.display, "-geometry", f"{self.cfg.width}x{self.cfg.height}",
+                "-nolisten", "tcp", "-noreset", "+extension", "RECORD", "+extension", "XTEST",
+            ], env=dict(sway_env, WAYLAND_DISPLAY="wayland-1"))
+            self.vnc.configure(x11vnc, env=env)
         else:
-            env.update({
-                "WLR_BACKENDS": "headless", "WLR_RENDERER": "pixman", "WLR_LIBINPUT_NO_DEVICES": "1",
-                "WLR_HEADLESS_OUTPUTS": "1",
-            })
-            self.display.configure(["sway", "--unsupported-gpu", "-c", "/etc/beehive/sway.config"], env=env)
+            self.display.configure(["sway", "--unsupported-gpu", "-c", "/etc/beehive/sway.config"],
+                                   env=self._sway_env("pixman"))
             self.vnc.configure([
                 "wayvnc", "--output=HEADLESS-1", "--max-fps=15", "127.0.0.1", str(self.cfg.vnc_port),
             ], env=dict(env, WAYLAND_DISPLAY="wayland-1"))
 
-    async def wait_display(self, timeout=20):
+    async def _wait_for(self, sock, what, timeout=20):
         deadline = time.monotonic() + timeout
-        if self.mode == "run":
-            sock = Path("/tmp/.X11-unix") / f"X{self.cfg.display.lstrip(':')}"
-        else:
-            sock = self.cfg.run_dir / "xdg" / "wayland-1"
         while time.monotonic() < deadline:
             if sock.exists():
                 return True
             await asyncio.sleep(0.2)
-        self.events.add("display.timeout", mode=self.mode)
+        self.events.add("display.timeout", mode=self.mode, waiting_for=what)
         return False
+
+    async def start_display(self):
+        # X servers put their socket here; on the tmpfs it may not exist yet, and they won't make it as non-root
+        Path("/tmp/.X11-unix").mkdir(mode=0o1777, exist_ok=True)
+        x_socket = Path("/tmp/.X11-unix") / f"X{self.cfg.display.lstrip(':')}"
+        wayland = self.cfg.run_dir / "xdg" / "wayland-1"
+        await self.display.start()
+        if self.mode == "run" and self.backend() == "cpu":
+            return await self._wait_for(x_socket, "Xvfb")
+        if not await self._wait_for(wayland, "sway"):
+            return False
+        if self.mode == "run":
+            await self.xwayland.start()
+            return await self._wait_for(x_socket, "Xwayland")
+        return True
 
     # ---- cordial ----
 
@@ -203,8 +259,10 @@ class Client:
         self.prepare_dirs()
         self.apply_flags()
         self.configure_display()
-        await self.display.start()
-        await self.wait_display()
+        if self.mode == "run":
+            self.events.add("display.backend", backend=self.backend(), render_node=self.render_node(),
+                            renderer=self.cfg.wlr_renderer if self.backend() == "gpu" else "software")
+        await self.start_display()
         if self.mode == "setup":
             await self.vnc.start()  # setup is only useful while someone is looking
         if self.cfg.autostart_client or self.mode == "setup":
@@ -234,6 +292,7 @@ class Client:
             self._vnc_idle_task = None
         await self.cordial.stop()
         await self.vnc.stop()
+        await self.xwayland.stop()
         await self.display.stop()
         self.mode = mode
         self.join_link = None
@@ -242,6 +301,7 @@ class Client:
     async def shutdown(self):
         await self.cordial.stop()
         await self.vnc.stop()
+        await self.xwayland.stop()
         await self.display.stop()
 
     # ---- on-demand VNC (run mode polls the framebuffer, so only run it while watched) ----
@@ -283,10 +343,12 @@ class Client:
         return {
             "mode": self.mode,
             "resolution": f"{self.cfg.width}x{self.cfg.height}",
+            "display_backend": self.backend() if self.mode == "run" else "setup",
             "fps_cap": self.cfg.fps,
             "graphics": self.cfg.graphics_profile,
             "join_link": self.join_link,
             "display": self.display.state(),
+            "xwayland": self.xwayland.state(),
             "vnc": {**self.vnc.state(), "viewers": self.vnc_clients},
             "cordial": self.cordial.state(),
             "game": {**self.cordial.game, **self.control.game},
