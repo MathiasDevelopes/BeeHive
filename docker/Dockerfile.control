@@ -1,0 +1,40 @@
+# syntax=docker/dockerfile:1.10
+#
+# beehive/control — the dashboard and API. Small: Python + aiohttp + argon2,
+# static files, and the noVNC client (its ES-module sources at a pinned commit;
+# the npm package only ships a CommonJS build).
+
+ARG PYTHON_IMAGE=mirror.gcr.io/library/python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+# noVNC v1.6.0
+ARG NOVNC_REPO=https://github.com/novnc/noVNC.git
+ARG NOVNC_COMMIT=95aaf779f7e16c5c427c68ac56976c6ae1c080f5
+
+FROM ${PYTHON_IMAGE} AS build
+ARG NOVNC_REPO
+ARG NOVNC_COMMIT
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+COPY control/requirements.txt /tmp/requirements.txt
+ADD --keep-git-dir=false ${NOVNC_REPO}#${NOVNC_COMMIT} /novnc
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/root/.cache/pip \
+    . /usr/local/lib/beehive/netenv.sh \
+ && python -m venv /opt/control/venv \
+ && /opt/control/venv/bin/pip install --no-compile -r /tmp/requirements.txt \
+ && mkdir -p /opt/control/web/static/novnc \
+ && cp -r /novnc/core /novnc/vendor /novnc/LICENSE.txt /opt/control/web/static/novnc/ \
+ && find /opt -name '__pycache__' -prune -exec rm -rf {} +
+
+FROM ${PYTHON_IMAGE} AS control
+RUN groupadd --gid 10002 hive && useradd --uid 10002 --gid hive --no-create-home --shell /usr/sbin/nologin hive
+COPY --from=build /opt/control /opt/control
+COPY control/beehive_control /opt/control/beehive_control
+COPY control/web/index.html /opt/control/web/index.html
+COPY control/web/static/ /opt/control/web/static/
+RUN chmod -R a+rX,go-w /opt/control
+USER hive
+ENV PYTHONPATH=/opt/control PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 BEEHIVE_WEB_DIR=/opt/control/web
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["/opt/control/venv/bin/python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status == 200 else 1)"]
+CMD ["/opt/control/venv/bin/python", "-m", "beehive_control"]

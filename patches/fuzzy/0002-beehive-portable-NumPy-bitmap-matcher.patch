@@ -1,0 +1,176 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: beehive <beehive@localhost>
+Date: Wed, 2 Dec 2026 17:58:14 +0000
+Subject: [PATCH] beehive: portable NumPy bitmap matcher
+
+The compiled matcher ships only for macOS and Windows. Reimplement its
+documented API in NumPy and use it where no build loads.
+---
+ src/modules/bitmap_matcher/__init__.py |  15 ++-
+ src/modules/bitmap_matcher/portable.py | 133 +++++++++++++++++++++++++
+ 2 files changed, 139 insertions(+), 9 deletions(-)
+ create mode 100644 src/modules/bitmap_matcher/portable.py
+
+diff --git a/src/modules/bitmap_matcher/__init__.py b/src/modules/bitmap_matcher/__init__.py
+index 8187012..a9c63d5 100644
+--- a/src/modules/bitmap_matcher/__init__.py
++++ b/src/modules/bitmap_matcher/__init__.py
+@@ -49,13 +49,10 @@ try:
+         globals()[name] = getattr(_bitmap_matcher, name)
+ 
+ except ImportError as e:
+-    print(f"Warning: {e}")
+-    print("bitmap_matcher extension not available.")
+-
+-    # keep imports working and fail with a clear error when a function is used
+-    def _unavailable(*args, **kwargs):
+-        raise RuntimeError("bitmap_matcher extension is not loaded")
+-
+-    __all__ = ["find_bitmap_cython", "find_all_bitmap_cython", "create_bitmap_from_base64"]
++    # beehive: no compiled build for this platform (Linux), so use the NumPy port of the same API
++    from modules.bitmap_matcher import portable as _portable
++    print(f"bitmap_matcher: {e}; using the portable NumPy matcher")
++    __all__ = ["find_bitmap_cython", "find_all_bitmap_cython", "create_bitmap_from_base64",
++               "find_bitmap_hash_based_fast", "find_all_bitmap_matches"]
+     for name in __all__:
+-        globals()[name] = _unavailable
++        globals()[name] = getattr(_portable, name)
+diff --git a/src/modules/bitmap_matcher/portable.py b/src/modules/bitmap_matcher/portable.py
+new file mode 100644
+index 0000000..8a3b326
+--- /dev/null
++++ b/src/modules/bitmap_matcher/portable.py
+@@ -0,0 +1,133 @@
++"""Pure NumPy stand-in for the compiled bitmap_matcher extension.
++
++Fuzzy ships that extension only as macOS and Windows binaries, without source,
++so this reimplements its documented API (the docstrings embedded in the
++binaries) for platforms that have no build: Linux in a beehive worker.
++
++Matching rule, as documented there: a position matches when every compared
++pixel differs from the bitmap by at most `variance` in each of R, G and B.
++Transparent bitmap pixels (alpha below 128) are not compared. The first match
++is the first in column-by-column order (smallest x, then smallest y), and
++coordinates are in the main image, not relative to the search area.
++
++The search starts from the full array for one pixel, then narrows a list of
++candidate positions one bitmap pixel at a time, so its cost follows how many
++positions are still possible rather than bitmap size times screen size.
++"""
++
++import base64
++import io
++
++import numpy as np
++from PIL import Image
++
++_ALPHA_OPAQUE = 128
++
++
++def _as_rgb(image):
++    if isinstance(image, np.ndarray):
++        arr = image
++        if arr.ndim == 2:
++            arr = np.stack([arr] * 3, axis=-1)
++        return np.ascontiguousarray(arr[..., :3], dtype=np.uint8)
++    if image.mode != "RGB":
++        image = image.convert("RGB")
++    return np.asarray(image, dtype=np.uint8)
++
++
++def _prepare(main_image, bitmap_image):
++    """Returns (main_array, bitmap_rgb, alpha_mask); alpha_mask is None for opaque bitmaps."""
++    main_array = _as_rgb(main_image)
++    if isinstance(bitmap_image, np.ndarray):
++        if bitmap_image.ndim == 3 and bitmap_image.shape[2] == 4:
++            mask = bitmap_image[..., 3] >= _ALPHA_OPAQUE
++            return main_array, np.ascontiguousarray(bitmap_image[..., :3]), (None if mask.all() else mask)
++        return main_array, _as_rgb(bitmap_image), None
++    if bitmap_image.mode in ("RGBA", "LA", "PA") or "transparency" in bitmap_image.info:
++        rgba = np.asarray(bitmap_image.convert("RGBA"), dtype=np.uint8)
++        mask = rgba[..., 3] >= _ALPHA_OPAQUE
++        return main_array, np.ascontiguousarray(rgba[..., :3]), (None if mask.all() else mask)
++    return main_array, _as_rgb(bitmap_image), None
++
++
++def _area(shape, search_x, search_y, search_w, search_h):
++    height, width = shape[:2]
++    x0 = max(0, int(search_x or 0))
++    y0 = max(0, int(search_y or 0))
++    x1 = width if search_w is None or search_w < 0 else min(width, x0 + int(search_w))
++    y1 = height if search_h is None or search_h < 0 else min(height, y0 + int(search_h))
++    return x0, y0, x1, y1
++
++
++def _matches(main_array, bitmap_rgb, alpha_mask, search_x, search_y, search_w, search_h, variance, max_matches):
++    x0, y0, x1, y1 = _area(main_array.shape, search_x, search_y, search_w, search_h)
++    bh, bw = bitmap_rgb.shape[:2]
++    ny, nx = (y1 - y0) - bh + 1, (x1 - x0) - bw + 1
++    if ny <= 0 or nx <= 0 or bh == 0 or bw == 0:
++        return []
++
++    region = main_array[y0:y1, x0:x1].astype(np.int16)
++    bitmap = bitmap_rgb.astype(np.int16)
++    if alpha_mask is None:
++        points = [(dy, dx) for dy in range(bh) for dx in range(bw)]
++    else:
++        points = [tuple(p) for p in np.argwhere(alpha_mask)]
++    if not points:
++        return []
++    variance = max(0, int(variance))
++
++    # First compared pixel: test every position at once.
++    dy, dx = points[0]
++    window = region[dy:dy + ny, dx:dx + nx]
++    ok = (np.abs(window - bitmap[dy, dx]) <= variance).all(axis=2)
++    ys, xs = np.nonzero(ok)
++
++    # Remaining pixels: only where the earlier ones matched.
++    for dy, dx in points[1:]:
++        if ys.size == 0:
++            return []
++        pixels = region[ys + dy, xs + dx]
++        keep = (np.abs(pixels - bitmap[dy, dx]) <= variance).all(axis=1)
++        ys, xs = ys[keep], xs[keep]
++    if ys.size == 0:
++        return []
++
++    order = np.lexsort((ys, xs))  # column by column: x first, then y
++    xs, ys = xs[order] + x0, ys[order] + y0
++    if max_matches is not None and max_matches >= 0:
++        xs, ys = xs[:max_matches], ys[:max_matches]
++    return [(int(x), int(y)) for x, y in zip(xs, ys)]
++
++
++def find_bitmap_hash_based_fast(main_array, bitmap_rgb, alpha_mask=None, search_x=0, search_y=0, search_w=-1, search_h=-1, variance=0):
++    """Find the first match of a bitmap in an image array, scanning column by column."""
++    found = _matches(_as_rgb(main_array), _as_rgb(bitmap_rgb), alpha_mask, search_x, search_y, search_w, search_h, variance, 1)
++    return found[0] if found else None
++
++
++def find_all_bitmap_matches(main_array, bitmap_rgb, alpha_mask=None, search_x=0, search_y=0, search_w=-1, search_h=-1, variance=0, max_matches=-1):
++    """Find all matching locations of a bitmap in an image array."""
++    return _matches(_as_rgb(main_array), _as_rgb(bitmap_rgb), alpha_mask, search_x, search_y, search_w, search_h, variance, max_matches)
++
++
++def find_bitmap_cython(main_image, bitmap_image, x=0, y=0, w=None, h=None, variance=0):
++    """Find the first match of a bitmap in an image. Returns (x, y) or None."""
++    main_array, bitmap_rgb, mask = _prepare(main_image, bitmap_image)
++    found = _matches(main_array, bitmap_rgb, mask, x, y, -1 if w is None else w, -1 if h is None else h, variance, 1)
++    return found[0] if found else None
++
++
++def find_all_bitmap_cython(main_image, bitmap_image, x=0, y=0, w=None, h=None, variance=0, max_matches=-1):
++    """Find all matching locations of a bitmap in an image. Returns a list of (x, y)."""
++    main_array, bitmap_rgb, mask = _prepare(main_image, bitmap_image)
++    return _matches(main_array, bitmap_rgb, mask, x, y, -1 if w is None else w, -1 if h is None else h, variance, max_matches)
++
++
++def create_bitmap_from_base64(base64_string):
++    """Reads a base64 string into an RGBA PIL Image, or None if it can't be decoded."""
++    try:
++        image = Image.open(io.BytesIO(base64.b64decode(base64_string)))
++        image.load()
++        return image.convert("RGBA")
++    except Exception:
++        return None

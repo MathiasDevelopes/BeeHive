@@ -1,0 +1,12 @@
+# Setup-mode compositor: one headless output, nothing else.
+# The agent starts sway, then wayvnc on 127.0.0.1, then Cordial's launcher.
+output HEADLESS-1 resolution 1280x800 position 0,0 bg #101418 solid_color
+default_border none
+default_floating_border none
+focus_follows_mouse no
+xwayland disable
+bar {
+    mode invisible
+}
+# fullscreen everything Cordial opens so it fits the VNC view
+for_window [app_id=".*"] fullscreen enable

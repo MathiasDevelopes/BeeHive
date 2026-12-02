@@ -1,0 +1,5 @@
+.git
+.work
+secrets
+.env
+**/__pycache__

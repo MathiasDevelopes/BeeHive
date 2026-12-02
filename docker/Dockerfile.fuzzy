@@ -1,0 +1,82 @@
+# syntax=docker/dockerfile:1.10
+#
+# beehive/worker — Cordial + Fuzzy Macro (patched for Linux) + the worker agent.
+#
+# Built FROM the `cordial` image. docker-bake.hcl wires that name to the
+# cordial target, so `docker buildx bake worker` builds both in order; a plain
+# `docker build` can pass `--build-context cordial=docker-image://<tag>`.
+
+ARG PYTHON_IMAGE=mirror.gcr.io/library/python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+ARG FUZZY_REPO=https://github.com/Fuzzy-Team/Fuzzy-Macro.git
+ARG FUZZY_COMMIT=a3b92817238b55e85dc2dd8e4f0fc7873e3f4162
+ARG RAPIDOCR_VERSION=1.4.4
+
+# ---- 1. source: upstream at a pinned commit, with our patches ----------------
+FROM ${PYTHON_IMAGE} AS fuzzy-src
+ARG FUZZY_REPO
+ARG FUZZY_COMMIT
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    . /usr/local/lib/beehive/netenv.sh \
+ && rm -f /etc/apt/apt.conf.d/docker-clean \
+ && apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+# BuildKit fetches the exact commit; the SHA pins the content.
+ADD --keep-git-dir=false ${FUZZY_REPO}#${FUZZY_COMMIT} /src/fuzzy
+COPY patches/fuzzy/ /src/patches/
+WORKDIR /src/fuzzy
+RUN for p in /src/patches/*.patch; do \
+      echo "applying $(basename "$p")"; \
+      git apply --whitespace=nowarn --verbose "$p" || { echo "patch $(basename "$p") does not apply to ${FUZZY_COMMIT}" >&2; exit 1; }; \
+    done \
+ # drop what can't run here: macOS/Windows binaries and launchers
+ && find src/modules/bitmap_matcher -name 'bitmap_matcher_py*' -delete \
+ && rm -f *.bat *.command \
+ && echo "${FUZZY_COMMIT}+$(cat /src/patches/*.patch | sha256sum | cut -c1-12)" > .beehive-build
+
+# ---- 2. Python environments (built with compilers, copied without them) -----
+FROM ${PYTHON_IMAGE} AS venvs
+ARG RAPIDOCR_VERSION
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    . /usr/local/lib/beehive/netenv.sh \
+ && rm -f /etc/apt/apt.conf.d/docker-clean \
+ && apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev linux-libc-dev
+COPY worker/fuzzy-requirements.txt /tmp/fuzzy-requirements.txt
+COPY worker/agent/requirements.txt /tmp/agent-requirements.txt
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/root/.cache/pip \
+    . /usr/local/lib/beehive/netenv.sh \
+ && python -m venv /opt/fuzzy/venv \
+ && /opt/fuzzy/venv/bin/pip install --no-compile --prefer-binary -r /tmp/fuzzy-requirements.txt \
+ && /opt/fuzzy/venv/bin/pip install --no-compile --no-deps "rapidocr-onnxruntime==${RAPIDOCR_VERSION}" \
+ # pyautogui pulls in the 2009-era python3-Xlib, which shares the Xlib package with python-xlib; keep only the modern one
+ && /opt/fuzzy/venv/bin/pip uninstall -y python3-Xlib \
+ && /opt/fuzzy/venv/bin/pip install --no-compile --no-deps --force-reinstall python-xlib==0.33 \
+ # (pyautogui and pynput open the X display on import, so they're checked when the worker starts)
+ && /opt/fuzzy/venv/bin/python -c "import cv2, numpy, mss, eel, Xlib.ext.xtest, rapidocr_onnxruntime, onnxruntime; print('fuzzy venv ok', cv2.__version__, numpy.__version__)" \
+ && python -m venv /opt/agent/venv \
+ && /opt/agent/venv/bin/pip install --no-compile -r /tmp/agent-requirements.txt \
+ && find /opt -name '__pycache__' -prune -exec rm -rf {} +
+
+# ---- 3. the worker ----------------------------------------------------------
+FROM cordial AS worker
+USER root
+COPY --from=venvs /opt/fuzzy/venv /opt/fuzzy/venv
+COPY --from=venvs /opt/agent/venv /opt/agent/venv
+COPY --from=fuzzy-src /src/fuzzy /opt/fuzzy/app
+COPY worker/agent/beehive_agent /opt/agent/beehive_agent
+RUN chmod -R a+rX,go-w /opt/fuzzy /opt/agent
+USER bee
+ENV PYTHONPATH=/opt/agent \
+    BEEHIVE_FUZZY_SRC=/opt/fuzzy/app \
+    BEEHIVE_FUZZY_PYTHON=/opt/fuzzy/venv/bin/python
+EXPOSE 7000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD ["/opt/agent/venv/bin/python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:7000/healthz', timeout=3).status == 200 else 1)"]
+CMD ["/opt/agent/venv/bin/python", "-m", "beehive_agent"]

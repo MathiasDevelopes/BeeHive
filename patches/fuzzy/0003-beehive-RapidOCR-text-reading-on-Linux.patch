@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: beehive <beehive@localhost>
+Date: Wed, 2 Dec 2026 17:58:28 +0000
+Subject: [PATCH] beehive: RapidOCR text reading on Linux
+
+easyocr pulls in torch (gigabytes). On Linux read text with RapidOCR on ONNX
+Runtime instead; FUZZY_OCR_ENGINE=easyocr keeps the old engine.
+---
+ src/modules/screen/ocr.py | 34 ++++++++++++++++++++++++++++++++--
+ 1 file changed, 32 insertions(+), 2 deletions(-)
+
+diff --git a/src/modules/screen/ocr.py b/src/modules/screen/ocr.py
+index ac6515f..4f05acc 100644
+--- a/src/modules/screen/ocr.py
++++ b/src/modules/screen/ocr.py
+@@ -1,6 +1,8 @@
+ from modules.controls.sleep import InterruptRequested, hang_exit
+ from modules.screen.screenshot import mssScreenshot, mw, mh
+ import numpy as np
++import os
++import sys as _sys #loadOcrEngine imports sys locally, which hides the module name inside it
+ import platform
+ import threading
+ import time
+@@ -23,7 +25,7 @@ def loadOcrEngine():
+     Loading ocrmac/Vision (or easyocr) and running the startup Vision probe
+     here keeps those frameworks out of the macro's import path.
+     """
+-    global ocrLib, ocrmac, easyocrReader, visionLevel, useLangPref, _ocrDispatch, _engineLoaded
++    global ocrLib, ocrmac, easyocrReader, rapidReader, visionLevel, useLangPref, _ocrDispatch, _engineLoaded
+     if _engineLoaded:
+         return
+     with _engineLoadLock:
+@@ -42,6 +44,17 @@ def loadOcrEngine():
+             except:
+                 pass
+ 
++        # beehive: on Linux use RapidOCR (PaddleOCR models on ONNX Runtime). It needs no torch, which
++        # keeps the worker image small, and returns the same box/text/confidence shape as easyocr.
++        if lib is None and os.environ.get("FUZZY_OCR_ENGINE", "rapidocr" if _sys.platform.startswith("linux") else "") == "rapidocr":
++            try:
++                from rapidocr_onnxruntime import RapidOCR
++                rapidReader = RapidOCR()
++                lib = "rapidocr"
++                print("Text reading: RapidOCR (ONNX Runtime)")
++            except ImportError as e:
++                print(f"RapidOCR is not installed ({e}); falling back to easyocr")
++
+         if lib is None:
+             try:
+                 import skimage.io
+@@ -76,7 +89,10 @@ def loadOcrEngine():
+         ocrLib = lib
+         # Vision's language preference API (supportedRecognitionLanguages) needs macOS 12
+         useLangPref = mac_version >= (12, 0)
+-        if lib == "ocrmac":
++        if lib == "rapidocr":
++            visionLevel = "accurate"
++            _ocrDispatch = lockedOcrRapid
++        elif lib == "ocrmac":
+             visionLevel = "accurate" if accurateVisionWorks() else "fast"
+             print(f"Text reading: Vision {visionLevel} mode")
+             _ocrDispatch = lockedOcrMac
+@@ -142,6 +158,20 @@ def ocrEasy(img):
+     result = easyocrReader.readtext(img)
+     return [[(x[0]), (x[1], x[2])] for x in result]
+ 
++rapidReader = None
++
++def ocrRapid(img):
++    from PIL import Image
++    if not isinstance(img, Image.Image):
++        img = Image.fromarray(np.asarray(img))
++    result, _ = rapidReader(img.convert("RGB"))
++    #same shape as easyocr: [ (box), (text, confidence) ]
++    return [[x[0], (x[1], float(x[2]))] for x in (result or [])]
++
++def lockedOcrRapid(img):
++    with ocrLock:
++        return ocrRapid(img)
++
+ #read the blue notification text in the bottom right of the screen
+ def readBlueText(region=None):
+     cap = mssScreenshot(*(region or (mw*3//4, mh//3*2, mw//4, mh//3)))
