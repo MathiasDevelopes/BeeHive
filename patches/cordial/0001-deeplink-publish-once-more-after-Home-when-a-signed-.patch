@@ -1,0 +1,134 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: beehive <beehive@localhost>
+Date: Wed, 2 Dec 2026 20:42:28 +0000
+Subject: [PATCH] deeplink: publish once more after Home when a signed-in cold
+ start did not launch
+
+Signed in, the cold-start Linking.detectURL publish is taken by the bus but
+no Game.launch follows. Opt-in CORDIAL_DEEPLINK_REPUBLISH_AFTER_HOME_MS
+publishes the link a second time once Home is ready, if nothing launched.
+---
+ crates/cordial-runtime/src/deeplink.rs | 99 ++++++++++++++++++++++++--
+ 1 file changed, 94 insertions(+), 5 deletions(-)
+
+diff --git a/crates/cordial-runtime/src/deeplink.rs b/crates/cordial-runtime/src/deeplink.rs
+index e02fcdc..5dcd34e 100644
+--- a/crates/cordial-runtime/src/deeplink.rs
++++ b/crates/cordial-runtime/src/deeplink.rs
+@@ -847,11 +847,12 @@ fn arm(lib: linker::Library, url: &JoinUrl) {
+ /// second `Game.launch` with a second `joinAttemptId` — measured — and two join
+ /// attempts for one click is a worse failure than a slow one.
+ pub fn tick() {
++    tick_after_home();
+     if !APP_READY.load(std::sync::atomic::Ordering::Acquire) {
+         return;
+     }
+     let taken = ARMED.lock().expect("no other thread panics holding this").take();
+-    let Some((lib, _url)) = taken else { return };
++    let Some((lib, url)) = taken else { return };
+ 
+     let launched = lib
+         .symbol("Java_com_roblox_universalapp_messagebus_MessageBus_getLastRaw")
+@@ -877,10 +878,98 @@ pub fn tick() {
+             "[deeplink] the engine registered a deep link, but has not asked to launch an \
+              experience"
+         ),
+-        (None, _) => println!(
+-            "[deeplink] the app shell is up and nothing asked to launch an experience — this \
+-             link did not reach an experience. Signing in is required before a join can proceed"
+-        ),
++        (None, _) => {
++            println!(
++                "[deeplink] the app shell is up and nothing asked to launch an experience — this \
++                 link did not reach an experience. Signing in is required before a join can proceed"
++            );
++            if let Some(delay) = republish_delay() {
++                println!(
++                    "[deeplink] will publish it once more, {} ms after Home is ready \
++                     (CORDIAL_DEEPLINK_REPUBLISH_AFTER_HOME_MS)",
++                    delay.as_millis()
++                );
++                *AFTER_HOME.lock().expect("no other thread panics holding this") =
++                    Some(AfterHome { lib, url, delay, home_seen: None, published: None });
++            }
++        }
++    }
++}
++
++/// A cold-start link the app shell did not act on, waiting to be published once
++/// more after Home is ready.
++///
++/// Measured with a signed-in profile on Roblox 2.748: the cold-start publish is
++/// taken by the bus, but the app shell routes through `PlatformAccountRouter`
++/// and restores the account before Home, and no `Game.launch` follows. A
++/// publish after `APP_READY` does produce one (section 5 of
++/// docs/analysis/deep-links.md), so the link is published a second time once
++/// Home is up -- only if nothing launched in the meantime, and only once, so a
++/// launch that was merely slow is not turned into two join attempts.
++///
++/// Off unless `CORDIAL_DEEPLINK_REPUBLISH_AFTER_HOME_MS` names a delay.
++struct AfterHome {
++    lib: linker::Library,
++    url: JoinUrl,
++    delay: std::time::Duration,
++    home_seen: Option<std::time::Instant>,
++    published: Option<std::time::Instant>,
++}
++
++static AFTER_HOME: std::sync::Mutex<Option<AfterHome>> = std::sync::Mutex::new(None);
++
++fn republish_delay() -> Option<std::time::Duration> {
++    let ms = std::env::var("CORDIAL_DEEPLINK_REPUBLISH_AFTER_HOME_MS").ok()?;
++    match ms.trim().parse::<u64>() {
++        Ok(ms) => Some(std::time::Duration::from_millis(ms)),
++        Err(_) => {
++            println!("[deeplink] CORDIAL_DEEPLINK_REPUBLISH_AFTER_HOME_MS={ms:?} is not milliseconds; ignoring");
++            None
++        }
++    }
++}
++
++fn launch_seen(lib: linker::Library) -> bool {
++    crate::game_launch::arrived()
++        || lib
++            .symbol("Java_com_roblox_universalapp_messagebus_MessageBus_getLastRaw")
++            .and_then(|f| read_last(f, GAME_LAUNCH))
++            .is_some()
++}
++
++/// Runs on the looper each pass, like [`tick`]; does nothing unless a link is waiting.
++fn tick_after_home() {
++    let mut guard = AFTER_HOME.lock().expect("no other thread panics holding this");
++    let Some(wait) = guard.as_mut() else { return };
++
++    if let Some(at) = wait.published {
++        if at.elapsed() < std::time::Duration::from_secs(5) {
++            return;
++        }
++        if launch_seen(wait.lib) {
++            println!("[deeplink] (after home) the app shell asked to launch an experience; the link reached the engine");
++        } else {
++            println!("[deeplink] (after home) still no launch request; not trying again");
++        }
++        *guard = None;
++        return;
++    }
++    if launch_seen(wait.lib) {
++        println!("[deeplink] (after home) a launch arrived after all; not publishing again");
++        *guard = None;
++        return;
++    }
++    if linker::game_activity::home_ready() == 0 {
++        return;
++    }
++    let seen = *wait.home_seen.get_or_insert_with(std::time::Instant::now);
++    if seen.elapsed() < wait.delay {
++        return;
++    }
++    if publish_url(wait.lib, &wait.url, "after home") {
++        wait.published = Some(std::time::Instant::now());
++    } else {
++        *guard = None;
+     }
+ }
+ 

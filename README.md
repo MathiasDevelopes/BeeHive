@@ -145,11 +145,11 @@ geometry assumes it. Smaller is cheaper, but some detections may stop working.
 ## Working on the Fuzzy patches
 
 ```bash
-just fuzzy-setup            # .work/fuzzy = upstream@pinned + patches as commits
+just patch-setup fuzzy            # .work/fuzzy = upstream@pinned + patches as commits
 # edit, commit in .work/fuzzy
-just fuzzy-refresh          # back to patches/fuzzy/*.patch
-just fuzzy-check            # do they apply to the pinned commit?
-just fuzzy-bump <sha>       # move to a newer upstream and rebase
+just patch-refresh fuzzy          # back to patches/fuzzy/*.patch
+just patch-check fuzzy            # do they apply to the pinned commit?
+just patch-bump fuzzy <sha>       # move to a newer upstream and rebase
 ```
 
 ## Tests

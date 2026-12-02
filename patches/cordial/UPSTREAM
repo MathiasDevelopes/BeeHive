@@ -1,0 +1,4 @@
+# The Cordial source these patches apply to (tag v0.34.2). Only cordial-run is
+# rebuilt from it; the rest of Cordial comes from the verified release .deb.
+repo=https://github.com/luohoa97/cordial.git
+commit=521f327460e8edbd49de2cb755f2b0e58eede1e3

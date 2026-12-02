@@ -26,6 +26,11 @@ ARG COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:v2.4.1@sha256:b03690aa52bfe94054
 ARG CORDIAL_VERSION=0.34.2
 ARG CORDIAL_DEB_SHA256=8272a6bff0ca991e66284e9961528543fad9f9a8e4179058f5d1e4841646f705
 ARG CORDIAL_RELEASES=https://github.com/luohoa97/cordial/releases/download
+# cordial-run (the runtime) is rebuilt from the same release's source with
+# patches/cordial/ applied; keep the commit equal to the v${CORDIAL_VERSION} tag
+ARG CORDIAL_SRC_REPO=https://github.com/luohoa97/cordial.git
+ARG CORDIAL_SRC_COMMIT=521f327460e8edbd49de2cb755f2b0e58eede1e3
+ARG RUST_IMAGE=mirror.gcr.io/library/rust:1.95-slim-trixie@sha256:e14e87345b4d5964ddcc3491d27ee046a0f23820f340c3c1e24da6880141f7c0
 
 FROM ${COSIGN_IMAGE} AS cosign
 
@@ -49,6 +54,42 @@ RUN --mount=type=secret,id=build_ca,required=false \
       --certificate-identity-regexp '^https://github\.com/luohoa97/cordial/\.github/workflows/(release|attach-to-release)\.yml@refs/tags/v[0-9]' \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
       /deb/cordial.deb
+
+# ---- cordial-run, patched ---------------------------------------------------
+# Only the runtime binary is ours: it carries patches/cordial/ (a signed-in
+# cold start that did not launch the place publishes the join link again once
+# Home is ready). Same commit as the release, so it matches the launcher.
+FROM ${RUST_IMAGE} AS cordial-run
+ARG CORDIAL_SRC_REPO
+ARG CORDIAL_SRC_COMMIT
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    . /usr/local/lib/beehive/netenv.sh \
+ && rm -f /etc/apt/apt.conf.d/docker-clean \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+      git ca-certificates build-essential clang lld cmake pkg-config \
+      libssl-dev zlib1g-dev libglib2.0-dev \
+      libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev \
+      libpipewire-0.3-dev libpulse-dev libasound2-dev \
+      libwayland-dev libvulkan-dev libxkbcommon-dev
+# BuildKit fetches the exact commit and its submodules (bionic linker, libjnivm)
+ADD ${CORDIAL_SRC_REPO}#${CORDIAL_SRC_COMMIT} /src/cordial
+COPY patches/cordial/ /src/patches/
+WORKDIR /src/cordial
+RUN for p in /src/patches/*.patch; do \
+      echo "applying $(basename "$p")"; \
+      git apply --whitespace=nowarn --verbose "$p" || { echo "patch $(basename "$p") does not apply to ${CORDIAL_SRC_COMMIT}" >&2; exit 1; }; \
+    done
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/cordial/target \
+    . /usr/local/lib/beehive/netenv.sh \
+ && cargo build --release --locked -p cordial-runtime --bin cordial-run \
+ && install -D -m 0755 target/release/cordial-run /out/cordial-run
 
 # ---- the client image -------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS cordial
@@ -79,6 +120,9 @@ RUN --mount=type=secret,id=build_ca,required=false \
       fonts-dejavu-core \
       ca-certificates tini procps \
  && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/locale/*
+
+# our patched runtime in place of the packaged one (same release, same commit)
+COPY --from=cordial-run /out/cordial-run /usr/bin/cordial-run
 
 # One unprivileged user; every writable path the worker uses is under /data
 # (a volume) or /tmp (a tmpfs in compose).

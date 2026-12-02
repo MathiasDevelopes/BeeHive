@@ -107,6 +107,8 @@ class Client:
                 # with no window manager, Cordial's X11 "fullscreen" keeps the requested size
                 # (1280x720 by default), so ask for exactly the display's size
                 "CORDIAL_RESOLUTION": f"{self.cfg.width}x{self.cfg.height}",
+                # patches/cordial: signed in, the cold-start join link is ignored; send it again after Home
+                "CORDIAL_DEEPLINK_REPUBLISH_AFTER_HOME_MS": "3000",
             })
             env.pop("WAYLAND_DISPLAY", None)
         else:

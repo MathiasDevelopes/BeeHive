@@ -16,6 +16,7 @@ if [ -s "$BEEHIVE_BUILD_CA" ]; then
     export PIP_CERT="$BEEHIVE_BUILD_CA"
     export REQUESTS_CA_BUNDLE="$BEEHIVE_BUILD_CA"
     export CURL_CA_BUNDLE="$BEEHIVE_BUILD_CA"
+    export CARGO_HTTP_CAINFO="$BEEHIVE_BUILD_CA"
     # Such proxies usually only tunnel HTTPS, so fetch Debian over HTTPS too.
     # (apt still verifies every package against the signed Release files.)
     if [ -f /etc/apt/sources.list.d/debian.sources ]; then
