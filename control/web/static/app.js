@@ -330,10 +330,13 @@ function ScreenTab({ w }) {
     }).catch(() => setStatus("viewer failed to load"));
     return () => { closed = true; try { rfb.current?.disconnect(); } catch { /* closed already */ } };
   }, [w.name, w.client?.mode]);
+  // setup mode is for clicking around in Cordial; run mode is for watching the macro
+  useEffect(() => setViewOnly(w.client?.mode !== "setup"), [w.client?.mode]);
   useEffect(() => { if (rfb.current) rfb.current.viewOnly = viewOnly; }, [viewOnly, status]);
   return html`
     <div class="toolbar">
       <label class="toggle"><input type="checkbox" checked=${viewOnly} onChange=${(e) => setViewOnly(e.target.checked)} /> View only</label>
+      ${viewOnly && w.client?.mode === "setup" && html`<span class="pill s-paused">clicks are ignored while View only is on</span>`}
       <span class="muted">${status}</span><div class="spacer"></div>
       <span class="muted">${w.client?.mode === "setup" ? "Setup mode: download Roblox and sign in here." : "Live view of the game display."}</span>
     </div>
@@ -390,12 +393,12 @@ function SetupTab({ w }) {
           <${Action} worker=${w.name} path="mode" body=${{ mode: "setup" }} label="Enter setup mode" icon="wrench" kind="btn-primary" small disabled=${setup} />
         <//>
         <${Step} done=${s.build_present} title="Download Roblox">
-          <p>Open the Screen tab and untick View only. In Cordial, open the ☰ menu (top right) → Preferences → Roblox,
-             and press Download Roblox on the "Roblox build" row. It checks Roblox's own signature before keeping the
-             build. (Cordial won't download in the background here, so updates are also done from this page.)</p>
+          <p>Open the Screen tab and press the big Roblox button in Cordial. With no build yet it opens "Set up Roblox":
+             press Download Roblox. It checks Roblox's own signature before keeping the build. (Updates later: ☰ menu →
+             Preferences → Roblox; Cordial won't update in the background inside a container.)</p>
         <//>
         <${Step} done=${s.session_saved} title="Sign in">
-          <p>Close Preferences and press the big Roblox button: the game opens in this setup desktop. Sign in to the
+          <p>When the download finishes, press Roblox again: the game opens in this setup desktop. Sign in to the
              account this worker plays, then close the game. The session stays in this worker's data volume.</p>
         <//>
         <${Step} done=${!setup && s.session_saved} title="Back to run mode">

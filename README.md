@@ -63,13 +63,13 @@ Then, once per account, in the dashboard: **Open → Setup**:
 1. **Enter setup mode.** The worker swaps its cheap X display for a small
    Wayland desktop, because Cordial's sign-in needs a web view and X11 has
    none.
-2. **Download Roblox.** Screen tab, untick *View only*. In Cordial: ☰ menu
-   (top right) → **Preferences** → **Roblox** → **Download Roblox** on the
-   "Roblox build" row. Cordial never downloads in the background in a
-   container (it can't ask NetworkManager whether the connection is metered),
-   so Roblox updates are done from the same page.
-3. **Sign in.** Close Preferences, press the big **Roblox** button, sign in to
-   the account this worker plays inside the game, then close it.
+2. **Download Roblox.** Screen tab (it's interactive in setup mode). Press
+   the big **Roblox** button in Cordial: with no build yet it opens "Set up
+   Roblox" → **Download Roblox**. Cordial never updates Roblox in the
+   background inside a container (it can't ask NetworkManager whether the
+   connection is metered), so later updates are ☰ → Preferences → Roblox.
+3. **Sign in.** Press **Roblox** again, sign in to the account this worker
+   plays inside the game, then close it.
 4. **Switch to run mode.** Roblox starts fullscreen and joins Bee Swarm
    Simulator; set fields and patterns in the **Macro** tab and press
    **Start**.
