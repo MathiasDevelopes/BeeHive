@@ -63,6 +63,17 @@ class Flags(unittest.TestCase):
                 client_mod.FLAG_PROFILES = old
 
 
+class RunEnvironment(unittest.TestCase):
+    def test_run_mode_sizes_the_game_to_the_display(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = _cfg(Path(tmp))
+            cfg.width, cfg.height = 1600, 900
+            env = client_mod.Client(cfg, _Events()).base_env()
+            self.assertEqual(env["CORDIAL_RESOLUTION"], "1600x900")
+            self.assertEqual(env["CORDIAL_X11"], "1")
+            self.assertNotIn("WAYLAND_DISPLAY", env)
+
+
 class _Events:
     def add(self, *a, **k):
         pass
