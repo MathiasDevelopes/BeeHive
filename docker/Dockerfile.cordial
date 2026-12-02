@@ -89,7 +89,8 @@ RUN --mount=type=secret,id=build_ca,required=false \
     --mount=type=cache,target=/src/cordial/target \
     . /usr/local/lib/beehive/netenv.sh \
  && cargo build --release --locked -p cordial-runtime --bin cordial-run \
- && install -D -m 0755 target/release/cordial-run /out/cordial-run
+ && install -D -m 0755 target/release/cordial-run /out/cordial-run \
+ && strip --strip-debug /out/cordial-run
 
 # ---- the client image -------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS cordial
