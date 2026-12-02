@@ -34,6 +34,8 @@ class Config:
     graphics_profile: str
     graphics_backend: str
     mode: str
+    display_backend: str
+    wlr_renderer: str
     autostart_client: bool
     autostart_macro: bool
     token: str
@@ -70,6 +72,9 @@ def load() -> Config:
     token = read_secret("BEEHIVE_AGENT_TOKEN_FILE", "BEEHIVE_AGENT_TOKEN", required=False)
     if len(token) < 24:
         raise SystemExit("The agent token is missing or shorter than 24 characters (run `just secrets`).")
+    display_backend = _env("BEEHIVE_DISPLAY_BACKEND", "auto")
+    if display_backend not in ("auto", "cpu", "gpu"):
+        raise SystemExit("BEEHIVE_DISPLAY_BACKEND is auto, cpu or gpu")
     mode = _env("BEEHIVE_MODE", "run")
     if mode not in ("run", "setup"):
         raise SystemExit("BEEHIVE_MODE is run or setup")
@@ -84,6 +89,8 @@ def load() -> Config:
         graphics_profile=_env("BEEHIVE_GRAPHICS", "lean"),
         graphics_backend=_env("BEEHIVE_GRAPHICS_BACKEND", "auto"),
         mode=mode,
+        display_backend=display_backend,
+        wlr_renderer=_env("BEEHIVE_WLR_RENDERER", "gles2"),
         autostart_client=_bool("BEEHIVE_AUTOSTART_CLIENT", True),
         autostart_macro=_bool("BEEHIVE_AUTOSTART_MACRO", False),
         token=token,

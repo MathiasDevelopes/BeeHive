@@ -52,6 +52,7 @@ class Agent:
                 "cordial": self.stats.process(client["cordial"]["pid"]),
                 "fuzzy": self.stats.process(macro.get("process", {}).get("pid")),
                 "display": self.stats.process(client["display"]["pid"]),
+                "xwayland": self.stats.process(client["xwayland"]["pid"]),
             },
             "last_event": self.events.since(0, 1)[-1]["seq"] if self.events.since(0, 1) else 0,
         }
