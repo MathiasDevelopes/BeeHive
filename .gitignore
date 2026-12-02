@@ -4,3 +4,4 @@ secrets/*
 .work/
 __pycache__/
 *.pyc
+control/web/static/vendor/

@@ -6,6 +6,8 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from beehive_common.secret import read_secret
+
 BEE_SWARM_PLACE_ID = 1537690962
 
 
@@ -19,14 +21,6 @@ def _bool(name, default=False):
     if value is None:
         return default
     return value.strip().lower() in ("1", "true", "yes", "on")
-
-
-def _read_secret(path_env, value_env):
-    """A secret comes from a file (Docker secret) or, failing that, a variable."""
-    path = _env(path_env)
-    if path and Path(path).is_file():
-        return Path(path).read_text().strip()
-    return _env(value_env, "")
 
 
 @dataclass
@@ -73,7 +67,7 @@ def load() -> Config:
     profile = _env("BEEHIVE_PROFILE", "bee")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", profile):
         raise SystemExit("BEEHIVE_PROFILE may only use letters, digits, - and _")
-    token = _read_secret("BEEHIVE_AGENT_TOKEN_FILE", "BEEHIVE_AGENT_TOKEN")
+    token = read_secret("BEEHIVE_AGENT_TOKEN_FILE", "BEEHIVE_AGENT_TOKEN", required=False)
     if len(token) < 24:
         raise SystemExit("The agent token is missing or shorter than 24 characters (run `just secrets`).")
     mode = _env("BEEHIVE_MODE", "run")

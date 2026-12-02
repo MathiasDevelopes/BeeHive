@@ -8,10 +8,15 @@ ARG PYTHON_IMAGE=mirror.gcr.io/library/python:3.12-slim-trixie@sha256:5b5fe805d3
 # noVNC v1.6.0
 ARG NOVNC_REPO=https://github.com/novnc/noVNC.git
 ARG NOVNC_COMMIT=95aaf779f7e16c5c427c68ac56976c6ae1c080f5
+# Preact + hooks + htm in one ES module (htm/preact/standalone), checked against npm's sha512
+ARG HTM_VERSION=3.1.1
+ARG HTM_SHA512=983Vyg8NwUE7JkZ6NmOqpCZ+sh1bKv2iYTlUkzlWmA5JD2acKoxd4KVxbMmxX/85mtfdnDmTFoNKcg5DGAvxNQ==
 
 FROM ${PYTHON_IMAGE} AS build
 ARG NOVNC_REPO
 ARG NOVNC_COMMIT
+ARG HTM_VERSION
+ARG HTM_SHA512
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
 COPY control/requirements.txt /tmp/requirements.txt
@@ -23,12 +28,18 @@ RUN --mount=type=secret,id=build_ca,required=false \
  && /opt/control/venv/bin/pip install --no-compile -r /tmp/requirements.txt \
  && mkdir -p /opt/control/web/static/novnc \
  && cp -r /novnc/core /novnc/vendor /novnc/LICENSE.txt /opt/control/web/static/novnc/ \
+ && curl_or_python "https://registry.npmjs.org/htm/-/htm-${HTM_VERSION}.tgz" /tmp/htm.tgz \
+ && python3 -c "import base64,hashlib,sys; d=hashlib.sha512(open('/tmp/htm.tgz','rb').read()).digest(); sys.exit(0 if base64.b64encode(d).decode()==sys.argv[1] else 'htm tarball checksum mismatch')" "${HTM_SHA512}" \
+ && mkdir -p /tmp/htm /opt/control/web/static/vendor && tar -xzf /tmp/htm.tgz -C /tmp/htm \
+ && cp /tmp/htm/package/preact/standalone.module.js /opt/control/web/static/vendor/preact-htm.js \
+ && cp /tmp/htm/package/LICENSE /opt/control/web/static/vendor/preact-htm.LICENSE \
  && find /opt -name '__pycache__' -prune -exec rm -rf {} +
 
 FROM ${PYTHON_IMAGE} AS control
 RUN groupadd --gid 10002 hive && useradd --uid 10002 --gid hive --no-create-home --shell /usr/sbin/nologin hive
 COPY --from=build /opt/control /opt/control
 COPY control/beehive_control /opt/control/beehive_control
+COPY common/beehive_common /opt/control/beehive_common
 COPY control/web/index.html /opt/control/web/index.html
 COPY control/web/static/ /opt/control/web/static/
 RUN chmod -R a+rX,go-w /opt/control

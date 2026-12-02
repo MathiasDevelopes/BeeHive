@@ -7,28 +7,11 @@
   <title>beehive</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css">
+  <link rel="modulepreload" href="/static/vendor/preact-htm.js">
   <script type="module" src="/static/app.js"></script>
 </head>
 <body>
-  <div id="app" class="app" aria-live="polite">
-    <div class="boot"><div class="hex-spinner" aria-hidden="true"></div></div>
-  </div>
-  <template id="tpl-login">
-    <main class="login">
-      <form class="login-card" id="login-form" autocomplete="on">
-        <div class="brand brand-lg">
-          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><use href="/static/icons.svg#hex"/></svg>
-          <span>beehive</span>
-        </div>
-        <p class="muted">Sign in to your hive.</p>
-        <label class="field">
-          <span>Password</span>
-          <input type="password" name="password" autocomplete="current-password" required autofocus>
-        </label>
-        <p class="form-error" id="login-error" hidden></p>
-        <button class="btn btn-primary btn-block" type="submit">Sign in</button>
-      </form>
-    </main>
-  </template>
+  <div id="app" class="app"><div class="boot"><div class="hex-spinner" aria-hidden="true"></div></div></div>
+  <noscript>beehive needs JavaScript.</noscript>
 </body>
 </html>

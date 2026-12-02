@@ -71,6 +71,7 @@ COPY --from=venvs /opt/fuzzy/venv /opt/fuzzy/venv
 COPY --from=venvs /opt/agent/venv /opt/agent/venv
 COPY --from=fuzzy-src /src/fuzzy /opt/fuzzy/app
 COPY worker/agent/beehive_agent /opt/agent/beehive_agent
+COPY common/beehive_common /opt/agent/beehive_common
 RUN chmod -R a+rX,go-w /opt/fuzzy /opt/agent
 USER bee
 ENV PYTHONPATH=/opt/agent \

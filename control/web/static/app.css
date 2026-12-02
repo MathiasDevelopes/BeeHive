@@ -240,3 +240,26 @@ a { color: var(--honey); }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .spacer { flex: 1; }
+
+/* --- components added with the Preact rewrite --- */
+.toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.toasts { position: fixed; right: 18px; bottom: 18px; z-index: 50; display: grid; gap: 8px; }
+.toasts .toast { position: static; animation: toast-in .2s ease; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }
+a.thumb { color: inherit; text-decoration: none; }
+a.btn, a.tab { text-decoration: none; color: inherit; }
+a.tab { color: var(--muted); }
+a.tab[aria-selected="true"] { color: var(--text); }
+.card { animation: rise .25s ease both; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+.skeleton { min-height: 340px; background: linear-gradient(100deg, var(--panel) 30%, var(--panel-2) 50%, var(--panel) 70%) 0 0 / 300% 100%; animation: shimmer 1.4s linear infinite; }
+@keyframes shimmer { to { background-position: -150% 0 } }
+.btn.busy { position: relative; color: transparent !important; }
+.btn.busy::after {
+  content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--muted); border-top-color: var(--honey); animation: spin .7s linear infinite;
+}
+.btn.busy svg { opacity: 0; }
+@keyframes spin { to { transform: rotate(360deg) } }
+.live img, .thumb img { animation: fade .3s ease; }
+@keyframes fade { from { opacity: .6 } to { opacity: 1 } }
