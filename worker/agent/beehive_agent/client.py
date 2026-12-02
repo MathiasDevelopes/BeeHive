@@ -222,6 +222,9 @@ class Client:
         if mode == self.mode:
             return
         self.events.add("mode.switch", to=mode)
+        if self._vnc_idle_task:  # a run-mode idle timer must not stop setup mode's VNC
+            self._vnc_idle_task.cancel()
+            self._vnc_idle_task = None
         await self.cordial.stop()
         await self.vnc.stop()
         await self.display.stop()
@@ -255,7 +258,7 @@ class Client:
 
     async def _vnc_idle_stop(self):
         await asyncio.sleep(60)
-        if self.vnc_clients == 0:
+        if self.vnc_clients == 0 and self.mode == "run":
             await self.vnc.stop()
 
     # ---- setup state ----

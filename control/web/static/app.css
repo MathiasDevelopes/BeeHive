@@ -263,3 +263,6 @@ a.tab[aria-selected="true"] { color: var(--text); }
 @keyframes spin { to { transform: rotate(360deg) } }
 .live img, .thumb img { animation: fade .3s ease; }
 @keyframes fade { from { opacity: .6 } to { opacity: 1 } }
+a.brand { color: var(--text); text-decoration: none; }
+.two-col { align-items: start; }
+.stack { align-content: start; }

@@ -16,37 +16,57 @@ def _read(path, default=None):
         return default
 
 
+def _int(text):
+    try:
+        return int(text)
+    except (TypeError, ValueError):
+        return None
+
+
 class Stats:
     def __init__(self):
         self._last_cpu = None  # (monotonic, usage_usec)
         self._last_proc = {}  # pid -> (monotonic, ticks)
 
     def container(self):
-        out = {}
-        cur = _read(CGROUP / "memory.current")
-        mx = _read(CGROUP / "memory.max")
-        if cur is not None:
-            out["memory_bytes"] = int(cur)
-        if mx and mx != "max":
-            out["memory_limit_bytes"] = int(mx)
-        pids = _read(CGROUP / "pids.current")
-        if pids is not None:
-            out["pids"] = int(pids)
-        cpu_max = _read(CGROUP / "cpu.max")
-        if cpu_max and not cpu_max.startswith("max"):
-            quota, period = cpu_max.split()
-            out["cpu_limit_cores"] = round(int(quota) / int(period), 2)
-        stat = _read(CGROUP / "cpu.stat")
-        if stat:
-            usage = next((int(line.split()[1]) for line in stat.splitlines() if line.startswith("usage_usec")), None)
-            now = time.monotonic()
-            if usage is not None and self._last_cpu:
-                dt = now - self._last_cpu[0]
-                if dt > 0:
-                    out["cpu_cores_used"] = round((usage - self._last_cpu[1]) / 1e6 / dt, 2)
-            if usage is not None:
-                self._last_cpu = (now, usage)
+        """Usage and limits of this container's cgroup (v2, or v1 on older hosts)."""
+        v2 = (CGROUP / "cgroup.controllers").exists()
+        raw = self._cgroup_v2() if v2 else self._cgroup_v1()
+        out = {k: v for k, v in raw.items() if k != "cpu_usage_usec" and v is not None}
+        usage, now = raw.get("cpu_usage_usec"), time.monotonic()
+        if usage is not None:
+            if self._last_cpu and now > self._last_cpu[0]:
+                out["cpu_cores_used"] = round((usage - self._last_cpu[1]) / 1e6 / (now - self._last_cpu[0]), 2)
+            self._last_cpu = (now, usage)
         return out
+
+    @staticmethod
+    def _cgroup_v2():
+        stat = _read(CGROUP / "cpu.stat") or ""
+        usage = next((int(l.split()[1]) for l in stat.splitlines() if l.startswith("usage_usec")), None)
+        mx = _read(CGROUP / "memory.max")
+        cpu_max = (_read(CGROUP / "cpu.max") or "max").split()
+        return {
+            "memory_bytes": _int(_read(CGROUP / "memory.current")),
+            "memory_limit_bytes": None if mx in (None, "max") else int(mx),
+            "pids": _int(_read(CGROUP / "pids.current")),
+            "cpu_limit_cores": None if cpu_max[0] == "max" else round(int(cpu_max[0]) / int(cpu_max[1]), 2),
+            "cpu_usage_usec": usage,
+        }
+
+    @staticmethod
+    def _cgroup_v1():
+        quota = _int(_read(CGROUP / "cpu" / "cpu.cfs_quota_us"))
+        period = _int(_read(CGROUP / "cpu" / "cpu.cfs_period_us"))
+        limit = _int(_read(CGROUP / "memory" / "memory.limit_in_bytes"))
+        usage_ns = _int(_read(CGROUP / "cpuacct" / "cpuacct.usage"))
+        return {
+            "memory_bytes": _int(_read(CGROUP / "memory" / "memory.usage_in_bytes")),
+            "memory_limit_bytes": limit if limit and limit < 2 ** 60 else None,  # "unlimited" is a huge number
+            "pids": _int(_read(CGROUP / "pids" / "pids.current")),
+            "cpu_limit_cores": round(quota / period, 2) if quota and quota > 0 and period else None,
+            "cpu_usage_usec": usage_ns // 1000 if usage_ns is not None else None,
+        }
 
     def process(self, pid):
         """RSS and CPU of a process and all its descendants."""

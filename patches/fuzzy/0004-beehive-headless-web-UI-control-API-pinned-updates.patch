@@ -13,8 +13,17 @@ in-app updater, since the image pins the macro.
  src/webapp/index.html                      |   3 +-
  src/webapp/scripts/memory-match-rewards.js |  80 +++++------
  src/webapp/scripts/report-buffs.js         |   2 +-
- src/webapp/scripts/tabs/boost.js           |   8 +-
- 5 files changed, 197 insertions(+), 46 deletions(-)
+ src/webapp/scripts/tabs/boost.js           |  10 +-
+ src/webapp/scripts/tabs/collect.js         |   2 +-
+ src/webapp/scripts/tabs/config.js          |   2 +-
+ src/webapp/scripts/tabs/gather.js          |   2 +-
+ src/webapp/scripts/tabs/home.js            |   2 +-
+ src/webapp/scripts/tabs/kill.js            |   2 +-
+ src/webapp/scripts/tabs/planters.js        |   2 +-
+ src/webapp/scripts/tabs/quests.js          |   2 +-
+ src/webapp/scripts/tabs/tab.js             |   2 +-
+ src/webapp/scripts/tabs/tools.js           |   2 +-
+ 14 files changed, 207 insertions(+), 56 deletions(-)
 
 diff --git a/src/gui.py b/src/gui.py
 index cafc130..3cf6d0c 100644
@@ -313,7 +322,7 @@ index 31813ed..97b3440 100644
  window.hourlyReportUptimeBuffOptions = [
    { label: "Boost", value: "boost", image: `${reportBuffAssetPath}boost_buff.png` },
 diff --git a/src/webapp/scripts/tabs/boost.js b/src/webapp/scripts/tabs/boost.js
-index 04e3cf9..b9abf04 100644
+index 04e3cf9..7c68e86 100644
 --- a/src/webapp/scripts/tabs/boost.js
 +++ b/src/webapp/scripts/tabs/boost.js
 @@ -11,21 +11,21 @@ const boostHotbarItems = [
@@ -342,3 +351,123 @@ index 04e3cf9..b9abf04 100644
      { name: "Super Smoothie", icon: "./assets/icons/super_smoothie.png", every: 20, unit: "mins" },
      { name: "Tropical Drink", icon: "./assets/icons/tropical_drink.png", every: 10, unit: "mins" },
      { name: "Whirligig", icon: "./assets/icons/whirligig.png", every: 3, unit: "mins" },
+@@ -154,5 +154,5 @@ function clearAFBData(ele){
+ }
+ 
+ $("#boost-placeholder")
+-.load("../htmlImports/tabs/boost.html", loadBoost) //load kill tab
++.load("htmlImports/tabs/boost.html", loadBoost) //load kill tab
+ .on("click", ".boost-tab-item", (event) => switchBoostTab(event.currentTarget)) //navigate between tabs
+diff --git a/src/webapp/scripts/tabs/collect.js b/src/webapp/scripts/tabs/collect.js
+index 4ec573e..d9e18dd 100644
+--- a/src/webapp/scripts/tabs/collect.js
++++ b/src/webapp/scripts/tabs/collect.js
+@@ -315,7 +315,7 @@ async function loadCollect(){
+ }
+ 
+ $("#collect-placeholder")
+-.load("../htmlImports/tabs/collect.html", loadCollect)
++.load("htmlImports/tabs/collect.html", loadCollect)
+  .on("click", ".collect-tab-item", (event) => switchCollectTab(event.currentTarget))
+  .on("click", "#cancel-sprout-ai-tokens-button", closeSproutAITokenPopup)
+  .on("click", "#save-sprout-ai-tokens-button", saveSproutAITokenPopup)
+diff --git a/src/webapp/scripts/tabs/config.js b/src/webapp/scripts/tabs/config.js
+index f711724..6fcfcb0 100644
+--- a/src/webapp/scripts/tabs/config.js
++++ b/src/webapp/scripts/tabs/config.js
+@@ -494,7 +494,7 @@ async function resetTaskPriorities() {
+ }
+ 
+ $("#config-placeholder")
+-  .load("../htmlImports/tabs/config.html", loadConfig) //load config tab
++  .load("htmlImports/tabs/config.html", loadConfig) //load config tab
+   .on("click", ".config-tab-item", (event) =>
+     switchConfigTab(event.currentTarget)
+   ) //navigate between fields
+diff --git a/src/webapp/scripts/tabs/gather.js b/src/webapp/scripts/tabs/gather.js
+index 84ea57f..d881328 100644
+--- a/src/webapp/scripts/tabs/gather.js
++++ b/src/webapp/scripts/tabs/gather.js
+@@ -648,7 +648,7 @@ async function runFieldOperation(operation) {
+ }
+ 
+ $("#gather-placeholder")
+-  .load("../htmlImports/tabs/gather.html", async () => {
++  .load("htmlImports/tabs/gather.html", async () => {
+     renderGatherTabs(Math.max((await loadSettings()).fields.length, MIN_GATHER_FIELD_COUNT));
+     await switchGatherTab(
+       document.getElementById(getActiveSubtab("activeGatherSubtab", "field-1"))
+diff --git a/src/webapp/scripts/tabs/home.js b/src/webapp/scripts/tabs/home.js
+index db931f2..2ff0aba 100644
+--- a/src/webapp/scripts/tabs/home.js
++++ b/src/webapp/scripts/tabs/home.js
+@@ -751,7 +751,7 @@ async function checkAndUpdateButtonState() {
+ let buttonStateInterval;
+ 
+ $("#home-placeholder")
+-  .load("../htmlImports/tabs/home.html", async () => {
++  .load("htmlImports/tabs/home.html", async () => {
+     await loadTasks();
+     await updateStartButtonText();
+ 
+diff --git a/src/webapp/scripts/tabs/kill.js b/src/webapp/scripts/tabs/kill.js
+index eaab69a..c9bbf01 100644
+--- a/src/webapp/scripts/tabs/kill.js
++++ b/src/webapp/scripts/tabs/kill.js
+@@ -10,5 +10,5 @@ async function loadKill(){
+ }
+ 
+ $("#kill-placeholder")
+-.load("../htmlImports/tabs/kill.html", loadKill) //load kill tab
++.load("htmlImports/tabs/kill.html", loadKill) //load kill tab
+ .on("click", ".kill-tab-item", (event) => switchKillTab(event.currentTarget)) //navigate between tabs
+diff --git a/src/webapp/scripts/tabs/planters.js b/src/webapp/scripts/tabs/planters.js
+index e5a45e8..fa8299c 100644
+--- a/src/webapp/scripts/tabs/planters.js
++++ b/src/webapp/scripts/tabs/planters.js
+@@ -520,7 +520,7 @@ function changePreset(ele){
+ }
+ 
+ $("#planters-placeholder")
+-.load("../htmlImports/tabs/planters.html", loadPlanters)
++.load("htmlImports/tabs/planters.html", loadPlanters)
+ .on("click", "#export-planters-button", async (event) => {
+     event.preventDefault()
+ 
+diff --git a/src/webapp/scripts/tabs/quests.js b/src/webapp/scripts/tabs/quests.js
+index 7a66bcc..f0ad196 100644
+--- a/src/webapp/scripts/tabs/quests.js
++++ b/src/webapp/scripts/tabs/quests.js
+@@ -165,5 +165,5 @@ async function loadQuests(){
+ }
+ 
+ $("#quests-placeholder")
+-.load("../htmlImports/tabs/quests.html", loadQuests) //load kill tab
++.load("htmlImports/tabs/quests.html", loadQuests) //load kill tab
+ .on("click", ".quests-tab-item", (event) => switchQuestsTab(event.currentTarget)) //navigate between tabs
+diff --git a/src/webapp/scripts/tabs/tab.js b/src/webapp/scripts/tabs/tab.js
+index ea69a5a..ebfc54a 100644
+--- a/src/webapp/scripts/tabs/tab.js
++++ b/src/webapp/scripts/tabs/tab.js
+@@ -60,7 +60,7 @@ function flashButton(el, fn) {
+ }
+ //load and add event handlers
+ $("#tabs-placeholder")
+-    .load("../htmlImports/persistent/tabs.html", function () {
++    .load("htmlImports/persistent/tabs.html", function () {
+         // Restore active tab
+         const activeTabId = localStorage.getItem("activeTab")
+         if (activeTabId) {
+diff --git a/src/webapp/scripts/tabs/tools.js b/src/webapp/scripts/tabs/tools.js
+index 40a46bf..f335cf1 100644
+--- a/src/webapp/scripts/tabs/tools.js
++++ b/src/webapp/scripts/tabs/tools.js
+@@ -1158,7 +1158,7 @@ async function loadTools() {
+ }
+ 
+ $("#tools-placeholder")
+-  .load("../htmlImports/tabs/tools.html", loadTools)
++  .load("htmlImports/tabs/tools.html", loadTools)
+   .on("click", ".tools-tab-item", (event) => {
+     switchToolsTab(event.currentTarget);
+     syncToolStatusPollers();

@@ -9,7 +9,7 @@ close delegated to the worker agent's local socket. Game logic written for
 the Windows client follows WINDOWS_UI, which is also true on Linux.
 ---
  src/gui.py                                 |   2 +
- src/modules/app.py                         |   6 +-
+ src/modules/app.py                         |  12 +-
  src/modules/controls/keyboard.py           |   5 +
  src/modules/controls/mouse.py              |  22 +-
  src/modules/macro/collectibles.py          |   7 +-
@@ -22,7 +22,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/platformLinux.py               | 274 +++++++++++++++++++++
  src/modules/reports/buffs.py               |   3 +-
  src/modules/submacros/hasteCompensation.py |   3 +-
- 14 files changed, 382 insertions(+), 27 deletions(-)
+ 14 files changed, 386 insertions(+), 29 deletions(-)
  create mode 100644 src/modules/platformLinux.py
 
 diff --git a/src/gui.py b/src/gui.py
@@ -39,10 +39,24 @@ index b9220fd..cafc130 100644
          subprocess.call(["open", logModule.getLogDir()])
  
 diff --git a/src/modules/app.py b/src/modules/app.py
-index d7737f7..8b05db0 100644
+index d7737f7..bc82710 100644
 --- a/src/modules/app.py
 +++ b/src/modules/app.py
-@@ -139,6 +139,8 @@ def runApp(macroTarget):
+@@ -54,9 +54,11 @@ def runApp(macroTarget):
+ 
+     logModule.installCrashLog()
+ 
+-    if sys.version_info[1] <= 7:
++    # Linux defaults to fork, which would hand the macro process the parent's open X connection
++    # (two processes on one Xlib socket mix up replies). Fuzzy is written for spawn anyway.
++    if sys.version_info[1] <= 7 or sys.platform.startswith("linux"):
+         print("start method set to spawn")
+-        multiprocessing.set_start_method("spawn")
++        multiprocessing.set_start_method("spawn", force=True)
+     macroProc = None
+     macroProcStartedAt = 0.0
+     nextRestartAt = 0.0
+@@ -139,6 +141,8 @@ def runApp(macroTarget):
          if sys.platform == "win32":
              ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS)
              return
@@ -51,7 +65,7 @@ index d7737f7..8b05db0 100644
          if standbyCaffeinateProc is None:
              return
          if standbyCaffeinateProc.poll() is None:
-@@ -155,6 +157,8 @@ def runApp(macroTarget):
+@@ -155,6 +159,8 @@ def runApp(macroTarget):
  
      def startStandbyKeepAwake():
          nonlocal standbyCaffeinateProc
@@ -60,7 +74,7 @@ index d7737f7..8b05db0 100644
          if sys.platform == "win32":
              #applies to the calling thread until stopStandbyKeepAwake runs on it
              return bool(ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED))
-@@ -1006,7 +1010,7 @@ def runApp(macroTarget):
+@@ -1006,7 +1012,7 @@ def runApp(macroTarget):
              # Closing Roblox on Windows shows no pop-up, and the macro kept sending keys to other windows for
              # almost three minutes. A rejoin closes Roblox itself, and a new macro may not have opened it yet.
              # It runs during the pop-up's 5 minute pause, since only the replacement macro's own window counts.

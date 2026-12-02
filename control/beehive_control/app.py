@@ -93,6 +93,12 @@ class Fleet:
     def unsubscribe(self, queue):
         self.listeners.discard(queue)
 
+    def fresh(self):
+        """The cached snapshot, if the poller made it recently; else None."""
+        if self.snapshot and time.time() - self.snapshot["time"] < 2 * POLL_SECONDS + 5:
+            return self.snapshot
+        return None
+
     def poke(self):
         """Poll again now (after a command), instead of waiting for the next tick."""
         self._wake.set()
@@ -253,7 +259,7 @@ async def me(request):
 async def workers(request):
     """One snapshot, for scripts and the first paint."""
     fleet = request.app[CTL].fleet
-    return web.json_response(fleet.snapshot if fleet.listeners and fleet.snapshot else await fleet.poll())
+    return web.json_response(fleet.fresh() or await fleet.poll())
 
 
 async def stream(request):
@@ -264,7 +270,7 @@ async def stream(request):
     await resp.prepare(request)
     queue = fleet.subscribe()
     try:
-        if fleet.snapshot:
+        if fleet.fresh():
             await resp.write(_sse(fleet.snapshot))
         while True:
             try:
