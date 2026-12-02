@@ -57,3 +57,8 @@ fuzzy-bump sha:
 test:
     python3 -m compileall -q worker/agent control
     python3 -m unittest discover -s tests -v
+
+# move to another Cordial release: just cordial-bump 0.34.3 <sha256 of cordial_0.34.3-1_amd64.deb>
+cordial-bump version sha256:
+    sed -i "s/^ARG CORDIAL_VERSION=.*/ARG CORDIAL_VERSION={{version}}/; s/^ARG CORDIAL_DEB_SHA256=.*/ARG CORDIAL_DEB_SHA256={{sha256}}/" docker/Dockerfile.cordial
+    @echo "now: just build  (the build checks the hash and Cordial's Sigstore signature)"

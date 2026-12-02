@@ -1,13 +1,12 @@
 # syntax=docker/dockerfile:1.10
 # check=skip=SecretsUsedInArgOrEnv
-# (CORDIAL_SECRET_STORE only names where Cordial keeps the session; the signer
-#  fingerprint is public. Neither is a secret.)
+# (CORDIAL_SECRET_STORE only names where Cordial keeps the session. It is not a secret.)
 #
 # beehive/cordial — the Roblox client layer.
 #
 # Debian trixie + Python 3.12 (from the official python image, so the macro and
-# the agent share one interpreter) + Cordial from its signed apt repository +
-# the two display stacks a worker switches between:
+# the agent share one interpreter) + Cordial + the two display stacks a worker
+# switches between:
 #
 #   run mode    Xvfb (X11)          cheap, what the macro drives
 #   setup mode  sway headless +     Wayland, which Cordial needs for its sign-in
@@ -15,16 +14,44 @@
 #
 # Nothing here is Roblox code: Cordial downloads the Roblox build into /data on
 # first setup, after checking Roblox's own signing certificate.
+#
+# Cordial comes from its GitHub release, not its apt repository: Roblox updates
+# break older Cordials (2.748 needs 0.34.2) and the apt repository lags the
+# releases. The .deb is pinned by SHA-256 and its keyless Sigstore signature is
+# checked against Cordial's own release workflow before anything installs it.
 
 ARG PYTHON_IMAGE=mirror.gcr.io/library/python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+ARG COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:v2.4.1@sha256:b03690aa52bfe94054187142fba24dc54137650682810633901767d8a3e15b31
+# Bump these together (`just cordial-bump <version> <sha256>`); amd64 only
+ARG CORDIAL_VERSION=0.34.2
+ARG CORDIAL_DEB_SHA256=8272a6bff0ca991e66284e9961528543fad9f9a8e4179058f5d1e4841646f705
+ARG CORDIAL_RELEASES=https://github.com/luohoa97/cordial/releases/download
 
+FROM ${COSIGN_IMAGE} AS cosign
+
+# ---- the Cordial package, downloaded and verified --------------------------
+FROM ${PYTHON_IMAGE} AS cordial-deb
+ARG CORDIAL_VERSION
+ARG CORDIAL_DEB_SHA256
+ARG CORDIAL_RELEASES
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+COPY --from=cosign /ko-app/cosign /usr/local/bin/cosign
+ADD --checksum=sha256:${CORDIAL_DEB_SHA256}     ${CORDIAL_RELEASES}/v${CORDIAL_VERSION}/cordial_${CORDIAL_VERSION}-1_amd64.deb /deb/cordial.deb
+ADD ${CORDIAL_RELEASES}/v${CORDIAL_VERSION}/cordial_${CORDIAL_VERSION}-1_amd64.deb.cosign.bundle /deb/cordial.deb.cosign.bundle
+# Keyless: proves the file came out of luohoa97/cordial's own release workflows
+# at a version tag. Releases are signed by attach-to-release.yml (shared by
+# release.yml and flatpak.yml); release.yml is what Cordial's docs/install.md names.
+RUN --mount=type=secret,id=build_ca,required=false \
+    . /usr/local/lib/beehive/netenv.sh \
+ && cosign verify-blob \
+      --bundle /deb/cordial.deb.cosign.bundle \
+      --certificate-identity-regexp '^https://github\.com/luohoa97/cordial/\.github/workflows/(release|attach-to-release)\.yml@refs/tags/v[0-9]' \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+      /deb/cordial.deb
+
+# ---- the client image -------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS cordial
-
-# Pinned client version. Bump both together; the fingerprint is Cordial's apt
-# key (docs/install.md "apt repository key"), checked before the key is trusted.
-ARG CORDIAL_VERSION=0.34.1-1
-ARG CORDIAL_APT_SIGNER=E6BE30435BD63471FD1AB331DC051D1671618AA6
-ARG CORDIAL_APT_URL=https://luohoa97.github.io/cordial/apt
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
@@ -35,19 +62,13 @@ COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
 RUN --mount=type=secret,id=build_ca,required=false \
     --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    --mount=type=bind,from=cordial-deb,source=/deb/cordial.deb,target=/tmp/cordial.deb \
     . /usr/local/lib/beehive/netenv.sh \
  && rm -f /etc/apt/apt.conf.d/docker-clean \
  && apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates gnupg \
- && install -d -m 0755 /etc/apt/keyrings \
- && curl_or_python "${CORDIAL_APT_URL}/cordial-archive-keyring.gpg" /tmp/cordial.gpg \
- && fpr="$(gpg --show-keys --with-colons /tmp/cordial.gpg | awk -F: '$1=="fpr"{print $10; exit}')" \
- && if [ "$fpr" != "$CORDIAL_APT_SIGNER" ]; then echo "Cordial apt key fingerprint mismatch: $fpr" >&2; exit 1; fi \
- && install -m 0644 /tmp/cordial.gpg /etc/apt/keyrings/cordial.gpg && rm /tmp/cordial.gpg \
- && echo "deb [signed-by=/etc/apt/keyrings/cordial.gpg] ${CORDIAL_APT_URL} stable main" > /etc/apt/sources.list.d/cordial.list \
- && apt-get update \
  && apt-get install -y --no-install-recommends \
-      "cordial=${CORDIAL_VERSION}" \
+      # the verified Cordial package; its dependencies come from Debian
+      /tmp/cordial.deb \
       # rendering: Vulkan via lavapipe (software) or the host GPU when /dev/dri is passed in
       mesa-vulkan-drivers libgl1-mesa-dri libegl-mesa0 libgles2 libvulkan1 \
       # run mode display + input/capture helpers
@@ -56,8 +77,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
       sway wayvnc xwayland \
       # small font set for the launcher and the Roblox web views
       fonts-dejavu-core \
-      tini procps \
- && apt-get purge -y gnupg && apt-get autoremove -y \
+      ca-certificates tini procps \
  && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/locale/*
 
 # One unprivileged user; every writable path the worker uses is under /data

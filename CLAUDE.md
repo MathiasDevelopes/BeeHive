@@ -49,7 +49,8 @@ just fuzzy-check   # patches still apply to the pinned commit?
 - Never commit `secrets/`, `.env`, a Roblox cookie, or a session file.
 
 ### Supply chain
-- Pin everything: base images by digest, git sources by commit (`ADD repo.git#<sha>`), apt by version + signer fingerprint, npm tarballs by sha512, pip by exact version.
+- Pin everything: base images by digest, git sources by commit (`ADD repo.git#<sha>`), Cordial's release `.deb` by SHA-256 + Sigstore signature (cosign, identity = Cordial's release workflows), npm tarballs by sha512, pip by exact version.
+- When Roblox updates and Cordial fails with `LOAD FAILED ... cannot locate symbol`, check Cordial's releases for a fix and `just cordial-bump`.
 - Download at build time and verify. Never fetch code at runtime (Fuzzy's self-updater is disabled for this reason).
 - Bumping a pin is its own commit that says what changed upstream.
 
