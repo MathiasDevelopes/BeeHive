@@ -20,7 +20,7 @@ it.
 | `control/beehive_control/` | dashboard API, auth, fleet stream | control image |
 | `control/web/` | UI: Preact + htm, no build step | browser |
 | `common/beehive_common/` | code both Python services share (relay, secrets) | both images |
-| `patches/fuzzy/` | our changes to Fuzzy Macro, as `git format-patch` files | worker image build |
+| `patches/fuzzy/`, `patches/cordial/` | our changes to Fuzzy Macro and to Cordial's runtime, as `git format-patch` files | worker image build |
 | `docker/Dockerfile.{cordial,fuzzy,control}` | one image each, chained by `docker-bake.hcl` | — |
 | `tests/` | unit tests, no Docker or display needed | — |
 
@@ -30,9 +30,9 @@ it.
 just test          # compile + unit tests (run before every commit)
 just build         # all images (bake). Behind a TLS proxy: BEEHIVE_BUILD_CA=... BEEHIVE_BUILD_NETWORK=host
 just up / down / logs <svc>
-just fuzzy-setup   # .work/fuzzy = upstream@pin + our patches as commits
-just fuzzy-refresh # write those commits back to patches/fuzzy/
-just fuzzy-check   # patches still apply to the pinned commit?
+just patch-setup fuzzy   # .work/fuzzy = upstream@pin + our patches as commits
+just patch-refresh fuzzy # write those commits back to patches/fuzzy/
+just patch-check fuzzy   # patches still apply to the pinned commit?
 ```
 
 ## Rules
@@ -54,8 +54,10 @@ just fuzzy-check   # patches still apply to the pinned commit?
 - Download at build time and verify. Never fetch code at runtime (Fuzzy's self-updater is disabled for this reason).
 - Bumping a pin is its own commit that says what changed upstream.
 
-### Fuzzy patches
-- Never edit Fuzzy in the image build or the agent. Change `.work/fuzzy`, commit there, `just fuzzy-refresh`.
+### Patches (Fuzzy, Cordial)
+- Same workflow for both: `just patch-setup <project>`, edit and commit in `.work/<project>`, `just patch-refresh <project>`.
+- Cordial: only `cordial-run` is rebuilt from patched source; everything else is the verified release `.deb`. Keep `CORDIAL_SRC_COMMIT` equal to the release tag's commit.
+- Never edit Fuzzy in the image build or the agent. Change `.work/fuzzy`, commit there, `just patch-refresh fuzzy`.
 - Keep the four patches thematic (platform, matcher, OCR, headless/API). Fix a patch with a `fixup!` commit + autosquash, not a fifth patch.
 - On Linux, game logic follows the Windows client: use `WINDOWS_UI` from `modules/platformLinux.py`, not `sys.platform`.
 - Anything that touches X from several threads goes through a lock (see `guardPyautogui`). Xlib connections are not thread-safe.

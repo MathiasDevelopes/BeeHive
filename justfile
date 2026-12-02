@@ -37,28 +37,29 @@ ps:
 mode worker mode:
     docker compose exec {{worker}} /opt/agent/venv/bin/python -c "import json,urllib.request;t=open('/run/secrets/agent_token').read().strip();r=urllib.request.Request('http://127.0.0.1:7000/api/mode',data=json.dumps({'mode':'{{mode}}'}).encode(),headers={'Authorization':'Bearer '+t,'Content-Type':'application/json'});print(urllib.request.urlopen(r).read().decode())"
 
-# Fuzzy patches: clone upstream + apply patches into .work/fuzzy for editing
-fuzzy-setup:
-    scripts/fuzzy-patches.sh setup
+# patches: clone upstream + apply our patches into .work/<project> for editing (fuzzy or cordial)
+patch-setup project:
+    scripts/patches.sh {{project}} setup
 
-# Fuzzy patches: write .work/fuzzy commits back to patches/fuzzy
-fuzzy-refresh:
-    scripts/fuzzy-patches.sh refresh
+# patches: write .work/<project> commits back to patches/<project>
+patch-refresh project:
+    scripts/patches.sh {{project}} refresh
 
-# Fuzzy patches: check they apply to the pinned upstream commit
-fuzzy-check:
-    scripts/fuzzy-patches.sh check
+# patches: check they apply to the pinned upstream commit
+patch-check project:
+    scripts/patches.sh {{project}} check
 
-# Fuzzy patches: move to a newer upstream commit and rebase the patches
-fuzzy-bump sha:
-    scripts/fuzzy-patches.sh bump {{sha}}
+# patches: move to a newer upstream commit and rebase the patches
+patch-bump project sha:
+    scripts/patches.sh {{project}} bump {{sha}}
 
 # fast checks without Docker: compile everything, run the unit tests
 test:
     python3 -m compileall -q worker/agent control
     python3 -m unittest discover -s tests -v
 
-# move to another Cordial release: just cordial-bump 0.34.3 <sha256 of cordial_0.34.3-1_amd64.deb>
-cordial-bump version sha256:
+# move to another Cordial release: just cordial-bump 0.34.3 <sha256 of the .deb> <commit of the v0.34.3 tag>
+cordial-bump version sha256 commit:
     sed -i "s/^ARG CORDIAL_VERSION=.*/ARG CORDIAL_VERSION={{version}}/; s/^ARG CORDIAL_DEB_SHA256=.*/ARG CORDIAL_DEB_SHA256={{sha256}}/" docker/Dockerfile.cordial
-    @echo "now: just build  (the build checks the hash and Cordial's Sigstore signature)"
+    scripts/patches.sh cordial bump {{commit}}
+    @echo "now: just build  (it checks the hash, Cordial's Sigstore signature, and that our patches still apply)"
