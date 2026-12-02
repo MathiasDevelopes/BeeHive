@@ -38,6 +38,14 @@ one control plane over all of them.
   thumbnails, macro start/pause/stop, client restarts and joins, live screen
   (noVNC), Fuzzy's own settings UI embedded per worker, logs, events, and a
   guided setup.
+  * One poller asks the workers for status, only while a browser is
+    watching, and pushes snapshots to every open tab over Server-Sent Events.
+    It polls again right after a command, so buttons feel instant.
+  * The UI is Preact + htm: components and hooks in one ~13 KB vendored ES
+    module, no bundler, no build step, CSP-safe.
+* **Shared code** (`common/beehive_common`): the HTTP/WebSocket relay and
+  secret loading, used by both Python services. Each hop strips cookies,
+  tokens and Origin before passing a request on.
 
 ## Quick start
 
@@ -144,9 +152,17 @@ against a fake worker.
 
 ## Status
 
-Built and tested here: all three images, the agent and control plane against
-each other, the patched Fuzzy importing and serving its headless UI on
-Linux, the matcher against a brute-force reference, and the dashboard.
+Built and run here, end to end through the control plane:
+* all three images build; 14 unit tests pass;
+* login, the SSE fleet stream, and container/process CPU and RAM (cgroup v1
+  and v2);
+* Fuzzy's full UI and its websocket through both proxies; macro start/stop
+  on Linux (spawn start method, RapidOCR, NumPy matcher);
+* run-mode screenshots, VNC through both proxies;
+* setup mode: sway headless + wayvnc + Cordial 0.34.1's launcher, shown in
+  the Screen tab and ready for Download Roblox / sign-in;
+* Cordial reports "no Roblox build" and the worker stops retrying and asks
+  for setup.
 
 **Not yet tested against a live Roblox session.** That needs an account and is
 best done on your machine:
@@ -157,7 +173,8 @@ best done on your machine:
 * Camera turns through relative XTEST motion.
 * Whether Fuzzy's `roblox://placeID=…` rejoin links, rewritten to
   `roblox://experiences/start?placeId=…`, land on the right server.
-* Audio-less start: no PipeWire, so FMOD should start without sound.
+* Roblox build updates: Cordial sees no network manager in a container and
+  treats the connection as metered, so update the build from setup mode.
 
 Use an account you can afford to lose. Bee Swarm Simulator's developer has
 tolerated input-only macros, but Roblox's terms still apply. Cordial's
