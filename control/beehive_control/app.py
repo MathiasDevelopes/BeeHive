@@ -9,11 +9,15 @@ Security model
     cannot drive the API from a browser;
   * workers are reached over an internal network with a bearer token the
     browser never sees.
+
+Live data
+  One background poller asks every worker for its status every couple of
+  seconds, only while at least one browser is watching, and fans the snapshot
+  out over Server-Sent Events. Ten open tabs cost the workers what one does.
 """
 
 import asyncio
 import collections
-import hmac
 import json
 import logging
 import os
@@ -26,14 +30,15 @@ from aiohttp import web
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
+from beehive_common import relay
+from beehive_common.secret import read_secret
+
 log = logging.getLogger("beehive.control")
 
 WEB = Path(os.environ.get("BEEHIVE_WEB_DIR", Path(__file__).resolve().parent.parent / "web"))
 SESSION_COOKIE = "bh_session"
 SESSION_TTL = 12 * 3600
-HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers",
-       "transfer-encoding", "upgrade", "host", "authorization", "cookie", "origin", "referer", "content-length",
-       "x-beehive"}
+POLL_SECONDS = float(os.environ.get("BEEHIVE_POLL_SECONDS", "2"))
 
 CSP_APP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "
            "connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; "
@@ -43,15 +48,15 @@ CSP_FUZZY = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' '
              "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; "
              "object-src 'none'")
 
+CTL = web.AppKey("ctl", "Control")
 
-def _secret(path_env, value_env, required=True):
-    path = os.environ.get(path_env)
-    if path and Path(path).is_file():
-        return Path(path).read_text().strip()
-    value = os.environ.get(value_env, "")
-    if required and not value:
-        raise SystemExit(f"set {path_env} (a file) or {value_env}; `just secrets` makes them")
-    return value
+# what the browser may ask a worker to do: (group, action)
+COMMANDS = {
+    ("client", "start"), ("client", "stop"), ("client", "restart"), ("client", "join"),
+    ("macro", "start"), ("macro", "stop"), ("macro", "pause"), ("macro", "resume"),
+    ("macro/process", "start"), ("macro/process", "stop"), ("macro/process", "restart"),
+    ("", "mode"),
+}
 
 
 def parse_workers(spec):
@@ -68,15 +73,64 @@ def parse_workers(spec):
     return workers
 
 
+class Fleet:
+    """Polls the workers while anyone listens; keeps the latest snapshot for everyone."""
+
+    def __init__(self, ctl):
+        self.ctl = ctl
+        self.snapshot = None
+        self.listeners = set()  # asyncio.Queue per open stream
+        self._task = None
+        self._wake = asyncio.Event()
+
+    def subscribe(self):
+        queue = asyncio.Queue(maxsize=2)
+        self.listeners.add(queue)
+        if self._task is None or self._task.done():
+            self._task = asyncio.create_task(self._run(), name="fleet-poller")
+        return queue
+
+    def unsubscribe(self, queue):
+        self.listeners.discard(queue)
+
+    def poke(self):
+        """Poll again now (after a command), instead of waiting for the next tick."""
+        self._wake.set()
+
+    async def poll(self):
+        async def one(name, url):
+            status, data = await self.ctl.agent(f"{url}/api/status", timeout=4)
+            data.update(name=name, reachable=status == 200)
+            return data
+
+        workers = await asyncio.gather(*(one(n, u) for n, u in self.ctl.workers.items()))
+        self.snapshot = {"ok": True, "workers": workers, "time": time.time()}
+        return self.snapshot
+
+    async def _run(self):
+        while self.listeners:
+            snapshot = await self.poll()
+            for queue in list(self.listeners):
+                if queue.full():  # a slow client only ever gets the newest snapshot
+                    queue.get_nowait()
+                queue.put_nowait(snapshot)
+            self._wake.clear()
+            try:
+                await asyncio.wait_for(self._wake.wait(), POLL_SECONDS)
+            except asyncio.TimeoutError:
+                pass
+
+
 class Control:
     def __init__(self):
         self.workers = parse_workers(os.environ.get("BEEHIVE_WORKERS", ""))
-        self.agent_token = _secret("BEEHIVE_AGENT_TOKEN_FILE", "BEEHIVE_AGENT_TOKEN")
-        self.password_hash = _secret("BEEHIVE_ADMIN_HASH_FILE", "BEEHIVE_ADMIN_HASH")
+        self.agent_token = read_secret("BEEHIVE_AGENT_TOKEN_FILE", "BEEHIVE_AGENT_TOKEN")
+        self.password_hash = read_secret("BEEHIVE_ADMIN_HASH_FILE", "BEEHIVE_ADMIN_HASH")
         self.cookie_secure = os.environ.get("BEEHIVE_COOKIE_SECURE", "0") == "1"
         self.hasher = PasswordHasher()
         self.sessions = {}  # token -> expiry
         self.failures = collections.defaultdict(list)  # ip -> [times]
+        self.fleet = Fleet(self)
         self._http = None
 
     def http(self):
@@ -84,8 +138,18 @@ class Control:
             self._http = aiohttp.ClientSession(auto_decompress=False)
         return self._http
 
-    def agent_headers(self):
+    @property
+    def auth(self):
         return {"Authorization": f"Bearer {self.agent_token}"}
+
+    async def agent(self, url, method="GET", body=None, timeout=6):
+        """Call a worker agent; returns (status, json)."""
+        try:
+            async with self.http().request(method, url, headers=self.auth, json=body,
+                                           timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
+                return resp.status, await resp.json(content_type=None)
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as e:
+            return 502, {"ok": False, "error": f"worker unreachable ({e.__class__.__name__})"}
 
     # ---- sessions ----
 
@@ -96,22 +160,15 @@ class Control:
 
     def valid(self, token):
         expiry = self.sessions.get(token or "")
-        if not expiry:
-            return False
-        if expiry < time.time():
-            self.sessions.pop(token, None)
-            return False
-        return True
+        if expiry and expiry > time.time():
+            return True
+        self.sessions.pop(token or "", None)
+        return False
 
     def throttled(self, ip):
         now = time.time()
-        recent = [t for t in self.failures[ip] if now - t < 600]
-        self.failures[ip] = recent
-        return len(recent) >= 8
-
-
-def _client_ip(request):
-    return request.remote or "?"
+        self.failures[ip] = [t for t in self.failures[ip] if now - t < 600]
+        return len(self.failures[ip]) >= 8
 
 
 def _same_origin(request):
@@ -123,36 +180,33 @@ def _same_origin(request):
 
 @web.middleware
 async def security(request, handler):
-    ctl = request.app["ctl"]
+    ctl = request.app[CTL]
     path = request.path
-    public = path in ("/", "/login", "/api/login", "/healthz") or path.startswith("/static/")
-    authed = ctl.valid(request.cookies.get(SESSION_COOKIE))
-    if not public and not authed:
-        if path.startswith("/api/") or path.startswith("/w/"):
-            return web.json_response({"ok": False, "error": "login required"}, status=401)
-        raise web.HTTPFound("/")
+    public = path in ("/", "/api/login", "/healthz") or path.startswith("/static/")
+    if not public and not ctl.valid(request.cookies.get(SESSION_COOKIE)):
+        return web.json_response({"ok": False, "error": "login required"}, status=401)
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         if not _same_origin(request):
             return web.json_response({"ok": False, "error": "cross-origin request refused"}, status=403)
         # the Fuzzy UI posts its own forms; everything else must come from our script
         if not path.startswith("/w/") and request.headers.get("X-Beehive") != "1":
             return web.json_response({"ok": False, "error": "missing X-Beehive header"}, status=403)
-    if request.headers.get("Upgrade", "").lower() == "websocket" and not _same_origin(request):
+    if relay.is_websocket(request) and not _same_origin(request):
         return web.json_response({"ok": False, "error": "cross-origin websocket refused"}, status=403)
     response = await handler(request)
-    if isinstance(response, web.StreamResponse) and not isinstance(response, web.WebSocketResponse):
+    if not isinstance(response, web.WebSocketResponse):
+        fuzzy = "/fuzzy/" in path
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
-        response.headers["Content-Security-Policy"] = CSP_FUZZY if "/fuzzy/" in path else CSP_APP
-        if "/fuzzy/" not in path:
+        response.headers["Content-Security-Policy"] = CSP_FUZZY if fuzzy else CSP_APP
+        if not fuzzy:
             response.headers["X-Frame-Options"] = "DENY"
         if path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
     return response
 
 
-# ---- pages ----
+# ---- pages and auth ----
 
 async def index(request):
     return web.FileResponse(WEB / "index.html")
@@ -162,20 +216,14 @@ async def healthz(request):
     return web.json_response({"ok": True})
 
 
-# ---- auth ----
-
 async def login(request):
-    ctl = request.app["ctl"]
-    ip = _client_ip(request)
+    ctl = request.app[CTL]
+    ip = request.remote or "?"
     if ctl.throttled(ip):
         return web.json_response({"ok": False, "error": "too many attempts; wait a few minutes"}, status=429)
+    body = await _json(request)
     try:
-        body = await request.json()
-    except ValueError:
-        body = {}
-    password = str(body.get("password", ""))
-    try:
-        ok = ctl.hasher.verify(ctl.password_hash, password)
+        ok = ctl.hasher.verify(ctl.password_hash, str(body.get("password", "")))
     except (VerificationError, InvalidHashError):
         ok = False
     if not ok:
@@ -190,163 +238,111 @@ async def login(request):
 
 
 async def logout(request):
-    ctl = request.app["ctl"]
-    ctl.sessions.pop(request.cookies.get(SESSION_COOKIE, ""), None)
+    request.app[CTL].sessions.pop(request.cookies.get(SESSION_COOKIE, ""), None)
     resp = web.json_response({"ok": True})
     resp.del_cookie(SESSION_COOKIE, path="/")
     return resp
 
 
 async def me(request):
-    ctl = request.app["ctl"]
-    return web.json_response({"ok": True, "workers": list(ctl.workers)})
+    return web.json_response({"ok": True, "workers": list(request.app[CTL].workers)})
 
 
-# ---- workers ----
+# ---- fleet ----
+
+async def workers(request):
+    """One snapshot, for scripts and the first paint."""
+    fleet = request.app[CTL].fleet
+    return web.json_response(fleet.snapshot if fleet.listeners and fleet.snapshot else await fleet.poll())
+
+
+async def stream(request):
+    """Server-Sent Events: a fleet snapshot every POLL_SECONDS (and right after commands)."""
+    fleet = request.app[CTL].fleet
+    resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-store",
+                                       "X-Accel-Buffering": "no"})
+    await resp.prepare(request)
+    queue = fleet.subscribe()
+    try:
+        if fleet.snapshot:
+            await resp.write(_sse(fleet.snapshot))
+        while True:
+            try:
+                snapshot = await asyncio.wait_for(queue.get(), 15)
+                await resp.write(_sse(snapshot))
+            except asyncio.TimeoutError:
+                await resp.write(b": keep-alive\n\n")
+    except (ConnectionResetError, asyncio.CancelledError):
+        pass
+    finally:
+        fleet.unsubscribe(queue)
+    return resp
+
+
+def _sse(data):
+    return f"event: fleet\ndata: {json.dumps(data, default=str)}\n\n".encode()
+
+
+# ---- one worker ----
 
 def _worker(request):
-    ctl = request.app["ctl"]
+    ctl = request.app[CTL]
     name = request.match_info["name"]
     if name not in ctl.workers:
         raise web.HTTPNotFound(text=json.dumps({"ok": False, "error": "no such worker"}), content_type="application/json")
-    return ctl, name, ctl.workers[name]
-
-
-async def _agent_json(ctl, url, method="GET", body=None, timeout=6):
-    try:
-        async with ctl.http().request(method, url, headers=ctl.agent_headers(), json=body,
-                                      timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
-            data = await resp.json(content_type=None)
-            return resp.status, data
-    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as e:
-        return 502, {"ok": False, "error": f"worker unreachable ({e.__class__.__name__})"}
-
-
-async def workers(request):
-    ctl = request.app["ctl"]
-
-    async def one(name, url):
-        status, data = await _agent_json(ctl, f"{url}/api/status", timeout=4)
-        data["name"] = name
-        data["reachable"] = status == 200
-        return data
-
-    results = await asyncio.gather(*(one(n, u) for n, u in ctl.workers.items()))
-    return web.json_response({"ok": True, "workers": results, "time": time.time()})
+    return ctl, ctl.workers[name]
 
 
 async def worker_get(request):
-    ctl, name, url = _worker(request)
-    sub = request.match_info["sub"]
-    allowed = {"status", "events", "logs"}
-    if sub not in allowed:
-        raise web.HTTPNotFound()
-    q = f"?{request.query_string}" if request.query_string else ""
-    status, data = await _agent_json(ctl, f"{url}/api/{sub}{q}")
+    ctl, url = _worker(request)
+    query = f"?{request.query_string}" if request.query_string else ""
+    status, data = await ctl.agent(f"{url}/api/{request.match_info['sub']}{query}")
     return web.json_response(data, status=status)
 
 
 async def worker_screenshot(request):
-    ctl, name, url = _worker(request)
-    q = f"?{request.query_string}" if request.query_string else ""
-    try:
-        async with ctl.http().get(f"{url}/api/screenshot.jpg{q}", headers=ctl.agent_headers(),
-                                  timeout=aiohttp.ClientTimeout(total=8)) as resp:
-            body = await resp.read()
-            return web.Response(status=resp.status, body=body, content_type=resp.content_type)
-    except (aiohttp.ClientError, asyncio.TimeoutError):
-        return web.json_response({"ok": False, "error": "worker unreachable"}, status=502)
-
-
-COMMANDS = {
-    ("client", "start"), ("client", "stop"), ("client", "restart"), ("client", "join"),
-    ("macro", "start"), ("macro", "stop"), ("macro", "pause"), ("macro", "resume"),
-    ("macro/process", "start"), ("macro/process", "stop"), ("macro/process", "restart"),
-}
-
-
-async def _command(request, group, action):
-    ctl, name, url = _worker(request)
-    if (group, action) not in COMMANDS and (group, action) != ("", "mode"):
-        raise web.HTTPNotFound()
-    try:
-        body = await request.json() if request.can_read_body else {}
-    except ValueError:
-        body = {}
-    if not isinstance(body, dict):
-        body = {}
-    target = f"{url}/api/{group}/{action}" if group else f"{url}/api/{action}"
-    status, data = await _agent_json(ctl, target, method="POST", body=body, timeout=30)
-    return web.json_response(data, status=status)
+    ctl, url = _worker(request)
+    query = f"?{request.query_string}" if request.query_string else ""
+    return await relay.forward_http(request, ctl.http(), f"{url}/api/screenshot.jpg{query}", ctl.auth, timeout=8)
 
 
 async def worker_command(request):
-    return await _command(request, request.match_info["group"], request.match_info["action"])
-
-
-async def worker_mode(request):
-    return await _command(request, "", "mode")
-
-
-async def _relay_ws(request, upstream_url, headers, protocols=()):
-    ctl = request.app["ctl"]
-    ws = web.WebSocketResponse(protocols=protocols, max_msg_size=16 * 1024 * 1024, heartbeat=30)
-    await ws.prepare(request)
-    try:
-        async with ctl.http().ws_connect(upstream_url, headers=headers, protocols=protocols,
-                                         max_msg_size=16 * 1024 * 1024) as up:
-            async def down():
-                async for msg in up:
-                    if msg.type == aiohttp.WSMsgType.BINARY:
-                        await ws.send_bytes(msg.data)
-                    elif msg.type == aiohttp.WSMsgType.TEXT:
-                        await ws.send_str(msg.data)
-                    else:
-                        break
-                await ws.close()
-            task = asyncio.create_task(down())
-            async for msg in ws:
-                if msg.type == aiohttp.WSMsgType.BINARY:
-                    await up.send_bytes(msg.data)
-                elif msg.type == aiohttp.WSMsgType.TEXT:
-                    await up.send_str(msg.data)
-                else:
-                    break
-            task.cancel()
-    except aiohttp.ClientError as e:
-        log.info("websocket relay to %s failed: %s", upstream_url, e)
-    await ws.close()
-    return ws
+    ctl, url = _worker(request)
+    group, action = request.match_info.get("group", ""), request.match_info["action"]
+    if (group, action) not in COMMANDS:
+        raise web.HTTPNotFound()
+    target = f"{url}/api/{group}/{action}" if group else f"{url}/api/{action}"
+    status, data = await ctl.agent(target, method="POST", body=await _json(request), timeout=30)
+    ctl.fleet.poke()
+    return web.json_response(data, status=status)
 
 
 async def worker_vnc(request):
-    ctl, name, url = _worker(request)
-    return await _relay_ws(request, f"{url.replace('http', 'ws', 1)}/api/vnc", ctl.agent_headers(), ("binary",))
+    ctl, url = _worker(request)
+    return await relay.pipe_ws(request, ctl.http(), f"{url.replace('http', 'ws', 1)}/api/vnc", ctl.auth, ("binary",))
 
 
 async def worker_fuzzy(request):
     """Fuzzy's UI for one worker, same-origin under /w/<name>/fuzzy/."""
-    ctl, name, url = _worker(request)
-    path = request.match_info["path"]
-    upstream = f"{url}/fuzzy/{path}" + (f"?{request.query_string}" if request.query_string else "")
-    headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP}
-    headers.update(ctl.agent_headers())
-    if request.headers.get("Upgrade", "").lower() == "websocket":
-        return await _relay_ws(request, upstream.replace("http", "ws", 1), headers)
-    body = await request.read() if request.can_read_body else None
+    ctl, url = _worker(request)
+    upstream = f"{url}/fuzzy/{request.match_info['path']}" + (f"?{request.query_string}" if request.query_string else "")
+    headers = relay.forward_headers(request, ctl.auth)
+    if relay.is_websocket(request):
+        return await relay.pipe_ws(request, ctl.http(), upstream.replace("http", "ws", 1), headers)
+    return await relay.forward_http(request, ctl.http(), upstream, headers)
+
+
+async def _json(request):
     try:
-        async with ctl.http().request(request.method, upstream, headers=headers, data=body, allow_redirects=False,
-                                      timeout=aiohttp.ClientTimeout(total=60)) as resp:
-            payload = await resp.read()
-            out = {k: v for k, v in resp.headers.items() if k.lower() not in HOP}
-            return web.Response(status=resp.status, body=payload, headers=out)
-    except (aiohttp.ClientError, asyncio.TimeoutError):
-        return web.json_response({"ok": False, "error": "worker unreachable"}, status=502)
+        body = await request.json() if request.can_read_body else {}
+    except ValueError:
+        body = {}
+    return body if isinstance(body, dict) else {}
 
 
 def build_app():
     app = web.Application(middlewares=[security], client_max_size=1024 * 1024)
-    app["ctl"] = Control()
+    app[CTL] = Control()
     r = app.router
     r.add_get("/", index)
     r.add_get("/healthz", healthz)
@@ -355,16 +351,17 @@ def build_app():
     r.add_post("/api/logout", logout)
     r.add_get("/api/me", me)
     r.add_get("/api/workers", workers)
+    r.add_get("/api/stream", stream)
     r.add_get("/api/workers/{name}/{sub:status|events|logs}", worker_get)
     r.add_get("/api/workers/{name}/screenshot.jpg", worker_screenshot)
-    r.add_post("/api/workers/{name}/mode", worker_mode)
+    r.add_post("/api/workers/{name}/{action:mode}", worker_command)
     r.add_post("/api/workers/{name}/{group:client|macro|macro/process}/{action}", worker_command)
     r.add_get("/api/workers/{name}/vnc", worker_vnc)
     r.add_route("*", "/w/{name}/fuzzy/{path:.*}", worker_fuzzy)
 
     async def close(app):
-        if app["ctl"]._http is not None:
-            await app["ctl"]._http.close()
+        if app[CTL]._http is not None:
+            await app[CTL]._http.close()
     app.on_cleanup.append(close)
     return app
 
@@ -372,9 +369,8 @@ def build_app():
 def main():
     logging.basicConfig(level=os.environ.get("BEEHIVE_LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    host = os.environ.get("BEEHIVE_LISTEN_HOST", "0.0.0.0")
-    port = int(os.environ.get("BEEHIVE_LISTEN_PORT", "8080"))
-    web.run_app(build_app(), host=host, port=port, access_log=None)
+    web.run_app(build_app(), host=os.environ.get("BEEHIVE_LISTEN_HOST", "0.0.0.0"),
+                port=int(os.environ.get("BEEHIVE_LISTEN_PORT", "8080")), access_log=None)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase, TestServer
 from argon2 import PasswordHasher
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 
 PASSWORD = "correct horse battery staple"
@@ -32,6 +33,10 @@ class ControlPlane(AioHTTPTestCase):
         worker = web.Application()
         worker.router.add_get("/api/status", status)
         worker.router.add_post("/api/macro/start", command)
+
+        async def echo(request):
+            return web.json_response(dict(request.headers))
+        worker.router.add_get("/fuzzy/echo", echo)
         self.worker = TestServer(worker)
         await self.worker.start_server()
 
@@ -87,6 +92,26 @@ class ControlPlane(AioHTTPTestCase):
         self.assertEqual(r.status, 404)
         r = await self.client.post("/api/workers/alpha/macro/format-disk", json={}, headers={"X-Beehive": "1"})
         self.assertEqual(r.status, 404)
+
+    async def test_stream_pushes_fleet_snapshots(self):
+        await self.login()
+        async with self.client.get("/api/stream") as r:
+            self.assertEqual(r.headers["Content-Type"], "text/event-stream")
+            seen = b""
+            while b"\n\n" not in seen:
+                seen += await r.content.readany()
+        event, data = seen.split(b"\n", 1)
+        self.assertEqual(event, b"event: fleet")
+        import json
+        snapshot = json.loads(data.split(b"data: ", 1)[1])
+        self.assertEqual(snapshot["workers"][0]["name"], "alpha")
+
+    async def test_proxy_strips_session_cookie(self):
+        await self.login()
+        r = await self.client.get("/w/alpha/fuzzy/echo")
+        headers = await r.json()
+        self.assertNotIn("Cookie", headers)
+        self.assertEqual(headers.get("Authorization"), f"Bearer {TOKEN}")
 
     async def test_security_headers(self):
         r = await self.client.get("/")

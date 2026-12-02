@@ -18,13 +18,11 @@ import time
 import aiohttp
 from aiohttp import web
 
+from beehive_common import relay
+
 from .client import normalize_join_link
 
 log = logging.getLogger("beehive.api")
-
-HOP_HEADERS = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers",
-               "transfer-encoding", "upgrade", "host", "authorization", "cookie", "origin", "referer",
-               "content-length"}
 
 
 def _eq(a, b):
@@ -209,86 +207,24 @@ async def set_mode(request):
 async def vnc(request):
     """Relay a noVNC websocket to the local VNC server (x11vnc or wayvnc, 127.0.0.1 only)."""
     agent = request.app["agent"]
-    ws = web.WebSocketResponse(protocols=("binary",), max_msg_size=8 * 1024 * 1024, heartbeat=30)
-    await ws.prepare(request)
     await agent.client.vnc_attach()
     agent.events.add("vnc.attach", viewers=agent.client.vnc_clients)
     try:
-        reader, writer = await asyncio.open_connection("127.0.0.1", agent.cfg.vnc_port)
-    except OSError as e:
-        agent.client.vnc_detach()
-        await ws.close(code=1011, message=f"vnc unavailable: {e}".encode()[:120])
-        return ws
-
-    async def upstream():
-        while True:
-            data = await reader.read(65536)
-            if not data:
-                break
-            await ws.send_bytes(data)
-
-    task = asyncio.create_task(upstream())
-    try:
-        async for msg in ws:
-            if msg.type == aiohttp.WSMsgType.BINARY:
-                writer.write(msg.data)
-                await writer.drain()
-            elif msg.type in (aiohttp.WSMsgType.ERROR, aiohttp.WSMsgType.CLOSE):
-                break
+        return await relay.pipe_ws_tcp(request, "127.0.0.1", agent.cfg.vnc_port)
     finally:
-        task.cancel()
-        writer.close()
         agent.client.vnc_detach()
-        await ws.close()
-    return ws
 
 
 async def fuzzy_proxy(request):
     """Fuzzy's web UI and its eel websocket, behind this agent's auth."""
     agent = request.app["agent"]
-    path = request.match_info["path"]
-    upstream = f"{agent.macro.base}/{path}"
+    url = f"{agent.macro.base}/{request.match_info['path']}"
     if request.query_string:
-        upstream += "?" + request.query_string
-    headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP_HEADERS}
-    session = agent.http()
-
-    if request.headers.get("Upgrade", "").lower() == "websocket":
-        ws = web.WebSocketResponse(max_msg_size=16 * 1024 * 1024, heartbeat=30)
-        await ws.prepare(request)
-        try:
-            async with session.ws_connect(upstream, headers=headers, max_msg_size=16 * 1024 * 1024) as up:
-                async def down():
-                    async for msg in up:
-                        if msg.type == aiohttp.WSMsgType.TEXT:
-                            await ws.send_str(msg.data)
-                        elif msg.type == aiohttp.WSMsgType.BINARY:
-                            await ws.send_bytes(msg.data)
-                        else:
-                            break
-                task = asyncio.create_task(down())
-                async for msg in ws:
-                    if msg.type == aiohttp.WSMsgType.TEXT:
-                        await up.send_str(msg.data)
-                    elif msg.type == aiohttp.WSMsgType.BINARY:
-                        await up.send_bytes(msg.data)
-                    else:
-                        break
-                task.cancel()
-        except aiohttp.ClientError:
-            pass
-        await ws.close()
-        return ws
-
-    body = await request.read() if request.can_read_body else None
-    try:
-        async with session.request(request.method, upstream, headers=headers, data=body,
-                                   allow_redirects=False, timeout=aiohttp.ClientTimeout(total=60)) as resp:
-            payload = await resp.read()
-            out = {k: v for k, v in resp.headers.items() if k.lower() not in HOP_HEADERS}  # body is passed through still encoded
-            return web.Response(status=resp.status, body=payload, headers=out)
-    except aiohttp.ClientError:
-        return web.json_response({"ok": False, "error": "the macro UI is not running"}, status=502)
+        url += "?" + request.query_string
+    headers = relay.forward_headers(request)  # drops Origin, so Fuzzy's own origin check passes
+    if relay.is_websocket(request):
+        return await relay.pipe_ws(request, agent.http(), url.replace("http", "ws", 1), headers)
+    return await relay.forward_http(request, agent.http(), url, headers)
 
 
 # ---- local handlers (from the macro) ----
