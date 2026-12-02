@@ -102,7 +102,12 @@ class Client:
         if self.cfg.graphics_backend in ("vulkan", "gles"):
             env["CORDIAL_GRAPHICS"] = self.cfg.graphics_backend
         if self.mode == "run":
-            env.update({"DISPLAY": self.cfg.display, "CORDIAL_X11": "1", "CORDIAL_FULLSCREEN": "1"})
+            env.update({
+                "DISPLAY": self.cfg.display, "CORDIAL_X11": "1", "CORDIAL_FULLSCREEN": "1",
+                # with no window manager, Cordial's X11 "fullscreen" keeps the requested size
+                # (1280x720 by default), so ask for exactly the display's size
+                "CORDIAL_RESOLUTION": f"{self.cfg.width}x{self.cfg.height}",
+            })
             env.pop("WAYLAND_DISPLAY", None)
         else:
             env.update({
