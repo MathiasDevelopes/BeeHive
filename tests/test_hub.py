@@ -277,6 +277,7 @@ class FakeRoblox:
     def __init__(self):
         self.want = self.running = False
         self.halt_reason = self.problem = None
+        self.started_at = None
         self.stops = 0
 
     def configure(self, argv, env=None, cwd=None):
@@ -284,6 +285,7 @@ class FakeRoblox:
 
     async def start(self):
         self.want = self.running = True
+        self.started_at = time.time()
 
     async def stop(self):
         self.want = self.running = False
