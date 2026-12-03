@@ -182,6 +182,8 @@ class Phases(unittest.TestCase):
             self.assertEqual(env["BEEHIVE_HUB_SOCKET"], str(a.run_dir / "hub.sock"))
             self.assertEqual(env["XDG_RUNTIME_DIR"], str(a.run_dir / "xdg"))
             self.assertEqual(env["BEEHIVE_RESOLUTION"], "1920x1080")
+            self.assertEqual(env["OMP_NUM_THREADS"], "2")  # its libraries do not take every core
+            self.assertEqual(env["FUZZY_OCR_THREADS"], "2")
 
     def test_desktop_uses_the_gpu_only_when_there_is_one(self):
         from beehive import account as account_mod

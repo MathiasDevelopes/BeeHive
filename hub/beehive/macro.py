@@ -23,6 +23,7 @@ log = logging.getLogger("beehive.macro")
 PERSISTENT = ("settings", "src/data/user", "src/models", "src/.logs")
 
 # Fuzzy's run states, in the words the dashboard uses
+MACRO_THREADS = 2  # threads each library under the macro may use (see Macro.env)
 RUN_STATES = {0: "stopping", 1: "starting", 2: "running", 3: "stopped", 4: "disconnected", 6: "paused"}
 
 
@@ -101,6 +102,11 @@ class Macro:
             "FUZZY_DISABLE_SELF_UPDATE": "1",
             "PYTHONUNBUFFERED": "1",
         })
+        # The libraries under the macro (ONNX Runtime for reading text, OpenCV, NumPy's BLAS) each start a
+        # thread per core. One macro then spikes to every core, and several fight each other.
+        for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
+                    "OPENCV_FOR_THREADS_NUM", "FUZZY_OCR_THREADS"):
+            env[var] = str(MACRO_THREADS)
         return env
 
     async def start(self):
