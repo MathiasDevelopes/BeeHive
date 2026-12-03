@@ -18,14 +18,14 @@ docker run -d --name beehive --restart unless-stopped \
 
 Open http://127.0.0.1:8080 and enter the setup code from `docker logs beehive`, then choose a password.
 
-With Compose: `docker compose up -d`. With a GPU, name both files (the GPU file only adds to `compose.yaml`) and the host's render group:
+With Compose: `docker compose up -d`. For the GPU, copy `.env.example` to `.env` and set two lines once, then `docker compose up -d` uses the card:
 
 ```bash
-# Intel or AMD
-RENDER_GID=$(getent group render | cut -d: -f3) docker compose -f compose.yaml -f compose.gpu.yaml up -d
-# NVIDIA
-RENDER_GID=$(getent group render | cut -d: -f3) docker compose -f compose.yaml -f examples/compose.nvidia.yaml up -d
+COMPOSE_FILE=compose.yaml:compose.gpu.yaml
+RENDER_GID=989
 ```
+
+For NVIDIA, use `COMPOSE_FILE=compose.yaml:examples/compose.nvidia.yaml`. `RENDER_GID` is the output of `getent group render | cut -d: -f3`.
 
 ## Add an account
 

@@ -1,6 +1,7 @@
 # Roblox on an NVIDIA card:
-#   RENDER_GID=$(getent group render | cut -d: -f3) \
-#     docker compose -f compose.yaml -f examples/compose.nvidia.yaml up -d
+# Adds the GPU to compose.yaml; it does not work on its own. In .env:
+#   COMPOSE_FILE=compose.yaml:examples/compose.nvidia.yaml
+#   RENDER_GID=<output of: getent group render | cut -d: -f3>
 #
 # Host needs: the NVIDIA Container Toolkit registered with Docker
 # (nvidia-ctk runtime configure --runtime=docker), the nvidia-drm module with
