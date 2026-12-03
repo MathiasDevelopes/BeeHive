@@ -45,6 +45,7 @@ PHASES = ("stopped", "waiting", "sign_in", "ready", "playing", "blocked")
 TICK_SECONDS = 3
 JOIN_GRACE_SECONDS = 90     # a join sent into the running client must land within this, or the client restarts
 MACRO_HOLD_SECONDS = 300    # how long the game stays closed after the macro closes it, waiting for its next ask
+MACRO_OPENS_SECONDS = 60    # after Start, how long the macro has to open the game before the hub does
 HOVER_SECONDS = 30          # how long after Roblox starts the pointer keeps hovering over the game (see hover_while_loading)
 
 
@@ -352,6 +353,15 @@ class Account:
     async def _drive_game(self):
         """One step of `playing`: the game open, the macro started once it is in, joins checked."""
         held = time.time() < self._held_until
+        state = self.macro.run_state()
+        stopped_itself = self._macro_was in ("running", "paused") and state == "stopped"
+        if (state == "stopped" and not stopped_itself and not self.roblox.running and not held
+                and time.time() - self._start_sent > 30):
+            # The macro opens the game itself: it starts with a rejoin, which claims a hive. Opening the game
+            # first only had it closed again a second later and loaded twice. If it does not ask in time, we open it.
+            await self._start_macro()
+            self._held_until = time.time() + MACRO_OPENS_SECONDS
+            return
         if not held:
             await self._ensure_roblox(playing=True)
         if self._join and self.control.joins > self._join["joins"]:
@@ -360,15 +370,17 @@ class Account:
             self.events.add("roblox.join_restart", reason="the server change did not land")
             self._join = None
             await self.roblox.stop()  # the next tick starts it on join_link
-        state = self.macro.run_state()
-        if self._macro_was in ("running", "paused") and state == "stopped":
+        if stopped_itself:
             # the macro stopped by itself (its own timer, an error): that ends the session, as Stop would
             self.events.add("macro.stopped", by="macro")
             await self.set_macro(False)
         elif state == "stopped" and self.game().get("in_game") and not held and time.time() - self._start_sent > 30:
-            self._start_sent = time.time()
-            result = await self.macro.call("start")
-            self.events.add("macro.started", ok=bool(result.get("ok")), error=result.get("error"))
+            await self._start_macro()
+
+    async def _start_macro(self):
+        self._start_sent = time.time()
+        result = await self.macro.call("start")
+        self.events.add("macro.started", ok=bool(result.get("ok")), error=result.get("error"))
 
     def activity(self):
         """What the account is doing, as one key and the words the dashboard shows. The only place this is decided."""

@@ -308,19 +308,33 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
     def macro_is(self, a, state):
         a.macro.state = {"ok": True, "run_state": {"running": 2, "stopped": 3, "paused": 6}[state]}
 
-    async def test_the_macro_starts_only_once_the_game_is_in(self):
+    async def test_the_macro_opens_the_game_itself(self):
         with tempfile.TemporaryDirectory() as tmp:
             a = self.account(Path(tmp))
             self.macro_is(a, "stopped")
             await a._drive_game()
-            self.assertTrue(a.roblox.running)
-            self.assertEqual(a.calls, [])
-            self.assertEqual(a.activity()[0], "joining")
-            a.control.apply("game.joined", {"place_id": 1537690962})
-            await a._drive_game()
-            self.assertEqual(a.calls, ["start"])
+            self.assertEqual(a.calls, ["start"])  # its first rejoin opens the game; we do not open it first
+            self.assertFalse(a.roblox.running)
             await a._drive_game()
             self.assertEqual(a.calls, ["start"])  # not again while it is starting
+            self.assertFalse(a.roblox.running)
+            await a.join("roblox://experiences/start?placeId=1537690962", by="macro")
+            await a._drive_game()
+            self.assertTrue(a.roblox.running)
+
+    async def test_the_game_opens_anyway_if_the_macro_does_not_ask(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self.account(Path(tmp))
+            self.macro_is(a, "stopped")
+            await a._drive_game()
+            a._held_until = time.time() - 1  # the macro had its minute
+            await a._drive_game()
+            self.assertTrue(a.roblox.running)
+            self.assertEqual(a.activity()[0], "joining")
+            a._start_sent = time.time() - 31
+            a.control.apply("game.joined", {"place_id": 1537690962})
+            await a._drive_game()
+            self.assertEqual(a.calls, ["start", "start"])  # once the game is in, it is asked again
 
     async def test_a_macro_that_stops_itself_closes_the_game(self):
         with tempfile.TemporaryDirectory() as tmp:
