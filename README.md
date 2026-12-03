@@ -27,6 +27,8 @@ RENDER_GID=989
 
 For NVIDIA, use `COMPOSE_FILE=compose.yaml:examples/compose.nvidia.yaml`. `RENDER_GID` is the output of `getent group render | cut -d: -f3`.
 
+To build the image from this checkout instead of pulling it: `docker compose up -d --build` (takes a while the first time).
+
 ## Add an account
 
 1. **Add an account** in the dashboard and give it a name.

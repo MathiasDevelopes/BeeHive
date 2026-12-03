@@ -1,9 +1,13 @@
 # BeeHive in one container. `docker compose up -d`, then open http://127.0.0.1:8080
 # and enter the setup code from `docker compose logs beehive`.
 # With a GPU (recommended): set COMPOSE_FILE and RENDER_GID in .env (see .env.example).
+# From a checkout, before the image is published: docker compose up -d --build
 services:
   beehive:
     image: ${BEEHIVE_IMAGE:-ghcr.io/mathiasdevelopes/beehive:latest}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
     restart: unless-stopped
     ports:
       # loopback only; put a TLS reverse proxy or VPN in front to reach it from elsewhere
