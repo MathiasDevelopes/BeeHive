@@ -12,20 +12,18 @@ from a mode someone set:
   blocked   something only a BeeHive update can fix; `problem` says what
 
 The desktop (sway, headless, on the GPU when there is one) stays up through
-every phase, so signing in and playing happen in the same session. While the
-macro still reads the screen through X11, `playing` adds a rootful Xwayland
-window that fills the desktop and Roblox draws into it.
+every phase, so signing in and playing happen in the same session. The macro
+reads frames from that desktop (grim) and sends input into Roblox through
+Cordial's control socket, so there is no X server anywhere.
 """
 
 import asyncio
 import glob
 import hmac
-import io
 import logging
 import os
 import secrets
 import time
-from pathlib import Path
 
 from aiohttp import web
 
@@ -63,18 +61,16 @@ class Account:
         self.run_dir = cfg.run / self.name
         self.profile = self.name
         self.profile_dir = cfg.profile_dir(self.profile)
-        self.x_display = f":{10 + self.slot}"
         self.vnc_port = 5900 + self.slot
 
         self.desktop = Managed("desktop", self.events)
-        self.xwayland = Managed("xwayland", self.events)
         self.vnc = Managed("screen", self.events)
         self.roblox = CordialProcess(self.events)
         self.control = RuntimeControl(self.profile_dir, self.events, self.roblox)
         self.ipc_token = secrets.token_urlsafe(32)
         self.macro = Macro(
             src=cfg.fuzzy_src, app=cfg.data / "accounts" / self.name / "macro",
-            port=8700 + self.slot, display=self.x_display,
+            port=8700 + self.slot, resolution=(cfg.width, cfg.height), xdg_runtime=self._xdg_runtime(), devctl_socket=self._devctl_socket(),
             ipc_socket=self.run_dir / "hub.sock", ipc_token=self.ipc_token,
             python=cfg.fuzzy_python, events=self.events,
         )
@@ -92,6 +88,9 @@ class Account:
 
     def _xdg_runtime(self):
         return self.run_dir / "xdg"
+
+    def _devctl_socket(self):
+        return self.run_dir / "devctl.sock"
 
     def _base_env(self):
         keep = ("PATH", "LANG", "TZ", "HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME",
@@ -117,22 +116,23 @@ class Account:
             "CORDIAL_FRAME_RATE_LIMIT": str(self.cfg.fps),
             "SDL_AUDIODRIVER": "dummy",
             "PIPEWIRE_REMOTE": "beehive-none",  # no sound server; fail fast instead of probing
+            "WAYLAND_DISPLAY": "wayland-1",
         })
         if self.cfg.graphics_backend != "auto":
             env["CORDIAL_GRAPHICS"] = self.cfg.graphics_backend
         if playing:
             env.update({
-                "DISPLAY": self.x_display, "CORDIAL_X11": "1", "CORDIAL_FULLSCREEN": "1",
-                "CORDIAL_RESOLUTION": f"{self.cfg.width}x{self.cfg.height}",
+                # the game fills the desktop with no title bar, so screen and game coordinates are the same
+                "CORDIAL_TITLE_BAR": "hidden",
+                # the macro's hands: input goes into the game through this socket, not the compositor
+                "CORDIAL_DEV_CONTROL": "1",
+                "CORDIAL_DEV_CONTROL_SOCKET": str(self._devctl_socket()),
                 # patches/cordial: signed in, the cold-start join link is ignored; send it again after Home
                 "CORDIAL_DEEPLINK_REPUBLISH_AFTER_HOME_MS": "3000",
             })
         else:
-            env.update({
-                "WAYLAND_DISPLAY": "wayland-1",
-                # the sign-in web view; WebKit's own sandbox needs user namespaces the container doesn't grant
-                "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS": "1",
-            })
+            # the sign-in web view; WebKit's own sandbox needs user namespaces the container doesn't grant
+            env["WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS"] = "1"
         return env
 
     def _write_sway_config(self):
@@ -149,15 +149,10 @@ class Account:
     async def start(self):
         self.run_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._xdg_runtime().mkdir(parents=True, exist_ok=True, mode=0o700)
-        Path("/tmp/.X11-unix").mkdir(mode=0o1777, exist_ok=True)
         self.desktop.configure(["sway", "--unsupported-gpu", "-c", str(self._write_sway_config())],
                                env=self._desktop_env())
         self.vnc.configure(["wayvnc", "--output=HEADLESS-1", "--max-fps=15", "127.0.0.1", str(self.vnc_port)],
                            env=dict(self._base_env(), WAYLAND_DISPLAY="wayland-1"))
-        self.xwayland.configure([
-            "Xwayland", self.x_display, "-geometry", f"{self.cfg.width}x{self.cfg.height}",
-            "-nolisten", "tcp", "-noreset", "+extension", "XTEST",
-        ], env=dict(self._base_env(), WAYLAND_DISPLAY="wayland-1"))
         await self._start_ipc()
         self._task = asyncio.create_task(self._loop(), name=f"account:{self.name}")
         asyncio.create_task(self.macro.watchdog(), name=f"macro-watchdog:{self.name}")
@@ -245,10 +240,6 @@ class Account:
         self.control.watch()
 
     async def _ensure_playing(self):
-        if not self.xwayland.running:
-            await self.xwayland.start()
-            if not await _wait_for(Path("/tmp/.X11-unix") / f"X{self.x_display.lstrip(':')}"):
-                return
         await self._ensure_roblox(playing=True)
         if not self.macro.proc.want:
             await self.macro.start()
@@ -257,7 +248,6 @@ class Account:
 
     async def _stop_playing(self):
         await self.macro.stop()
-        await self.xwayland.stop()
 
     async def _autostart_macro(self):
         for _ in range(60):
@@ -340,9 +330,23 @@ class Account:
             await self.vnc.stop()
 
     async def screenshot(self, width):
-        if self.phase != "playing" or not self.xwayland.running:
+        """A JPEG of the account's desktop, `width` pixels wide, or None when there is no desktop."""
+        if not self.desktop.running:
             return None
-        return await asyncio.get_running_loop().run_in_executor(None, _grab_jpeg, self.x_display, width)
+        scale = min(1.0, width / self.cfg.width)
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "grim", "-t", "jpeg", "-q", "70", "-s", f"{scale:.3f}", "-",
+                env=dict(self._base_env(), WAYLAND_DISPLAY="wayland-1"),
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            out, err = await asyncio.wait_for(proc.communicate(), 10)
+        except (OSError, asyncio.TimeoutError) as e:
+            log.warning("screenshot failed: %s", e)
+            return None
+        if proc.returncode != 0:
+            log.warning("screenshot failed: %s", err.decode(errors="replace").strip()[:200])
+            return None
+        return out
 
     # ---- the macro's side: a 0600 Unix socket only the macro gets the token for ----
 
@@ -397,8 +401,7 @@ class Account:
         return dict(self.control.game)
 
     def processes(self):
-        return {"desktop": self.desktop, "roblox": self.roblox, "macro": self.macro.proc,
-                "xwayland": self.xwayland, "screen": self.vnc}
+        return {"desktop": self.desktop, "roblox": self.roblox, "macro": self.macro.proc, "screen": self.vnc}
 
     async def status(self, stats):
         macro = await self.macro.status() if self.phase == "playing" else {"ok": False}
@@ -416,20 +419,6 @@ class Account:
                           if p.running},
             "last_event": (self.events.since(0, 1) or [{"seq": 0}])[-1]["seq"],
         }
-
-
-def _grab_jpeg(display, width):
-    try:
-        from PIL import ImageGrab
-        img = ImageGrab.grab(xdisplay=display)
-        height = max(1, int(img.height * width / img.width))
-        img = img.convert("RGB").resize((width, height))
-        buf = io.BytesIO()
-        img.save(buf, "JPEG", quality=70)
-        return buf.getvalue()
-    except Exception as e:  # a dying display must not take the request handler with it
-        log.warning("screenshot failed: %s", e)
-        return None
 
 
 async def _wait_for(path, timeout=20):

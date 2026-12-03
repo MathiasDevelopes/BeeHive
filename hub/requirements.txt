@@ -1,14 +1,10 @@
 # One environment for the hub and the macro (Python 3.12).
 # The macro part mirrors Fuzzy Macro's install_dependencies.* upstream, minus the
-# macOS/Windows-only packages, plus the Linux input/OCR stack.
+# macOS/Windows-only packages and the X11 input/capture stack (on Linux the macro
+# sends input through Cordial and reads frames with grim), plus the OCR stack.
 numpy==1.26.4
 opencv-python-headless==4.10.0.84
 pillow==11.3.0
-pyautogui==0.9.54
-pyscreeze==0.1.28
-python-xlib==0.33
-mss==9.0.1
-pynput==1.7.7
 eel==0.18.2
 gevent==24.11.1
 requests==2.32.3

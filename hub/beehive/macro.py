@@ -1,7 +1,7 @@
 """The macro (Fuzzy Macro, patched for Linux) as a supervised child of one account.
 
 The hub talks to it over its loopback control API; the macro talks back over
-the account's Unix socket (see ipc.py). Fuzzy writes next to its own code, so
+the account's Unix socket (see Account._start_ipc). Fuzzy writes next to its own code, so
 each account runs its own copy under /data that keeps the user's state across
 image updates.
 """
@@ -25,10 +25,11 @@ PERSISTENT = ("settings", "src/data/user", "src/models", "src/.logs")
 
 
 class Macro:
-    def __init__(self, *, src, app, port, display, ipc_socket, ipc_token, python, events):
+    def __init__(self, *, src, app, port, resolution, xdg_runtime, devctl_socket, ipc_socket, ipc_token, python, events):
         self.src, self.app = src, app
         self.port = port
-        self.display = display
+        self.resolution = resolution
+        self.xdg_runtime, self.devctl_socket = xdg_runtime, devctl_socket
         self.ipc_socket, self.ipc_token = ipc_socket, ipc_token
         self.python = python
         self.events = events
@@ -85,15 +86,19 @@ class Macro:
     # ---- process ----
 
     def env(self):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("BEEHIVE_") or k == "BEEHIVE_ROBLOX_WINDOW_HINTS"}
+        env = {k: v for k, v in os.environ.items() if not k.startswith("BEEHIVE_")}
         env.update({
-            "DISPLAY": self.display,
+            # eyes: grim reads the account's desktop; hands: Cordial's control socket
+            "XDG_RUNTIME_DIR": str(self.xdg_runtime),
+            "WAYLAND_DISPLAY": "wayland-1",
+            "BEEHIVE_DEVCTL_SOCKET": str(self.devctl_socket),
+            "BEEHIVE_RESOLUTION": f"{self.resolution[0]}x{self.resolution[1]}",
             "FUZZY_HEADLESS": "1",
             "FUZZY_BIND": "127.0.0.1",
             "FUZZY_PORT": str(self.port),
             "FUZZY_API_TOKEN": self.token,
             "FUZZY_DISABLE_SELF_UPDATE": "1",
-            "BEEHIVE_AGENT_SOCKET": str(self.ipc_socket),
+            "BEEHIVE_HUB_SOCKET": str(self.ipc_socket),
             "BEEHIVE_LOCAL_TOKEN": self.ipc_token,
             "PYTHONUNBUFFERED": "1",
         })

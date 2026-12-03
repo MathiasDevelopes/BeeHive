@@ -29,7 +29,7 @@ With Compose: `docker compose up -d` (add `-f compose.gpu.yaml` for the GPU, see
 ## Requirements
 
 * x86-64 Linux with Docker.
-* A GPU (Intel or AMD; NVIDIA: `examples/compose.nvidia.yaml`) is strongly recommended. Without one, Roblox renders on the CPU and needs many cores per account.
+* A GPU (Intel or AMD; NVIDIA: `examples/compose.nvidia.yaml`) is strongly recommended. Without one, Roblox renders on the CPU and takes about 4 cores per account.
 * About 2 GB of memory per account.
 
 ## Updates
@@ -64,7 +64,7 @@ Tested here: the image's pieces build, the unit tests pass, and the dashboard's 
 Not yet tested against a live Roblox session:
 
 * Signing in and playing in one desktop session, on a GPU and on the CPU.
-* The macro's detections on the Android client.
+* The macro's detections on the Android client, and its input through Cordial (camera turns most of all).
 * Rolling back when a Roblox update breaks Cordial.
 
 ## Development

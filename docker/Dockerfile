@@ -144,10 +144,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
  && python -m venv /opt/beehive/venv \
  && /opt/beehive/venv/bin/pip install --no-compile --prefer-binary -r /tmp/requirements.txt \
  && /opt/beehive/venv/bin/pip install --no-compile --no-deps "rapidocr-onnxruntime==${RAPIDOCR_VERSION}" \
- # pyautogui pulls in the 2009-era python3-Xlib, which shares the Xlib package with python-xlib; keep only the modern one
- && /opt/beehive/venv/bin/pip uninstall -y python3-Xlib \
- && /opt/beehive/venv/bin/pip install --no-compile --no-deps --force-reinstall python-xlib==0.33 \
- && /opt/beehive/venv/bin/python -c "import aiohttp, argon2, cv2, numpy, mss, eel, Xlib.ext.xtest, rapidocr_onnxruntime, onnxruntime; print('venv ok')" \
+ && /opt/beehive/venv/bin/python -c "import aiohttp, argon2, cv2, numpy, eel, rapidocr_onnxruntime, onnxruntime; print('venv ok')" \
  && find /opt -name '__pycache__' -prune -exec rm -rf {} +
 
 # ---- the UI's vendored files: noVNC and Preact + htm --------------------------
@@ -186,8 +183,8 @@ RUN --mount=type=secret,id=build_ca,required=false \
       /tmp/cordial.deb \
       # rendering: Vulkan via lavapipe (software) or the host GPU when /dev/dri is passed in
       mesa-vulkan-drivers libgl1-mesa-dri libegl-mesa0 libgles2 libvulkan1 \
-      # the per-account desktop and live screen; Xwayland while the macro still reads X11
-      sway wayvnc xwayland \
+      # the per-account desktop, its live screen, and the macro's view of it
+      sway wayvnc grim \
       fonts-dejavu-core ca-certificates tini procps \
  && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/locale/*
 

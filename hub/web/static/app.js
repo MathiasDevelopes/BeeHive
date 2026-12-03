@@ -380,7 +380,7 @@ function Overview({ a, roblox }) {
         <dl class="kv">${rows.map(([k, v]) => html`<dt>${k}</dt><dd title=${String(v ?? "")}>${String(v ?? "—")}</dd>`)}</dl></div>
       <div class="panel panel-pad"><h3>Resources</h3>
         <table class="res-table"><tr><th></th><th>CPU cores</th><th>Memory</th></tr>
-          ${line("Roblox", r.roblox)}${line("Macro", r.macro)}${line("Desktop", r.desktop)}${line("Game display", r.xwayland)}${line("Live screen", r.screen)}
+          ${line("Roblox", r.roblox)}${line("Macro", r.macro)}${line("Desktop", r.desktop)}${line("Live screen", r.screen)}
         </table></div>
     </div>
   </div>`;
@@ -440,7 +440,7 @@ function LogsTab({ a }) {
   return html`
     <div class="toolbar">
       <select class="select" value=${source} onChange=${(e) => setSource(e.target.value)}>
-        ${[["roblox", "Roblox"], ["macro", "Macro"], ["desktop", "Desktop"], ["xwayland", "Game display"], ["screen", "Live screen"]]
+        ${[["roblox", "Roblox"], ["macro", "Macro"], ["desktop", "Desktop"], ["screen", "Live screen"]]
           .map(([v, label]) => html`<option value=${v}>${label}</option>`)}</select>
       <label class="toggle"><input type="checkbox" checked=${follow} onChange=${(e) => setFollow(e.target.checked)} /> Follow</label>
     </div>

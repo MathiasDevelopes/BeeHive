@@ -61,7 +61,7 @@ just patch-check fuzzy   # patches still apply to the pinned commit?
 - Never edit Fuzzy in the image build or the hub. Change `.work/fuzzy`, commit there, `just patch-refresh fuzzy`.
 - Keep the four patches thematic (platform, matcher, OCR, headless/API). Fix a patch with a `fixup!` commit + autosquash, not a fifth patch.
 - On Linux, game logic follows the Windows client: use `WINDOWS_UI` from `modules/platformLinux.py`, not `sys.platform`.
-- Anything that touches X from several threads goes through a lock (see `guardPyautogui`). Xlib connections are not thread-safe.
+- There is no X server. On Linux the macro sends input through Cordial's control socket (`modules/controls/linuxInput.py`, imported as `pag`) and reads frames with grim (`platformLinux.grab`). Never add pyautogui, pynput, mss or Xlib back.
 
 ### Hub
 - `aiohttp` only, async throughout. A blocking call (PIL, file copies) goes to `run_in_executor`.

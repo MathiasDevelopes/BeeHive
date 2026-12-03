@@ -152,17 +152,33 @@ class Phases(unittest.TestCase):
             a.record["enabled"] = False
             self.assertEqual(a.wanted_phase(), "stopped")
 
-    def test_playing_runs_roblox_on_its_own_display_at_the_game_size(self):
+    def test_playing_opens_the_control_socket_and_hides_the_title_bar(self):
         with tempfile.TemporaryDirectory() as tmp:
             a, _ = self.account(Path(tmp), slot=3)
             env = a._roblox_env(playing=True)
-            self.assertEqual(env["DISPLAY"], ":13")
-            self.assertEqual(env["CORDIAL_RESOLUTION"], "1920x1080")
-            self.assertNotIn("WAYLAND_DISPLAY", env)
+            self.assertEqual(env["WAYLAND_DISPLAY"], "wayland-1")
+            self.assertEqual(env["CORDIAL_TITLE_BAR"], "hidden")
+            self.assertEqual(env["CORDIAL_DEV_CONTROL_SOCKET"], str(a.run_dir / "devctl.sock"))
+            self.assertNotIn("DISPLAY", env)
             env = a._roblox_env(playing=False)
             self.assertEqual(env["WAYLAND_DISPLAY"], "wayland-1")
-            self.assertNotIn("DISPLAY", env)
+            self.assertNotIn("CORDIAL_DEV_CONTROL", env)  # no input socket while the user signs in
             self.assertTrue(env["XDG_RUNTIME_DIR"].endswith("/main/xdg"))
+
+    def test_macro_gets_the_desktop_and_control_socket_but_no_hub_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, _ = self.account(Path(tmp))
+            os.environ["BEEHIVE_SECRET_TEST"] = "x"
+            try:
+                env = a.macro.env()
+            finally:
+                del os.environ["BEEHIVE_SECRET_TEST"]
+            self.assertNotIn("BEEHIVE_SECRET_TEST", env)
+            self.assertNotIn("DISPLAY", env)
+            self.assertEqual(env["BEEHIVE_DEVCTL_SOCKET"], str(a.run_dir / "devctl.sock"))
+            self.assertEqual(env["BEEHIVE_HUB_SOCKET"], str(a.run_dir / "hub.sock"))
+            self.assertEqual(env["XDG_RUNTIME_DIR"], str(a.run_dir / "xdg"))
+            self.assertEqual(env["BEEHIVE_RESOLUTION"], "1920x1080")
 
     def test_desktop_uses_the_gpu_only_when_there_is_one(self):
         from beehive import account as account_mod
