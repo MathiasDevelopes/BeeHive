@@ -581,7 +581,7 @@ function LogsTab({ a }) {
   return html`
     <div class="toolbar">
       <select class="select" value=${source} onChange=${(e) => setSource(e.target.value)}>
-        ${[["macro-log", "Macro log"], ["roblox", "Roblox"], ["macro", "Macro output"], ["desktop", "Desktop"], ["screen", "Live screen"]]
+        ${[["macro-log", "Macro log"], ["game", "Game log"], ["roblox", "Roblox"], ["macro", "Macro output"], ["desktop", "Desktop"], ["screen", "Live screen"]]
           .map(([v, label]) => html`<option value=${v}>${label}</option>`)}</select>
       <label class="toggle"><input type="checkbox" checked=${follow} onChange=${(e) => setFollow(e.target.checked)} /> Follow</label>
     </div>

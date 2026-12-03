@@ -450,3 +450,16 @@ class GpuFallback(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(renderers, ["gles2", "pixman"])
             self.assertTrue(a.gpu_failed)
             self.assertIn("desktop.gpu_failed", [e["kind"] for e in a.events.since()])
+
+
+class GameLog(unittest.TestCase):
+    def test_shows_the_newest_engine_log(self):
+        from beehive.web import game_log_tail
+        with tempfile.TemporaryDirectory() as tmp:
+            logs = Path(tmp) / "engine" / "files" / "appData" / "logs"
+            self.assertEqual(game_log_tail(Path(tmp), 10), ["(the game has not written a log yet)"])
+            logs.mkdir(parents=True)
+            (logs / "old.log").write_text("old\n")
+            os.utime(logs / "old.log", (1, 1))
+            (logs / "new.log").write_text("a\nb\nwaiting for place\n")
+            self.assertEqual(game_log_tail(Path(tmp), 2), ["b", "waiting for place"])

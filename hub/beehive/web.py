@@ -198,13 +198,27 @@ async def account_logs(request):
     account = _account(request)
     procs = account.processes()
     source = request.query.get("source", "roblox")
-    if source not in procs:
-        return web.json_response({"ok": False, "error": f"source is one of {sorted(procs)}"}, status=400)
+    if source not in procs and source != "game":
+        return web.json_response({"ok": False, "error": f"source is one of {sorted(procs) + ['game']}"}, status=400)
     try:
         limit = max(1, min(400, int(request.query.get("limit", "200"))))
     except ValueError:
         limit = 200
+    if source == "game":  # the game engine's own log file, which says what a stuck loading screen waits on
+        lines = await asyncio.get_running_loop().run_in_executor(None, game_log_tail, account.profile_dir, limit)
+        return web.json_response({"ok": True, "source": source, "lines": lines})
     return web.json_response({"ok": True, "source": source, "lines": list(procs[source].lines)[-limit:]})
+
+
+def game_log_tail(profile_dir, limit):
+    """The last lines of the newest log the Roblox engine wrote for this profile."""
+    files = [p for p in profile_dir.glob("**/appData/logs/*") if p.is_file()]
+    if not files:
+        return ["(the game has not written a log yet)"]
+    newest = max(files, key=lambda p: p.stat().st_mtime)
+    with open(newest, "rb") as f:
+        f.seek(max(0, newest.stat().st_size - 256 * 1024))
+        return f.read().decode("utf-8", "replace").splitlines()[-limit:]
 
 
 async def account_screenshot(request):
