@@ -110,32 +110,25 @@ function fmtDuration(s) {
 }
 const words = (s) => (s ?? "").toString().replaceAll("_", " ");
 
-// What an account is doing, in words for someone who doesn't know the tools behind it.
-function stateOf(a) {
-  switch (a.phase) {
-    case "stopped": return { key: "stopped", label: "Stopped" };
-    case "waiting": return { key: "starting", label: "Getting Roblox" };
-    case "sign_in": return { key: "setup", label: "Sign in needed" };
-    case "blocked": return { key: "error", label: "Needs an update" };
-  }
-  const run = a.macro?.run_state_name;
-  if (run === "running") return { key: "running", label: "Macro running" };
-  if (run === "paused") return { key: "paused", label: "Paused" };
-  if (run === "disconnected") return { key: "error", label: "Disconnected" };
-  if (!a.game?.in_game) return { key: "starting", label: "Joining the game" };
-  return { key: "stopped", label: "Ready" };
-}
+// What an account is doing. The hub decides it (activity) and the dashboard only colours it,
+// so every tab and card shows the same thing.
+const PILL = {
+  stopped: "stopped", ready: "stopped", blocked: "error", waiting: "starting", sign_in: "setup",
+  opening: "starting", joining: "starting", rejoining: "starting", starting: "starting",
+  running: "running", paused: "paused",
+};
+const stateOf = (a) => ({ key: PILL[a.activity?.key] || "stopped", label: a.activity?.label || words(a.phase) });
 
 function subtitle(a) {
   if (a.problem) return a.problem;
   if (a.phase === "waiting") return "Roblox is being downloaded. This happens once for all accounts.";
   if (a.phase === "sign_in") return "Open the account and sign in to Roblox on its screen.";
-  if (a.phase === "stopped") return "Press Start to play.";
+  if (a.phase === "stopped") return "Switch the account on to use it.";
+  if (a.phase === "ready") return "Signed in. Start the macro to open the game.";
   const parts = [];
   if (a.macro?.status && a.macro.status !== "none") parts.push(words(a.macro.status));
-  if (a.macro?.fields?.length) parts.push(a.macro.fields.join(", "));
-  if (a.game?.in_game) parts.push("in Bee Swarm Simulator");
-  return parts.join(" · ") || "ready";
+  if (a.macro?.profile) parts.push(`profile ${a.macro.profile}`);
+  return parts.join(" · ") || a.activity?.label || "";
 }
 
 function robloxText(r) {
@@ -238,7 +231,7 @@ function Login({ onDone }) {
 // ---------- shell ----------
 function Topbar({ hive, onLogout }) {
   const as = hive.accounts;
-  const running = as.filter((a) => a.macro?.run_state_name === "running").length;
+  const running = as.filter((a) => a.macro?.run_state === "running").length;
   const r = hive.roblox || {};
   return html`<header class="topbar">
     <a href="#/" class="brand" aria-label="BeeHive home"><${Icon} name="hex" cls="brand-mark" /><span>BeeHive</span></a>
@@ -292,19 +285,19 @@ function AddAccount({ first }) {
   </article>`;
 }
 
+// Start opens the game and runs the macro once it is in; Stop ends both. Pause leaves the game as it is.
 function MacroButtons({ a, small }) {
-  const run = a.macro?.run_state_name;
-  const usable = a.phase === "playing" && !!a.macro?.ok;
-  const common = { small, disabled: !usable };
+  const run = a.macro?.run_state;
   const p = (action) => accountPath(a.name, `macro/${action}`);
+  if (!a.macro_on) {
+    return html`<${Action} small=${small} path=${p("start")} label="Start macro" icon="play" kind="btn-primary" quiet
+      disabled=${a.phase !== "ready"} />`;
+  }
   return html`<div class="btn-group">
-    ${run === "running"
-      ? html`<${Action} ...${common} path=${p("pause")} label="Pause" icon="pause" />`
-      : run === "paused"
-        ? html`<${Action} ...${common} path=${p("resume")} label="Resume" icon="play" kind="btn-primary" />`
-        : html`<${Action} ...${common} path=${p("start")} label="Start macro" icon="play" kind="btn-primary" />`}
-    <${Action} ...${common} path=${p("stop")} label="Stop" icon="stop" kind="btn-danger"
-      disabled=${!usable || !(run === "running" || run === "paused")} />
+    ${run === "paused"
+      ? html`<${Action} small=${small} path=${p("resume")} label="Resume" icon="play" kind="btn-primary" quiet />`
+      : html`<${Action} small=${small} path=${p("pause")} label="Pause" icon="pause" quiet disabled=${run !== "running"} />`}
+    <${Action} small=${small} path=${p("stop")} label="Stop" icon="stop" kind="btn-danger" quiet />
   </div>`;
 }
 
@@ -315,7 +308,7 @@ function AccountCard({ a }) {
   const href = `#/a/${encodeURIComponent(a.name)}${signIn ? "/screen" : ""}`;
   return html`<article class="card">
     <a class="thumb" href=${href} aria-label=${`Open ${a.name}`}>
-      ${a.phase === "playing" ? html`<${LiveImage} name=${a.name} width=${480} every=${4000} alt=${`${a.name} screen`} />`
+      ${a.phase === "playing" && a.roblox?.running ? html`<${LiveImage} name=${a.name} width=${480} every=${4000} alt=${`${a.name} screen`} />`
                               : html`<div class="placeholder">${stateOf(a).label}</div>`}
       <div class="overlay"><${Pill} state=${stateOf(a)} /></div>
     </a>
@@ -328,7 +321,7 @@ function AccountCard({ a }) {
       </div>
       <div class="card-actions">
         ${a.phase === "stopped"
-          ? html`<${Action} path=${accountPath(a.name, "start")} label="Start" icon="play" kind="btn-primary" small quiet />`
+          ? html`<${Action} path=${accountPath(a.name, "start")} label="Switch on" icon="play" kind="btn-primary" small quiet />`
           : html`<${MacroButtons} a=${a} small />`}
         <a class="btn btn-sm ${signIn ? "btn-primary" : "btn-ghost"}" href=${href}>${signIn ? "Sign in" : "Open"}</a>
       </div>
@@ -349,8 +342,8 @@ function Detail({ hive, route }) {
       <a class="btn btn-ghost btn-icon" href="#/" aria-label="Back to the hive"><${Icon} name="back" /></a>
       <h1>${a.name}</h1><${Pill} state=${stateOf(a)} />
       <div class="spacer"></div>
-      ${a.phase === "playing" && html`<${MacroButtons} a=${a} />`}
-      ${a.phase === "playing" && html`<${Action} path=${accountPath(a.name, "restart")} label="Restart Roblox" icon="restart" quiet />`}
+      ${(a.phase === "ready" || a.phase === "playing") && html`<${MacroButtons} a=${a} />`}
+      ${a.phase === "playing" && html`<${Action} path=${accountPath(a.name, "restart")} label="Restart game" icon="restart" quiet />`}
     </div>
     <nav class="tabs" role="tablist">${TABS.map(([id, label]) => html`
       <a class="tab" role="tab" aria-selected=${String(tab === id)} href=${`#/a/${encodeURIComponent(a.name)}/${id}`}>${label}</a>`)}
@@ -362,8 +355,8 @@ function Overview({ a, roblox }) {
   const g = a.game || {};
   const rows = [
     ["Status", subtitle(a)],
-    ["Macro", `${MACRO.name}${a.macro?.run_state_name ? ` · ${a.macro.run_state_name}` : ""}`],
-    ["Fields", (a.macro?.fields || []).join(", ") || "—"],
+    ["Macro", `${MACRO.name}${a.macro?.version ? ` ${a.macro.version}` : ""}${a.macro?.run_state ? ` · ${a.macro.run_state}` : ""}`],
+    ["Macro profile", a.macro?.profile || "—"],
     ["In game", g.in_game ? "yes" : "no"],
     ["Roblox user", g.user_id ?? "—"],
     ["Roblox version", g.engine_version || a.roblox?.pinned || roblox?.version || "—"],
@@ -372,7 +365,7 @@ function Overview({ a, roblox }) {
   const r = a.resources || {};
   const line = (name, x) => x && html`<tr><td>${name}</td><td>${fmtCores(x.cpu_cores_used)}</td><td>${fmtBytes(x.rss_bytes)}</td></tr>`;
   return html`<div class="two-col">
-    <div class="live">${a.phase === "playing"
+    <div class="live">${a.phase === "playing" && a.roblox?.running
       ? html`<${LiveImage} name=${a.name} width=${1280} every=${1500} alt=${`${a.name} live screen`} />`
       : html`<div class="placeholder">${subtitle(a)}</div>`}</div>
     <div class="stack">
@@ -386,12 +379,153 @@ function Overview({ a, roblox }) {
   </div>`;
 }
 
+// ---------- the macro's settings, in the dashboard ----------
+// The macro keeps its own settings store and checks every change; the dashboard
+// shows them and sends one change at a time. A refusal comes back in its words.
+const reasonOf = (e) => (e && typeof e === "object" ? `${words(e.setting)}: ${e.reason}` : e || "That did not work");
+const EDITABLE = new Set(["boolean", "number", "string"]);
+
+function useMacroSettings(name) {
+  const [data, setData] = useState(null);
+  const load = useCallback(async () => {
+    setData(await api(accountPath(name, "macro/settings")).catch(() => ({ ok: false })));
+  }, [name]);
+  useEffect(() => { load(); }, [load]);
+  // the macro may still be starting: keep asking until it answers
+  useInterval(() => { if (data && !data.ok) load(); }, 3000, [data]);
+  return [data, load];
+}
+
+function useSave(name, reload) {
+  const toast = useContext(Toasts);
+  return async (what, body) => {
+    const r = await api(accountPath(name, `macro/${what}`), { method: "POST", body }).catch(() => ({ ok: false }));
+    if (r.ok === false) toast(reasonOf(r.error || r.message), true);
+    await reload();
+    return r.ok !== false;
+  };
+}
+
+// One input for one value, chosen by the type of its default. Saves when the user is done with it.
+function SettingInput({ value, def, options, onSave, label }) {
+  if (options) {
+    return html`<select class="select" aria-label=${label} value=${value ?? ""} onChange=${(e) => onSave(e.target.value)}>
+      ${options.map((o) => html`<option value=${o}>${words(o)}</option>`)}</select>`;
+  }
+  if (typeof def === "boolean")
+    return html`<input type="checkbox" aria-label=${label} checked=${!!value} onChange=${(e) => onSave(e.target.checked)} />`;
+  if (typeof def === "number") {
+    return html`<input class="input" type="number" step="any" aria-label=${label} value=${value ?? def}
+      onChange=${(e) => e.target.value !== "" && onSave(Number(e.target.value))} />`;
+  }
+  return html`<input class="input" aria-label=${label} value=${value ?? def} onChange=${(e) => onSave(e.target.value)} />`;
+}
+
 function MacroTab({ a }) {
-  if (a.phase !== "playing")
-    return html`<div class="notice">The macro's settings open once the account is signed in and playing.</div>`;
-  return html`
-    <div class="toolbar"><span class="muted">Macro: <a href=${MACRO.url} target="_blank" rel="noopener noreferrer">${MACRO.name}</a></span></div>
-    <iframe class="frame" src=${`/a/${encodeURIComponent(a.name)}/macro/index.html`} title=${`${a.name} macro settings`}></iframe>`;
+  const [data, reload] = useMacroSettings(a.name);
+  const save = useSave(a.name, reload);
+  const head = html`<div class="toolbar">
+    <span class="muted">Macro: <a href=${MACRO.url} target="_blank" rel="noopener noreferrer">${MACRO.name}</a>
+      ${data?.ok && data.version ? ` ${data.version}` : ""}</span>
+    <div class="spacer"></div>
+    ${data?.ok && html`<label class="toggle">Profile
+      <select class="select" value=${data.profile} onChange=${(e) => save("profile", { name: e.target.value })}>
+        ${(data.profiles || []).map((p) => html`<option value=${p}>${p}</option>`)}</select></label>`}
+  </div>`;
+  if (a.phase !== "ready" && a.phase !== "playing")
+    return html`${head}<div class="notice">The macro's settings open once the account is signed in to Roblox.</div>`;
+  if (!data) return html`${head}<div class="notice">Loading the macro's settings…</div>`;
+  if (!data.ok) return html`${head}<div class="notice">${data.error || "The macro is starting."} Its settings appear here in a moment.</div>`;
+  return html`${head}
+    <div class="two-col">
+      <div class="stack">
+        <${Fields} data=${data} save=${save} />
+        <${AllSettings} data=${data} save=${save} />
+      </div>
+      <div class="stack"><${JoinServer} a=${a} /></div>
+    </div>`;
+}
+
+// Five gather slots, as in the macro: on or off, which field, and that field's own settings.
+function Fields({ data, save }) {
+  const [open, setOpen] = useState(null);
+  const s = data.settings;
+  const enabled = s.fields_enabled || [];
+  const fields = s.fields || [];
+  const setAt = (list, i, v) => list.map((x, j) => (j === i ? v : x));
+  return html`<div class="panel panel-pad"><h3>Fields</h3>
+    <div class="setting-list">${fields.map((field, i) => html`
+      <div class="setting-row" key=${i}>
+        <label class="toggle"><input type="checkbox" checked=${!!enabled[i]}
+          onChange=${(e) => save("setting", { scope: "profile", key: "fields_enabled", value: setAt(enabled, i, e.target.checked) })} />
+          ${i + 1}</label>
+        <select class="select" value=${field} aria-label=${`Field ${i + 1}`}
+          onChange=${(e) => save("setting", { scope: "profile", key: "fields", value: setAt(fields, i, e.target.value) })}>
+          ${data.field_names.map((f) => html`<option value=${f}>${words(f)}</option>`)}</select>
+        <button class="btn btn-sm btn-ghost" onClick=${() => setOpen(open === i ? null : i)}>${open === i ? "Close" : "Settings"}</button>
+      </div>
+      ${open === i && html`<${FieldEditor} key=${field} field=${field} values=${data.fields[field] || {}}
+        patterns=${data.patterns} save=${save} />`}`)}
+    </div></div>`;
+}
+
+function FieldEditor({ field, values, patterns, save }) {
+  const entries = Object.entries(values).filter(([, v]) => EDITABLE.has(typeof v));
+  const change = (key, value) => save("field", { field, settings: { ...values, [key]: value } });
+  return html`<div class="field-editor">
+    ${entries.map(([key, v]) => html`<label class="setting-row" key=${key}><span>${words(key)}</span>
+      <${SettingInput} label=${words(key)} value=${v} def=${v} options=${key === "pattern" ? patterns : null}
+        onSave=${(value) => change(key, value)} /></label>`)}
+  </div>`;
+}
+
+// Everything else, straight from the macro's defaults, so a setting the macro adds shows up here by itself.
+function AllSettings({ data, save }) {
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase().replaceAll(" ", "_");
+  const rows = [
+    ...Object.entries(data.profile_defaults).map(([k, d]) => ["profile", k, d]),
+    ...Object.entries(data.general_defaults).map(([k, d]) => ["general", k, d]),
+  ].filter(([, k, d]) => EDITABLE.has(typeof d) && (!q || k.includes(q)));
+  const shown = rows.slice(0, 60);
+  return html`<div class="panel panel-pad"><h3>All settings</h3>
+    <input class="input input-block" type="search" placeholder="Search the macro's settings" aria-label="Search settings"
+      value=${query} onInput=${(e) => setQuery(e.target.value)} />
+    <div class="setting-list">${shown.map(([scope, key, def]) => html`
+      <label class="setting-row" key=${key}><span title=${key}>${words(key)}</span>
+        <${SettingInput} label=${words(key)} value=${data.settings[key]} def=${def}
+          onSave=${(value) => save("setting", { scope, key, value })} /></label>`)}
+    </div>
+    ${rows.length > shown.length && html`<p class="muted">${rows.length - shown.length} more: search to narrow the list.</p>`}
+  </div>`;
+}
+
+function JoinServer({ a }) {
+  const toast = useContext(Toasts);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    const link = new FormData(e.target).get("link");
+    setBusy(true);
+    const r = await api(accountPath(a.name, "join"), { method: "POST", body: { link } }).catch(() => ({ ok: false }));
+    setBusy(false);
+    toast(r.ok === false ? r.error || "That link did not work" : a.phase === "playing" ? "Sent to the game" : "The game opens there next time", r.ok === false);
+  };
+  return html`<form class="panel panel-pad" onSubmit=${submit}><h3>Server</h3>
+    <p class="muted">Paste a private server or share link from roblox.com. While the game runs it moves there;
+      otherwise it opens there the next time the macro starts.</p>
+    <label class="field"><span>Link</span>
+      <input name="link" required placeholder="https://www.roblox.com/games/1537690962/…" autocomplete="off" /></label>
+    <button class="btn btn-sm ${busy ? "busy" : ""}" disabled=${busy}>Go to this server</button>
+    ${a.roblox?.join_link && html`<p class="muted mono">Now: ${a.roblox.join_link.replace(/linkCode=[^&]+/, "linkCode=…")}</p>`}
+  </form>`;
+}
+
+// One line of the macro's own log. Its text may carry markup meant for its old page: shown as plain text.
+function macroLogLine(item) {
+  if (!item || typeof item !== "object") return item ? String(item) : "";
+  const text = [item.title, item.desc ?? item.msg].filter(Boolean).join(": ").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, "");
+  return `${item.time ? `${item.time}  ` : ""}${text}`;
 }
 
 function ScreenTab({ a }) {
@@ -418,7 +552,7 @@ function ScreenTab({ a }) {
   useEffect(() => { if (rfb.current) rfb.current.viewOnly = viewOnly; }, [viewOnly, status]);
   return html`
     ${signIn && html`<div class="notice">Sign in to the Roblox account this BeeHive account should play, right here on its screen.
-      Once you are signed in, Roblox closes this window and joins Bee Swarm Simulator by itself.</div>`}
+      Once you are signed in, this window closes. Start the macro to open Bee Swarm Simulator.</div>`}
     ${a.phase === "waiting" && html`<div class="notice">Roblox is still being downloaded. The sign-in screen appears here when it is done.</div>`}
     <div class="toolbar">
       <label class="toggle"><input type="checkbox" checked=${viewOnly} onChange=${(e) => setViewOnly(e.target.checked)} /> View only</label>
@@ -428,11 +562,17 @@ function ScreenTab({ a }) {
 }
 
 function LogsTab({ a }) {
-  const [source, setSource] = useState("roblox");
+  const [source, setSource] = useState("macro-log");
   const [follow, setFollow] = useState(true);
   const [lines, setLines] = useState(null);
   const box = useRef(null);
   useInterval(async () => {
+    if (source === "macro-log") {  // what the macro itself reports, as text
+      const data = await api(accountPath(a.name, "macro/logs")).catch(() => ({}));
+      setLines((data.logs || []).map(macroLogLine).filter(Boolean));
+      if (!data.ok) setLines([`(${data.error || "the macro is not running"})`]);
+      return;
+    }
     const data = await api(`${accountPath(a.name, "logs")}?source=${source}&limit=400`).catch(() => ({}));
     setLines(data.lines || [data.error ? `(${data.error})` : "(no output yet)"]);
   }, 3000, [a.name, source]);
@@ -440,7 +580,7 @@ function LogsTab({ a }) {
   return html`
     <div class="toolbar">
       <select class="select" value=${source} onChange=${(e) => setSource(e.target.value)}>
-        ${[["roblox", "Roblox"], ["macro", "Macro"], ["desktop", "Desktop"], ["screen", "Live screen"]]
+        ${[["macro-log", "Macro log"], ["roblox", "Roblox"], ["macro", "Macro output"], ["desktop", "Desktop"], ["screen", "Live screen"]]
           .map(([v, label]) => html`<option value=${v}>${label}</option>`)}</select>
       <label class="toggle"><input type="checkbox" checked=${follow} onChange=${(e) => setFollow(e.target.checked)} /> Follow</label>
     </div>
@@ -469,16 +609,16 @@ function AccountTab({ a }) {
   const path = (rest) => accountPath(a.name, rest);
   return html`<div class="two-col">
     <div class="stack">
-      <div class="panel panel-pad"><h3>Play</h3>
-        <p class="muted">A stopped account keeps its sign-in and settings and uses no CPU.</p>
+      <div class="panel panel-pad"><h3>On or off</h3>
+        <p class="muted">An account that is off keeps its sign-in and settings and uses no CPU.</p>
         ${a.phase === "stopped"
-          ? html`<${Action} path=${path("start")} label="Start" icon="play" kind="btn-primary" small />`
-          : html`<${Action} path=${path("stop")} label="Stop" icon="stop" small />`}
+          ? html`<${Action} path=${path("start")} label="Switch on" icon="play" kind="btn-primary" small />`
+          : html`<${Action} path=${path("stop")} label="Switch off" icon="stop" small />`}
       </div>
       <div class="panel panel-pad"><h3>Roblox sign-in</h3>
         <p class="muted">Open the Roblox launcher on the Screen tab, for example to switch to another Roblox account.</p>
         ${a.phase === "sign_in"
-          ? html`<${Action} path=${path("sign-in")} body=${{ open: false }} label="Done, play again" icon="play" small />`
+          ? html`<${Action} path=${path("sign-in")} body=${{ open: false }} label="Done signing in" icon="play" small />`
           : html`<${Action} path=${path("sign-in")} body=${{ open: true }} label="Open sign-in" icon="wrench" small
               then=${() => { location.hash = `#/a/${encodeURIComponent(a.name)}/screen`; }} />`}
       </div>

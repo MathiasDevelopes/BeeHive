@@ -14,7 +14,7 @@ browser ──:8080──▶ hub (hub/beehive)
                     └ account.py  one per account:
                          desktop  sway, headless (GPU render node when /dev/dri is passed in)
                          roblox   Cordial: the launcher (sign-in) or --play (in the game)
-                         macro    Fuzzy Macro; talks back over the account's 0600 Unix socket
+                         macro    Fuzzy Macro, headless: macro.sock (hub → macro), hub.sock (macro → hub)
                          screen   wayvnc, only while someone watches
 ```
 
@@ -29,9 +29,25 @@ bar, and the macro (patches/fuzzy, `platformLinux.py` and
   straight to the game's own input entry points. Camera turns use `rel`, a
   verb patches/cordial adds, because Roblox reads them as deltas.
 
-An account's phase comes from what is on disk, not from a mode someone set:
-no build → `waiting`, no saved session → `sign_in`, otherwise `playing`.
-Signing in and playing happen in the same desktop session.
+An account's phase comes from what is on disk plus one switch, the macro:
+no build → `waiting`, no saved session → `sign_in`, macro off → `ready`
+(Roblox is not running), macro on → `playing`. Signing in and playing happen
+in the same desktop session.
+
+The hub owns every process; the macro decides when the game should run, and
+asks. Fuzzy has no web UI here: it runs headless and answers JSON lines on
+`macro.sock` (status, start, stop, pause, resume, settings, set, set_field,
+switch_profile, logs). The dashboard's Macro tab is built on those. The other
+way, Fuzzy asks the hub over `hub.sock` (with its per-start token) to start,
+stop or rejoin the game; a stop from the macro holds the game closed until it
+asks again. `Account.activity()` is the one answer to "what is this account
+doing", and the UI only displays it.
+
+Join links are checked by `normalize_join_link` (roblox.com game, private
+server and share links). While the game runs, the hub sends the link to
+Cordial's control socket as `join <url>` (a verb patches/cordial adds), which
+hands it to the running game like a clicked link; if the game hasn't joined
+within 90 seconds, the hub restarts Roblox on that link.
 
 All internal communication is local: Unix sockets and loopback only. The
 browser never reaches a process other than the hub.

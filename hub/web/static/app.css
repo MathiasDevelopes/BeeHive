@@ -196,7 +196,6 @@ a { color: var(--honey); }
 .res-table th { text-align: left; color: var(--muted); font-weight: 550; padding: 6px 0; }
 .res-table td { padding: 6px 0; border-top: 1px solid var(--line); }
 .res-table td:not(:first-child), .res-table th:not(:first-child) { text-align: right; }
-.frame { width: 100%; height: calc(100vh - 230px); min-height: 520px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .vnc-wrap { position: relative; height: calc(100vh - 250px); min-height: 480px; border-radius: var(--radius); overflow: hidden; background: #000; border: 1px solid var(--line); }
 .vnc-wrap .vnc-screen { width: 100%; height: 100%; }
 .vnc-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
@@ -266,3 +265,22 @@ a.tab[aria-selected="true"] { color: var(--text); }
 a.brand { color: var(--text); text-decoration: none; }
 .two-col { align-items: start; }
 .stack { align-content: start; }
+
+/* the macro's settings */
+.input {
+  height: 34px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--bg-2);
+  padding: 0 10px; color: var(--text); outline: none; min-width: 0;
+}
+.input:focus { border-color: var(--honey); box-shadow: 0 0 0 3px color-mix(in oklab, var(--honey) 22%, transparent); }
+.input-block { width: 100%; margin-bottom: 10px; }
+.setting-list { display: grid; gap: 2px; }
+.setting-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 200px) auto; gap: 10px; align-items: center;
+  padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px;
+}
+.setting-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.setting-row input[type="checkbox"] { justify-self: end; accent-color: var(--honey); width: 18px; height: 18px; }
+.setting-row .select, .setting-row .input { width: 100%; height: 32px; }
+.field-editor { padding: 4px 0 10px 18px; border-left: 2px solid color-mix(in oklab, var(--honey) 40%, transparent); margin: 2px 0 8px; }
+.field-editor .setting-row { grid-template-columns: minmax(0, 1fr) minmax(90px, 200px); }
+@media (max-width: 640px) { .setting-row { grid-template-columns: minmax(0, 1fr) minmax(80px, 140px) auto; } }

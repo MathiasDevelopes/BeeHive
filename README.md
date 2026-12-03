@@ -24,7 +24,8 @@ With Compose: `docker compose up -d` (add `-f compose.gpu.yaml` for the GPU, see
 
 1. **Add an account** in the dashboard and give it a name.
 2. Sign in to Roblox on the account's screen. The first time, BeeHive downloads Roblox before the sign-in screen appears.
-3. Roblox joins Bee Swarm Simulator by itself. Choose fields and patterns under **Macro** and press **Start macro**.
+3. Choose fields and settings under **Macro** and press **Start macro**. Roblox only runs while Fuzzy Macro is on: starting the macro opens the game, stopping it closes the game.
+4. To play on a private server, paste its link (or a roblox.com share link) under **Macro → Server**. A running game moves there; otherwise it opens there next time.
 
 ## Requirements
 
@@ -46,7 +47,6 @@ Optional, as environment variables (`-e NAME=value`, or `.env` with Compose):
 | `BEEHIVE_RESOLUTION` | `1920x1080` | Game size. The macro is tuned for 1080p. |
 | `BEEHIVE_FPS` | `30` | Frame cap per account. |
 | `BEEHIVE_GRAPHICS` | `lean` | Graphics flags: `lean`, `aggressive` (check detections), `off`. |
-| `BEEHIVE_AUTOSTART_MACRO` | `false` | Start the macro once the game has loaded. |
 | `BEEHIVE_UPDATE_HOURS` | `6` | How often to look for a new Roblox build. |
 | `BEEHIVE_COOKIE_SECURE` | `0` | `1` when a TLS reverse proxy serves the dashboard. |
 
@@ -65,6 +65,7 @@ Not yet tested against a live Roblox session:
 
 * Signing in and playing in one desktop session, on a GPU and on the CPU.
 * The macro's detections on the Android client, and its input through Cordial (camera turns most of all).
+* Moving a running game to another server with a link (without a restart). If the game doesn't move within 90 seconds, BeeHive restarts it on the new server.
 * Rolling back when a Roblox update breaks Cordial.
 
 ## Development
