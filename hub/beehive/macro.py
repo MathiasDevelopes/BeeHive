@@ -106,9 +106,12 @@ class Macro:
         })
         # The libraries under the macro (ONNX Runtime for reading text, OpenCV, NumPy's BLAS) each start a
         # thread per core. One macro then spikes to every core, and several fight each other.
-        for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
+        for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
                     "OPENCV_FOR_THREADS_NUM", "FUZZY_OCR_THREADS"):
             env[var] = str(MACRO_THREADS)
+        # The macro does no linear algebra, but OpenBLAS's idle helper threads still spin after each
+        # NumPy call: about 0.6 ms of CPU per screen picture, measured. One thread has none.
+        env["OPENBLAS_NUM_THREADS"] = "1"
         return env
 
     async def start(self):
