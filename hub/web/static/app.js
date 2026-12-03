@@ -2,39 +2,11 @@
 // No build step. Live data arrives over Server-Sent Events (/api/stream);
 // everything else is plain fetch. Text from the game or the macro is always
 // rendered as text, never as HTML.
-import { html, render, useState, useEffect, useRef, useCallback, createContext, useContext }
-  from "/static/vendor/preact-htm.js";
-
-const MACRO = { name: "Fuzzy Macro", url: "https://github.com/Fuzzy-Team/Fuzzy-Macro" };
-
-// ---------- api ----------
-class LoginRequired extends Error {}
-
-async function api(path, { method = "GET", body } = {}) {
-  const init = { method, credentials: "same-origin", headers: { "X-Beehive": "1" } };
-  if (body !== undefined) {
-    init.headers["Content-Type"] = "application/json";
-    init.body = JSON.stringify(body);
-  }
-  const resp = await fetch(path, init);
-  if (resp.status === 401) throw new LoginRequired();
-  const data = await resp.json().catch(() => ({}));
-  return resp.ok || data.ok === false ? data : { ok: false, error: `HTTP ${resp.status}` };
-}
-const accountPath = (name, rest) => `/api/accounts/${encodeURIComponent(name)}/${rest}`;
+import { html, render, useState, useEffect, useRef, useCallback, useContext } from "/static/vendor/preact-htm.js";
+import { MACRO, LoginRequired, api, accountPath, useInterval, Toasts, words, Icon } from "/static/lib.js";
+import { MacroTab } from "/static/macro.js";
 
 // ---------- small hooks ----------
-function useInterval(fn, ms, deps = []) {
-  const saved = useRef(fn);
-  saved.current = fn;
-  useEffect(() => {
-    const tick = () => { if (!document.hidden) saved.current(); };
-    tick();
-    const id = setInterval(tick, ms);
-    return () => clearInterval(id);
-  }, [ms, ...deps]);
-}
-
 function useHash() {
   const [hash, setHash] = useState(location.hash);
   useEffect(() => {
@@ -63,7 +35,6 @@ function useHive(onLoggedOut) {
 }
 
 // ---------- toasts ----------
-const Toasts = createContext(() => {});
 function ToastHost({ children }) {
   const [items, setItems] = useState([]);
   const push = useCallback((text, bad = false) => {
@@ -94,9 +65,6 @@ function Action({ path, body, method = "POST", label, icon, kind = "", disabled,
     ${icon && html`<${Icon} name=${icon} />`}${label}</button>`;
 }
 
-const Icon = ({ name, cls = "" }) =>
-  html`<svg class=${cls} aria-hidden="true"><use href=${`/static/icons.svg#${name}`} /></svg>`;
-
 // ---------- formatting ----------
 const fmtBytes = (b) => b == null ? "—" : b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(2)} GB` : `${Math.round(b / 2 ** 20)} MB`;
 const fmtCores = (c) => c == null ? "—" : c.toFixed(2);
@@ -108,7 +76,6 @@ function fmtDuration(s) {
   if (s < 86400) return `${(s / 3600).toFixed(1)}h`;
   return `${(s / 86400).toFixed(1)}d`;
 }
-const words = (s) => (s ?? "").toString().replaceAll("_", " ");
 
 // What an account is doing. The hub decides it (activity) and the dashboard only colours it,
 // so every tab and card shows the same thing.
@@ -378,148 +345,6 @@ function Overview({ a, roblox }) {
         </table></div>
     </div>
   </div>`;
-}
-
-// ---------- the macro's settings, in the dashboard ----------
-// The macro keeps its own settings store and checks every change; the dashboard
-// shows them and sends one change at a time. A refusal comes back in its words.
-const reasonOf = (e) => (e && typeof e === "object" ? `${words(e.setting)}: ${e.reason}` : e || "That did not work");
-const EDITABLE = new Set(["boolean", "number", "string"]);
-
-function useMacroSettings(name) {
-  const [data, setData] = useState(null);
-  const load = useCallback(async () => {
-    setData(await api(accountPath(name, "macro/settings")).catch(() => ({ ok: false })));
-  }, [name]);
-  useEffect(() => { load(); }, [load]);
-  // the macro may still be starting: keep asking until it answers
-  useInterval(() => { if (data && !data.ok) load(); }, 3000, [data]);
-  return [data, load];
-}
-
-function useSave(name, reload) {
-  const toast = useContext(Toasts);
-  return async (what, body) => {
-    const r = await api(accountPath(name, `macro/${what}`), { method: "POST", body }).catch(() => ({ ok: false }));
-    if (r.ok === false) toast(reasonOf(r.error || r.message), true);
-    await reload();
-    return r.ok !== false;
-  };
-}
-
-// One input for one value, chosen by the type of its default. Saves when the user is done with it.
-function SettingInput({ value, def, options, onSave, label }) {
-  if (options) {
-    return html`<select class="select" aria-label=${label} value=${value ?? ""} onChange=${(e) => onSave(e.target.value)}>
-      ${options.map((o) => html`<option value=${o}>${words(o)}</option>`)}</select>`;
-  }
-  if (typeof def === "boolean")
-    return html`<input type="checkbox" aria-label=${label} checked=${!!value} onChange=${(e) => onSave(e.target.checked)} />`;
-  if (typeof def === "number") {
-    return html`<input class="input" type="number" step="any" aria-label=${label} value=${value ?? def}
-      onChange=${(e) => e.target.value !== "" && onSave(Number(e.target.value))} />`;
-  }
-  return html`<input class="input" aria-label=${label} value=${value ?? def} onChange=${(e) => onSave(e.target.value)} />`;
-}
-
-function MacroTab({ a }) {
-  const [data, reload] = useMacroSettings(a.name);
-  const save = useSave(a.name, reload);
-  const head = html`<div class="toolbar">
-    <span class="muted">Macro: <a href=${MACRO.url} target="_blank" rel="noopener noreferrer">${MACRO.name}</a>
-      ${data?.ok && data.version ? ` ${data.version}` : ""}</span>
-    <div class="spacer"></div>
-    ${data?.ok && html`<label class="toggle">Profile
-      <select class="select" value=${data.profile} onChange=${(e) => save("profile", { name: e.target.value })}>
-        ${(data.profiles || []).map((p) => html`<option value=${p}>${p}</option>`)}</select></label>`}
-  </div>`;
-  if (a.phase !== "ready" && a.phase !== "playing")
-    return html`${head}<div class="notice">The macro's settings open once the account is signed in to Roblox.</div>`;
-  if (!data) return html`${head}<div class="notice">Loading the macro's settings…</div>`;
-  if (!data.ok) return html`${head}<div class="notice">${data.error || "The macro is starting."} Its settings appear here in a moment.</div>`;
-  return html`${head}
-    <div class="two-col">
-      <div class="stack">
-        <${Fields} data=${data} save=${save} />
-        <${AllSettings} data=${data} save=${save} />
-      </div>
-      <div class="stack"><${JoinServer} a=${a} /></div>
-    </div>`;
-}
-
-// Five gather slots, as in the macro: on or off, which field, and that field's own settings.
-function Fields({ data, save }) {
-  const [open, setOpen] = useState(null);
-  const s = data.settings;
-  const enabled = s.fields_enabled || [];
-  const fields = s.fields || [];
-  const setAt = (list, i, v) => list.map((x, j) => (j === i ? v : x));
-  return html`<div class="panel panel-pad"><h3>Fields</h3>
-    <div class="setting-list">${fields.map((field, i) => html`
-      <div class="setting-row" key=${i}>
-        <label class="toggle"><input type="checkbox" checked=${!!enabled[i]}
-          onChange=${(e) => save("setting", { scope: "profile", key: "fields_enabled", value: setAt(enabled, i, e.target.checked) })} />
-          ${i + 1}</label>
-        <select class="select" value=${field} aria-label=${`Field ${i + 1}`}
-          onChange=${(e) => save("setting", { scope: "profile", key: "fields", value: setAt(fields, i, e.target.value) })}>
-          ${data.field_names.map((f) => html`<option value=${f}>${words(f)}</option>`)}</select>
-        <button class="btn btn-sm btn-ghost" onClick=${() => setOpen(open === i ? null : i)}>${open === i ? "Close" : "Settings"}</button>
-      </div>
-      ${open === i && html`<${FieldEditor} key=${field} field=${field} values=${data.fields[field] || {}}
-        patterns=${data.patterns} save=${save} />`}`)}
-    </div></div>`;
-}
-
-function FieldEditor({ field, values, patterns, save }) {
-  const entries = Object.entries(values).filter(([, v]) => EDITABLE.has(typeof v));
-  const change = (key, value) => save("field", { field, settings: { ...values, [key]: value } });
-  return html`<div class="field-editor">
-    ${entries.map(([key, v]) => html`<label class="setting-row" key=${key}><span>${words(key)}</span>
-      <${SettingInput} label=${words(key)} value=${v} def=${v} options=${key === "pattern" ? patterns : null}
-        onSave=${(value) => change(key, value)} /></label>`)}
-  </div>`;
-}
-
-// Everything else, straight from the macro's defaults, so a setting the macro adds shows up here by itself.
-function AllSettings({ data, save }) {
-  const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase().replaceAll(" ", "_");
-  const rows = [
-    ...Object.entries(data.profile_defaults).map(([k, d]) => ["profile", k, d]),
-    ...Object.entries(data.general_defaults).map(([k, d]) => ["general", k, d]),
-  ].filter(([, k, d]) => EDITABLE.has(typeof d) && (!q || k.includes(q)));
-  const shown = rows.slice(0, 60);
-  return html`<div class="panel panel-pad"><h3>All settings</h3>
-    <input class="input input-block" type="search" placeholder="Search the macro's settings" aria-label="Search settings"
-      value=${query} onInput=${(e) => setQuery(e.target.value)} />
-    <div class="setting-list">${shown.map(([scope, key, def]) => html`
-      <label class="setting-row" key=${key}><span title=${key}>${words(key)}</span>
-        <${SettingInput} label=${words(key)} value=${data.settings[key]} def=${def}
-          onSave=${(value) => save("setting", { scope, key, value })} /></label>`)}
-    </div>
-    ${rows.length > shown.length && html`<p class="muted">${rows.length - shown.length} more: search to narrow the list.</p>`}
-  </div>`;
-}
-
-function JoinServer({ a }) {
-  const toast = useContext(Toasts);
-  const [busy, setBusy] = useState(false);
-  const submit = async (e) => {
-    e.preventDefault();
-    const link = new FormData(e.target).get("link");
-    setBusy(true);
-    const r = await api(accountPath(a.name, "join"), { method: "POST", body: { link } }).catch(() => ({ ok: false }));
-    setBusy(false);
-    toast(r.ok === false ? r.error || "That link did not work" : a.phase === "playing" ? "Sent to the game" : "The game opens there next time", r.ok === false);
-  };
-  return html`<form class="panel panel-pad" onSubmit=${submit}><h3>Server</h3>
-    <p class="muted">Paste a private server or share link from roblox.com. While the game runs it moves there;
-      otherwise it opens there the next time the macro starts.</p>
-    <label class="field"><span>Link</span>
-      <input name="link" required placeholder="https://www.roblox.com/games/1537690962/…" autocomplete="off" /></label>
-    <button class="btn btn-sm ${busy ? "busy" : ""}" disabled=${busy}>Go to this server</button>
-    ${a.roblox?.join_link && html`<p class="muted mono">Now: ${a.roblox.join_link.replace(/linkCode=[^&]+/, "linkCode=…")}</p>`}
-  </form>`;
 }
 
 // One line of the macro's own log. Its text may carry markup meant for its old page: shown as plain text.

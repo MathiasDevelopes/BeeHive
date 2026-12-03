@@ -175,3 +175,38 @@ class Dashboard(AioHTTPTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MacroLayout(unittest.TestCase):
+    """The Macro tab's layout, written by scripts/macro-layout.mjs from Fuzzy's pages."""
+
+    def setUp(self):
+        path = Path(__file__).resolve().parent.parent / "hub/web/static/macro/layout.json"
+        self.layout = json.loads(path.read_text())
+
+    def test_has_every_section_the_tab_shows(self):
+        ids = [c["id"] for c in self.layout["categories"]]
+        for wanted in ("gather", "collect", "kill", "boost", "quests", "planters", "config"):
+            self.assertIn(wanted, ids)
+
+    def test_every_setting_says_what_it_is(self):
+        kinds = {"checkbox", "dropdown", "textbox", "multicheck", "heading", "button", "keybind", "color", "textbox_with_button"}
+        count = 0
+        for c in self.layout["categories"]:
+            for p in c["pages"]:
+                for g in p["groups"]:
+                    self.assertTrue(g["title"])
+                    for s in g["settings"]:
+                        self.assertIn(s["kind"], kinds)
+                        if s["kind"] != "heading":
+                            self.assertTrue(s.get("id"), s)
+                            count += 1
+                        for o in s.get("options", []):
+                            self.assertIn("value", o)
+                            self.assertNotIn("<", str(o["label"]))  # markup is gone: shown as text
+        self.assertGreater(count, 200)
+
+    def test_has_the_hand_built_pages(self):
+        x = self.layout["extras"]
+        self.assertTrue(x["hotbar_items"] and x["hotbar_use_when"] and x["hotbar_use_every"])
+        self.assertTrue(x["planters"] and x["nectars"] and x["planters_manual"] and x["planters_auto"])

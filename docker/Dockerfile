@@ -198,6 +198,9 @@ COPY --from=venv /opt/beehive/venv /opt/beehive/venv
 COPY --from=fuzzy-src /src/fuzzy /opt/fuzzy/app
 COPY hub/beehive /opt/beehive/beehive
 COPY hub/web /opt/beehive/web
+# the macro's own item pictures (hotbar, planters, nectars) for its settings page, with its licence
+COPY --from=fuzzy-src /src/fuzzy/src/webapp/assets/icons /opt/beehive/web/static/macro/icons
+COPY --from=fuzzy-src /src/fuzzy/LICENSE /opt/beehive/web/static/macro/icons/LICENSE.txt
 COPY --from=web /out/novnc /opt/beehive/web/static/novnc
 COPY --from=web /out/vendor /opt/beehive/web/static/vendor
 COPY hub/config/cordial/ /etc/beehive/cordial/

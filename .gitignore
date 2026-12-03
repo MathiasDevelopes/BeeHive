@@ -5,3 +5,4 @@ __pycache__/
 hub/web/static/vendor/
 hub/web/static/novnc/
 fetch/target/
+hub/web/static/macro/icons/

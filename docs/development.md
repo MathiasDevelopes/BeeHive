@@ -74,7 +74,23 @@ just patch-setup fuzzy    # .work/fuzzy = upstream@pin + our patches as commits
 just patch-refresh fuzzy  # write those commits back to patches/fuzzy/
 just patch-check fuzzy    # do the patches still apply to the pinned commit?
 just cordial-bump <version> <sha256> <commit>
+just macro-layout         # the Macro tab's layout, from .work/fuzzy (needs node)
 ```
+
+## The Macro tab
+
+The dashboard's Macro tab shows Fuzzy Macro's settings in Fuzzy's own grouping:
+categories, their pages, and the groups on each page.
+`scripts/macro-layout.mjs` reads that grouping from Fuzzy's pages
+(`src/webapp/htmlImports/tabs/*.html`) and writes it to
+`hub/web/static/macro/layout.json`, which is committed. When the Fuzzy pin
+moves, run `just patch-setup fuzzy` and `just macro-layout`, and commit the
+layout with the bump.
+
+The macro still decides what exists. A setting appears only when the macro's
+defaults have it, and every change goes through the macro's own checks. The
+item pictures (hotbar, planters, nectars) are Fuzzy's, copied into the image
+at build time.
 
 ## Bumping Cordial
 

@@ -51,3 +51,7 @@ cordial-bump version sha256 commit:
     (cd fetch && cargo update -p cordial-update)
     scripts/patches.sh cordial bump {{commit}}
     @echo "now: just build  (it checks the hash, Cordial's Sigstore signature, and that our patches still apply)"
+
+# the Macro tab's layout, read from Fuzzy's own pages. Run after `just patch-setup fuzzy` whenever the Fuzzy pin moves
+macro-layout:
+    node scripts/macro-layout.mjs .work/fuzzy > hub/web/static/macro/layout.json
