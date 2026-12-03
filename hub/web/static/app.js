@@ -360,25 +360,31 @@ function macroLogLine(item) {
   return `${item.time ? `${item.time}  ` : ""}${text}`;
 }
 
+// Watching a game is a picture a second, like the Overview; the live connection (VNC) opens only to
+// click and type. Firefox has crashed drawing the live connection for long stretches.
 function ScreenTab({ a }) {
   const screen = useRef(null);
   const rfb = useRef(null);
   const signIn = a.phase === "sign_in";
   const [status, setStatus] = useState("connecting…");
   const [viewOnly, setViewOnly] = useState(!signIn);
+  const watch = viewOnly && a.phase === "playing" && a.roblox?.running;
   useEffect(() => {
+    if (watch) return undefined;
     let closed = false;
+    setStatus("connecting…");
     import("/static/novnc/core/rfb.js").then(({ default: RFB }) => {
       if (closed) return;
       const proto = location.protocol === "https:" ? "wss" : "ws";
       const conn = new RFB(screen.current, `${proto}://${location.host}${accountPath(a.name, "screen")}`, { wsProtocols: ["binary"] });
       conn.scaleViewport = true;
+      conn.viewOnly = viewOnly;
       conn.addEventListener("connect", () => setStatus("connected"));
       conn.addEventListener("disconnect", () => setStatus("disconnected"));
       rfb.current = conn;
     }).catch(() => setStatus("the screen viewer failed to load"));
-    return () => { closed = true; try { rfb.current?.disconnect(); } catch { /* closed already */ } };
-  }, [a.name]);
+    return () => { closed = true; try { rfb.current?.disconnect(); } catch { /* closed already */ } rfb.current = null; };
+  }, [a.name, watch]);
   // signing in needs clicks and typing; while playing, watching is the safe default
   useEffect(() => setViewOnly(!signIn), [signIn]);
   useEffect(() => { if (rfb.current) rfb.current.viewOnly = viewOnly; }, [viewOnly, status]);
@@ -388,9 +394,11 @@ function ScreenTab({ a }) {
     ${a.phase === "waiting" && html`<div class="notice">Roblox is still being downloaded. The sign-in screen appears here when it is done.</div>`}
     <div class="toolbar">
       <label class="toggle"><input type="checkbox" checked=${viewOnly} onChange=${(e) => setViewOnly(e.target.checked)} /> View only</label>
-      <span class="muted">${status}</span><div class="spacer"></div>
+      <span class="muted">${watch ? "a picture a second; untick View only to click and type in the game" : status}</span><div class="spacer"></div>
     </div>
-    <div class="vnc-wrap"><div class="vnc-screen" ref=${screen}></div></div>`;
+    ${watch
+      ? html`<div class="live screen-watch"><${LiveImage} name=${a.name} width=${1280} every=${1000} alt=${`${a.name} screen`} /></div>`
+      : html`<div class="vnc-wrap"><div class="vnc-screen" ref=${screen}></div></div>`}`;
 }
 
 function LogsTab({ a }) {
