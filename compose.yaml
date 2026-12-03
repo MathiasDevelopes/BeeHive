@@ -1,83 +1,25 @@
-# beehive: one control plane + one worker per Roblox account.
-#
-#   just secrets   # once: agent token + admin password hash in ./secrets
-#   just build
-#   just up        # then open http://127.0.0.1:8080
-#
-# Add an account: copy the `alpha` service (and its volume), rename it, and add
-# it to BEEHIVE_WORKERS in .env.
-
-x-worker: &worker
-  image: ${REGISTRY:-beehive}/worker:${TAG:-dev}
-  restart: unless-stopped
-  read_only: true
-  user: "10001:10001"
-  cap_drop: [ALL]
-  security_opt: ["no-new-privileges:true"]
-  pids_limit: 512
-  mem_limit: ${WORKER_MEMORY:-3g}
-  cpus: ${WORKER_CPUS:-3}
-  shm_size: 512m
-  tmpfs:
-    - /tmp:rw,nosuid,nodev,size=768m,mode=1777
-  networks: [hive, egress]
-  secrets: [agent_token]
-  environment: &worker-env
-    BEEHIVE_AGENT_TOKEN_FILE: /run/secrets/agent_token
-    BEEHIVE_RESOLUTION: ${BEEHIVE_RESOLUTION:-1920x1080}
-    BEEHIVE_FPS: ${BEEHIVE_FPS:-30}
-    BEEHIVE_GRAPHICS: ${BEEHIVE_GRAPHICS:-lean}
-    BEEHIVE_GRAPHICS_BACKEND: ${BEEHIVE_GRAPHICS_BACKEND:-auto}
-    BEEHIVE_AUTOSTART_MACRO: ${BEEHIVE_AUTOSTART_MACRO:-false}
-    # auto: GPU display (sway + Xwayland on the render node) when /dev/dri is passed in, else Xvfb
-    BEEHIVE_DISPLAY_BACKEND: ${BEEHIVE_DISPLAY_BACKEND:-auto}
-  # GPU rendering (strongly recommended; software rendering needs many cores):
-  # copy examples/compose.override.nvidia.yaml or .dri.yaml to compose.override.yaml
-
+# BeeHive in one container. `docker compose up -d`, then open http://127.0.0.1:8080
+# and enter the setup code from `docker compose logs beehive`.
+# With an Intel or AMD GPU (recommended): add -f compose.gpu.yaml.
 services:
-  control:
-    image: ${REGISTRY:-beehive}/control:${TAG:-dev}
+  beehive:
+    image: ${BEEHIVE_IMAGE:-ghcr.io/mathiasdevelopes/beehive:latest}
     restart: unless-stopped
-    read_only: true
-    user: "10002:10002"
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    pids_limit: 128
-    mem_limit: 256m
-    cpus: 1
-    tmpfs:
-      - /tmp:rw,nosuid,nodev,noexec,size=16m
     ports:
       # loopback only; put a TLS reverse proxy or VPN in front to reach it from elsewhere
-      - "${CONTROL_BIND:-127.0.0.1}:${CONTROL_PORT:-8080}:8080"
-    networks: [hive, front]
-    secrets: [agent_token, admin_hash]
-    environment:
-      BEEHIVE_WORKERS: ${BEEHIVE_WORKERS:-alpha=http://alpha:7000}
-      BEEHIVE_AGENT_TOKEN_FILE: /run/secrets/agent_token
-      BEEHIVE_ADMIN_HASH_FILE: /run/secrets/admin_hash
-      BEEHIVE_COOKIE_SECURE: ${BEEHIVE_COOKIE_SECURE:-0}
-
-  alpha:
-    <<: *worker
-    hostname: alpha
-    environment:
-      <<: *worker-env
-      BEEHIVE_WORKER_NAME: alpha
+      - "${BEEHIVE_BIND:-127.0.0.1}:${BEEHIVE_PORT:-8080}:8080"
     volumes:
-      - alpha-data:/data
+      - beehive:/data
+    env_file:
+      - path: .env
+        required: false
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=1g,mode=1777
+    shm_size: 1g
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 2048
 
 volumes:
-  alpha-data:
-
-networks:
-  hive:     # control plane <-> agents; no route out
-    internal: true
-  egress:   # workers -> Roblox
-  front:    # published control port
-
-secrets:
-  agent_token:
-    file: ./secrets/agent_token
-  admin_hash:
-    file: ./secrets/admin_hash
+  beehive:

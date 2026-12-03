@@ -1,5 +1,6 @@
 .git
 .work
-secrets
 .env
 **/__pycache__
+fetch/target
+tests

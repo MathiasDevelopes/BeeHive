@@ -42,8 +42,8 @@ case "$action" in
     git_work rebase --onto "$new" "$commit" beehive || { echo "resolve the conflicts in $WORK, run 'git rebase --continue' there, then '$0 $project refresh'"; exit 1; }
     sed -i "s/^commit=.*/commit=$new/" "$PATCHES/UPSTREAM"
     case "$project" in
-      fuzzy)   sed -i "s/^ARG FUZZY_COMMIT=.*/ARG FUZZY_COMMIT=$new/" docker/Dockerfile.fuzzy ;;
-      cordial) sed -i "s/^ARG CORDIAL_SRC_COMMIT=.*/ARG CORDIAL_SRC_COMMIT=$new/" docker/Dockerfile.cordial ;;
+      fuzzy)   sed -i "s/^ARG FUZZY_COMMIT=.*/ARG FUZZY_COMMIT=$new/" docker/Dockerfile ;;
+      cordial) sed -i "s/^ARG CORDIAL_SRC_COMMIT=.*/ARG CORDIAL_SRC_COMMIT=$new/" docker/Dockerfile ;;
     esac
     "$0" "$project" refresh
     ;;

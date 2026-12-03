@@ -1,0 +1,27 @@
+# Roblox on an NVIDIA card:
+#   RENDER_GID=$(getent group render | cut -d: -f3) \
+#     docker compose -f compose.yaml -f examples/compose.nvidia.yaml up -d
+#
+# Host needs: the NVIDIA Container Toolkit registered with Docker
+# (nvidia-ctk runtime configure --runtime=docker), the nvidia-drm module with
+# modeset=1 (kernel cmdline nvidia-drm.modeset=1), and a recent driver (555+).
+# Each account's desktop then renders on the card's render node, and Roblox
+# uses Vulkan on it.
+services:
+  beehive:
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:?set RENDER_GID in .env to the output of: getent group render | cut -d: -f3}"
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: all
+      GBM_BACKEND: nvidia-drm
+      __GLX_VENDOR_LIBRARY_NAME: nvidia
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu, graphics, compute, utility, display]

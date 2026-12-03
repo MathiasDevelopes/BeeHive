@@ -1,0 +1,232 @@
+# syntax=docker/dockerfile:1.10
+# check=skip=SecretsUsedInArgOrEnv
+# (CORDIAL_SECRET_STORE only names where Cordial keeps the session. It is not a secret.)
+#
+# BeeHive: one image, one container, every account.
+#
+#   hub        Python (aiohttp): dashboard, accounts, Roblox builds   /opt/beehive
+#   Roblox     Cordial (the Android client, native), from its verified release
+#              .deb, with cordial-run rebuilt from the same tag + patches/cordial
+#   builds     beehive-fetch (fetch/): Cordial's own updater, no GUI
+#   macro      Fuzzy Macro at a pinned commit + patches/fuzzy           /opt/fuzzy/app
+#   desktop    sway (headless Wayland) per account, wayvnc for the live screen
+#
+# Nothing here is Roblox code: the hub downloads the Roblox build into /data
+# after checking Roblox's own signing certificate.
+#
+# Everything is pinned: base images by digest, git sources by commit, Cordial's
+# .deb by SHA-256 and its keyless Sigstore signature, Python packages by version,
+# Rust crates by Cargo.lock, the UI's npm tarball by sha512.
+
+ARG PYTHON_IMAGE=mirror.gcr.io/library/python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+ARG RUST_IMAGE=mirror.gcr.io/library/rust:1.95-slim-trixie@sha256:e14e87345b4d5964ddcc3491d27ee046a0f23820f340c3c1e24da6880141f7c0
+ARG COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:v2.4.1@sha256:b03690aa52bfe94054187142fba24dc54137650682810633901767d8a3e15b31
+# Bump these together (`just cordial-bump <version> <sha256> <commit>`); amd64 only.
+# fetch/Cargo.toml pins cordial-update to the same commit.
+ARG CORDIAL_VERSION=0.34.2
+ARG CORDIAL_DEB_SHA256=8272a6bff0ca991e66284e9961528543fad9f9a8e4179058f5d1e4841646f705
+ARG CORDIAL_RELEASES=https://github.com/luohoa97/cordial/releases/download
+ARG CORDIAL_SRC_REPO=https://github.com/luohoa97/cordial.git
+ARG CORDIAL_SRC_COMMIT=521f327460e8edbd49de2cb755f2b0e58eede1e3
+ARG FUZZY_REPO=https://github.com/Fuzzy-Team/Fuzzy-Macro.git
+ARG FUZZY_COMMIT=a3b92817238b55e85dc2dd8e4f0fc7873e3f4162
+ARG RAPIDOCR_VERSION=1.4.4
+# noVNC v1.6.0, for the live screen
+ARG NOVNC_REPO=https://github.com/novnc/noVNC.git
+ARG NOVNC_COMMIT=95aaf779f7e16c5c427c68ac56976c6ae1c080f5
+# Preact + hooks + htm in one ES module (htm/preact/standalone)
+ARG HTM_VERSION=3.1.1
+ARG HTM_SHA512=983Vyg8NwUE7JkZ6NmOqpCZ+sh1bKv2iYTlUkzlWmA5JD2acKoxd4KVxbMmxX/85mtfdnDmTFoNKcg5DGAvxNQ==
+
+FROM ${COSIGN_IMAGE} AS cosign
+
+# ---- Cordial's release package, downloaded and verified ---------------------
+FROM ${PYTHON_IMAGE} AS cordial-deb
+ARG CORDIAL_VERSION
+ARG CORDIAL_DEB_SHA256
+ARG CORDIAL_RELEASES
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+COPY --from=cosign /ko-app/cosign /usr/local/bin/cosign
+ADD --checksum=sha256:${CORDIAL_DEB_SHA256} ${CORDIAL_RELEASES}/v${CORDIAL_VERSION}/cordial_${CORDIAL_VERSION}-1_amd64.deb /deb/cordial.deb
+ADD ${CORDIAL_RELEASES}/v${CORDIAL_VERSION}/cordial_${CORDIAL_VERSION}-1_amd64.deb.cosign.bundle /deb/cordial.deb.cosign.bundle
+# Keyless: the file came out of luohoa97/cordial's own release workflows at a version tag.
+RUN --mount=type=secret,id=build_ca,required=false \
+    . /usr/local/lib/beehive/netenv.sh \
+ && cosign verify-blob \
+      --bundle /deb/cordial.deb.cosign.bundle \
+      --certificate-identity-regexp '^https://github\.com/luohoa97/cordial/\.github/workflows/(release|attach-to-release)\.yml@refs/tags/v[0-9]' \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+      /deb/cordial.deb
+
+# ---- Rust: patched cordial-run, and beehive-fetch ---------------------------
+FROM ${RUST_IMAGE} AS rust
+ARG CORDIAL_SRC_REPO
+ARG CORDIAL_SRC_COMMIT
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    . /usr/local/lib/beehive/netenv.sh \
+ && rm -f /etc/apt/apt.conf.d/docker-clean \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+      git ca-certificates build-essential clang lld cmake pkg-config \
+      libssl-dev zlib1g-dev libglib2.0-dev \
+      libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev \
+      libpipewire-0.3-dev libpulse-dev libasound2-dev \
+      libwayland-dev libvulkan-dev libxkbcommon-dev libdbus-1-dev
+# BuildKit fetches the exact commit and its submodules (bionic linker, libjnivm)
+ADD ${CORDIAL_SRC_REPO}#${CORDIAL_SRC_COMMIT} /src/cordial
+COPY patches/cordial/ /src/patches/
+WORKDIR /src/cordial
+RUN for p in /src/patches/*.patch; do \
+      echo "applying $(basename "$p")"; \
+      git apply --whitespace=nowarn --verbose "$p" || { echo "patch $(basename "$p") does not apply to ${CORDIAL_SRC_COMMIT}" >&2; exit 1; }; \
+    done
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/cordial/target \
+    . /usr/local/lib/beehive/netenv.sh \
+ && cargo build --release --locked -p cordial-runtime --bin cordial-run \
+ && install -D -m 0755 target/release/cordial-run /out/cordial-run \
+ && strip --strip-debug /out/cordial-run
+COPY fetch/ /src/fetch/
+WORKDIR /src/fetch
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/src/fetch/target \
+    . /usr/local/lib/beehive/netenv.sh \
+ && cargo build --release --locked \
+ && install -D -m 0755 target/release/beehive-fetch /out/beehive-fetch
+
+# ---- the macro's source: upstream at a pinned commit, with our patches ------
+FROM ${PYTHON_IMAGE} AS fuzzy-src
+ARG FUZZY_REPO
+ARG FUZZY_COMMIT
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    . /usr/local/lib/beehive/netenv.sh \
+ && rm -f /etc/apt/apt.conf.d/docker-clean \
+ && apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+ADD --keep-git-dir=false ${FUZZY_REPO}#${FUZZY_COMMIT} /src/fuzzy
+COPY patches/fuzzy/ /src/patches/
+WORKDIR /src/fuzzy
+RUN for p in /src/patches/*.patch; do \
+      echo "applying $(basename "$p")"; \
+      git apply --whitespace=nowarn --verbose "$p" || { echo "patch $(basename "$p") does not apply to ${FUZZY_COMMIT}" >&2; exit 1; }; \
+    done \
+ # drop what can't run here: macOS/Windows binaries and launchers
+ && find src/modules/bitmap_matcher -name 'bitmap_matcher_py*' -delete \
+ && rm -f *.bat *.command \
+ && echo "${FUZZY_COMMIT}+$(cat /src/patches/*.patch | sha256sum | cut -c1-12)" > .beehive-build
+
+# ---- one Python environment (built with compilers, copied without them) -----
+FROM ${PYTHON_IMAGE} AS venv
+ARG RAPIDOCR_VERSION
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    . /usr/local/lib/beehive/netenv.sh \
+ && rm -f /etc/apt/apt.conf.d/docker-clean \
+ && apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev linux-libc-dev
+COPY hub/requirements.txt /tmp/requirements.txt
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/root/.cache/pip \
+    . /usr/local/lib/beehive/netenv.sh \
+ && python -m venv /opt/beehive/venv \
+ && /opt/beehive/venv/bin/pip install --no-compile --prefer-binary -r /tmp/requirements.txt \
+ && /opt/beehive/venv/bin/pip install --no-compile --no-deps "rapidocr-onnxruntime==${RAPIDOCR_VERSION}" \
+ # pyautogui pulls in the 2009-era python3-Xlib, which shares the Xlib package with python-xlib; keep only the modern one
+ && /opt/beehive/venv/bin/pip uninstall -y python3-Xlib \
+ && /opt/beehive/venv/bin/pip install --no-compile --no-deps --force-reinstall python-xlib==0.33 \
+ && /opt/beehive/venv/bin/python -c "import aiohttp, argon2, cv2, numpy, mss, eel, Xlib.ext.xtest, rapidocr_onnxruntime, onnxruntime; print('venv ok')" \
+ && find /opt -name '__pycache__' -prune -exec rm -rf {} +
+
+# ---- the UI's vendored files: noVNC and Preact + htm --------------------------
+FROM ${PYTHON_IMAGE} AS web
+ARG NOVNC_REPO
+ARG NOVNC_COMMIT
+ARG HTM_VERSION
+ARG HTM_SHA512
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+ADD --keep-git-dir=false ${NOVNC_REPO}#${NOVNC_COMMIT} /novnc
+RUN --mount=type=secret,id=build_ca,required=false \
+    . /usr/local/lib/beehive/netenv.sh \
+ && mkdir -p /out/novnc /out/vendor \
+ && cp -r /novnc/core /novnc/vendor /novnc/LICENSE.txt /out/novnc/ \
+ && curl_or_python "https://registry.npmjs.org/htm/-/htm-${HTM_VERSION}.tgz" /tmp/htm.tgz \
+ && python3 -c "import base64,hashlib,sys; d=hashlib.sha512(open('/tmp/htm.tgz','rb').read()).digest(); sys.exit(0 if base64.b64encode(d).decode()==sys.argv[1] else 'htm tarball checksum mismatch')" "${HTM_SHA512}" \
+ && mkdir -p /tmp/htm && tar -xzf /tmp/htm.tgz -C /tmp/htm \
+ && cp /tmp/htm/package/preact/standalone.module.js /out/vendor/preact-htm.js \
+ && cp /tmp/htm/package/LICENSE /out/vendor/preact-htm.LICENSE
+
+# ---- the image ----------------------------------------------------------------
+FROM ${PYTHON_IMAGE} AS beehive
+ARG CORDIAL_VERSION
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    --mount=type=bind,from=cordial-deb,source=/deb/cordial.deb,target=/tmp/cordial.deb \
+    . /usr/local/lib/beehive/netenv.sh \
+ && rm -f /etc/apt/apt.conf.d/docker-clean \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+      # the verified Cordial package; its dependencies come from Debian
+      /tmp/cordial.deb \
+      # rendering: Vulkan via lavapipe (software) or the host GPU when /dev/dri is passed in
+      mesa-vulkan-drivers libgl1-mesa-dri libegl-mesa0 libgles2 libvulkan1 \
+      # the per-account desktop and live screen; Xwayland while the macro still reads X11
+      sway wayvnc xwayland \
+      fonts-dejavu-core ca-certificates tini procps \
+ && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/locale/*
+
+COPY --from=rust /out/cordial-run /usr/bin/cordial-run
+COPY --from=rust /out/beehive-fetch /usr/local/bin/beehive-fetch
+COPY --from=venv /opt/beehive/venv /opt/beehive/venv
+COPY --from=fuzzy-src /src/fuzzy /opt/fuzzy/app
+COPY hub/beehive /opt/beehive/beehive
+COPY hub/web /opt/beehive/web
+COPY --from=web /out/novnc /opt/beehive/web/static/novnc
+COPY --from=web /out/vendor /opt/beehive/web/static/vendor
+COPY hub/config/cordial/ /etc/beehive/cordial/
+RUN chmod -R a+rX,go-w /opt/beehive /opt/fuzzy /etc/beehive \
+ && groupadd --gid 10001 bee \
+ && useradd --uid 10001 --gid bee --home-dir /data/home --no-create-home --shell /usr/sbin/nologin bee \
+ && install -d -o bee -g bee -m 0700 /data
+
+ENV HOME=/data/home \
+    XDG_DATA_HOME=/data/xdg/data \
+    XDG_CONFIG_HOME=/data/xdg/config \
+    XDG_STATE_HOME=/data/xdg/state \
+    XDG_CACHE_HOME=/data/xdg/cache \
+    # Cordial: no desktop keyring in a container; keep the session in the 0600 file in the profile
+    CORDIAL_SECRET_STORE=file \
+    # keep simulating at full rate when the window is "unfocused" (it always is)
+    CORDIAL_THROTTLE=off \
+    GSK_RENDERER=cairo \
+    GTK_A11Y=none \
+    NO_AT_BRIDGE=1 \
+    PYTHONPATH=/opt/beehive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    BEEHIVE_CORDIAL_VERSION=${CORDIAL_VERSION}
+
+USER bee
+WORKDIR /data
+VOLUME ["/data"]
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["/opt/beehive/venv/bin/python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status == 200 else 1)"]
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["/opt/beehive/venv/bin/python", "-m", "beehive"]

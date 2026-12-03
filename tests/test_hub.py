@@ -1,0 +1,244 @@
+"""Hub pieces that need no display, Roblox or Docker."""
+
+import asyncio
+import json
+import os
+import stat
+import tempfile
+import unittest
+from pathlib import Path
+
+from helpers import Events, config
+
+from beehive import cordial, roblox
+from beehive.account import Account
+from beehive.auth import Auth
+from beehive.cordial import normalize_join_link
+from beehive.hub import Hub
+
+
+class JoinLinks(unittest.TestCase):
+    def test_desktop_place_link_becomes_android_form(self):
+        self.assertEqual(normalize_join_link("roblox://placeID=1537690962"),
+                         ("roblox://experiences/start?placeId=1537690962", 1537690962))
+
+    def test_server_and_private_links_keep_their_server(self):
+        link, _ = normalize_join_link("roblox://placeID=1537690962&gameInstanceId=3f1c-ab_12")
+        self.assertEqual(link, "roblox://experiences/start?placeId=1537690962&gameInstanceId=3f1c-ab_12")
+        link, _ = normalize_join_link("roblox://placeID=1537690962&linkCode=12345678901234")
+        self.assertIn("linkCode=12345678901234", link)
+
+    def test_share_links_pass_through(self):
+        link = "roblox://navigation/share_links?code=abcDEF123&type=Server"
+        self.assertEqual(normalize_join_link(link), (link, None))
+
+    def test_refuses_anything_else(self):
+        for bad in ["https://evil.example/", "roblox://placeID=0", "roblox://placeID=1&foo=bar",
+                    "roblox://placeID=1;rm -rf /", "roblox://placeID=1&gameInstanceId=a b", "",
+                    "roblox-player:1+launchmode:play", "roblox://experiences/start?placeId=1&x=%00"]:
+            with self.assertRaises(ValueError, msg=bad):
+                normalize_join_link(bad)
+
+
+class ProfileFiles(unittest.TestCase):
+    def test_flags_merge_keeps_user_flags_and_replaces_managed_ones(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "flags.lean.json").write_text(json.dumps({"FIntDebugForceMSAASamples": 0}))
+            (tmp / "flags.aggressive.json").write_text(json.dumps({"DFFlagDebugPauseVoxelizer": True}))
+            old, cordial.FLAG_PROFILES = cordial.FLAG_PROFILES, tmp
+            try:
+                profile = tmp / "profile"
+                profile.mkdir()
+                (profile / "flags.json").write_text(json.dumps({"MyOwnFlag": True}))
+                cordial.apply_flags(profile, "lean", Events())
+                self.assertEqual(json.loads((profile / "flags.json").read_text()),
+                                 {"MyOwnFlag": True, "FIntDebugForceMSAASamples": 0})
+                cordial.apply_flags(profile, "aggressive", Events())  # the old managed keys go
+                self.assertEqual(json.loads((profile / "flags.json").read_text()),
+                                 {"MyOwnFlag": True, "DFFlagDebugPauseVoxelizer": True})
+            finally:
+                cordial.FLAG_PROFILES = old
+
+    def test_signed_in_means_a_saved_roblox_session(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp)
+            self.assertFalse(cordial.signed_in(profile))
+            (profile / "cookies").write_text("roblox.com\tRBXEventTrackerV2=1\n")
+            self.assertFalse(cordial.signed_in(profile))
+            (profile / "cookies").write_text("roblox.com\t.ROBLOSECURITY=xyz\n")
+            self.assertTrue(cordial.signed_in(profile))
+
+    def test_pins_are_versions_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp)
+            cordial.set_pin(profile, "2.748.0.1234")
+            self.assertEqual(cordial.read_version(profile / cordial.PIN_FILE), "2.748.0.1234")
+            with self.assertRaises(ValueError):
+                cordial.set_pin(profile, "../../etc")
+            cordial.set_pin(profile, None)
+            self.assertIsNone(cordial.read_version(profile / cordial.PIN_FILE))
+
+    def test_builds_sort_by_version_not_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for v in ("2.748.0.9", "2.748.0.10", "2.701.1.5", ".fetching", "junk"):
+                (Path(tmp) / v).mkdir()
+            self.assertEqual(cordial.builds(Path(tmp)), ["2.701.1.5", "2.748.0.9", "2.748.0.10"])
+
+
+class RobloxBuilds(unittest.IsolatedAsyncioTestCase):
+    def fake_fetch(self, tmp, lines, code=0):
+        script = tmp / "fetch"
+        body = "\n".join(f"echo '{json.dumps(line)}'" for line in lines)
+        script.write_text(f"#!/bin/sh\necho \"$@\" > {tmp / 'args'}\necho noise\n{body}\nexit {code}\n")
+        script.chmod(script.stat().st_mode | stat.S_IEXEC)
+
+    async def test_a_new_build_is_announced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cfg = config(tmp)
+            self.fake_fetch(tmp, [{"event": "asking", "source": "apkpure"},
+                                  {"event": "fetching", "file": "base.apk", "done": 50, "total": 100},
+                                  {"event": "done", "version": "2.748.0.1"}])
+            events, seen = Events(), []
+            builds = roblox.Builds(cfg, events, protected=lambda: ["2.700.0.1"])
+            builds.on_new_build(seen.append)
+            await builds.update()
+            self.assertEqual(builds.state, "idle")
+            self.assertEqual(seen, ["2.748.0.1"])
+            self.assertEqual((tmp / "args").read_text().split(), ["--protect", "2.700.0.1"])
+
+    async def test_a_failure_is_said_in_plain_words(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            self.fake_fetch(tmp, [{"event": "failed", "kind": "network", "error": "CONNECT proxy failed"}], code=1)
+            builds = roblox.Builds(config(tmp), Events())
+            await builds.update()
+            self.assertEqual(builds.state, "failed")
+            self.assertIn("internet connection", builds.error)
+            self.assertNotIn("CONNECT", builds.error)
+
+    async def test_missing_fetcher(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            builds = roblox.Builds(config(Path(tmp)), Events())
+            await builds.update()
+            self.assertEqual(builds.state, "failed")
+
+    def test_parse_line_ignores_noise(self):
+        self.assertIsNone(roblox.parse_line(b"warning: something"))
+        self.assertIsNone(roblox.parse_line(b"[1, 2]"))
+        self.assertEqual(roblox.parse_line(b'{"event": "done"}'), {"event": "done"})
+
+
+class Phases(unittest.TestCase):
+    def account(self, tmp, **record):
+        cfg = config(tmp)
+        builds = roblox.Builds(cfg, Events())
+        return Account(cfg, {"name": "main", "slot": 0, "enabled": True, **record}, builds), cfg
+
+    def test_phase_follows_what_is_on_disk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, cfg = self.account(Path(tmp))
+            self.assertEqual(a.wanted_phase(), "waiting")
+            (cfg.builds_dir / "2.748.0.1").mkdir(parents=True)
+            self.assertEqual(a.wanted_phase(), "sign_in")
+            a.profile_dir.mkdir(parents=True)
+            (a.profile_dir / "cookies").write_text(".ROBLOSECURITY=x")
+            self.assertEqual(a.wanted_phase(), "playing")
+            a.sign_in_requested = True
+            self.assertEqual(a.wanted_phase(), "sign_in")
+            a.problem = "needs an update"
+            self.assertEqual(a.wanted_phase(), "blocked")
+            a.record["enabled"] = False
+            self.assertEqual(a.wanted_phase(), "stopped")
+
+    def test_playing_runs_roblox_on_its_own_display_at_the_game_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, _ = self.account(Path(tmp), slot=3)
+            env = a._roblox_env(playing=True)
+            self.assertEqual(env["DISPLAY"], ":13")
+            self.assertEqual(env["CORDIAL_RESOLUTION"], "1920x1080")
+            self.assertNotIn("WAYLAND_DISPLAY", env)
+            env = a._roblox_env(playing=False)
+            self.assertEqual(env["WAYLAND_DISPLAY"], "wayland-1")
+            self.assertNotIn("DISPLAY", env)
+            self.assertTrue(env["XDG_RUNTIME_DIR"].endswith("/main/xdg"))
+
+    def test_desktop_uses_the_gpu_only_when_there_is_one(self):
+        from beehive import account as account_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            a, _ = self.account(Path(tmp))
+            old = account_mod.render_node
+            try:
+                account_mod.render_node = lambda: None
+                self.assertEqual(a._desktop_env()["WLR_RENDERER"], "pixman")
+                account_mod.render_node = lambda: "/dev/dri/renderD128"
+                env = a._desktop_env()
+                self.assertEqual((env["WLR_RENDERER"], env["WLR_RENDER_DRM_DEVICE"]), ("gles2", "/dev/dri/renderD128"))
+            finally:
+                account_mod.render_node = old
+
+    def test_rollback_pins_the_last_build_that_ran(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, cfg = self.account(Path(tmp))
+            for v in ("2.747.0.1", "2.748.0.1"):
+                (cfg.builds_dir / v).mkdir(parents=True)
+            a.profile_dir.mkdir(parents=True)
+            (a.profile_dir / cordial.LAST_BUILD_FILE).write_text("2.747.0.1")
+            asyncio.run(a._roll_back())
+            self.assertEqual(a.pinned(), "2.747.0.1")
+            self.assertTrue(a.record["auto_pinned"])
+            self.assertIsNone(a.problem)
+            asyncio.run(a._roll_back())  # the pinned build fails too: only an update helps
+            self.assertIn("Update BeeHive", a.problem)
+            a.clear_auto_pin()
+            self.assertIsNone(a.pinned())
+
+
+class Accounts(unittest.IsolatedAsyncioTestCase):
+    async def test_names_are_checked_and_slots_reused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hub = Hub(config(Path(tmp)))
+            started = []
+
+            async def fake_start(self):
+                started.append(self.name)
+            old = Account.start
+            Account.start = fake_start
+            try:
+                for bad in ("", "my main", "../x", "a" * 30, "-x"):
+                    with self.assertRaises(ValueError, msg=bad):
+                        await hub.add_account(bad)
+                a = await hub.add_account("main")
+                b = await hub.add_account("alt-2")
+                self.assertEqual((a.slot, b.slot), (0, 1))
+                with self.assertRaises(ValueError):
+                    await hub.add_account("main")
+                saved = json.loads((hub.cfg.hub_dir / "accounts.json").read_text())
+                self.assertEqual([r["name"] for r in saved], ["main", "alt-2"])
+            finally:
+                Account.start = old
+            self.assertEqual(started, ["main", "alt-2"])
+
+
+class FirstStart(unittest.TestCase):
+    def test_setup_code_sets_the_password_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hash_file = Path(tmp) / "hub" / "admin.hash"
+            auth = Auth(hash_file)
+            self.assertFalse(auth.password_set)
+            with self.assertRaises(PermissionError):
+                auth.set_password("wrong", "long enough password")
+            with self.assertRaises(ValueError):
+                auth.set_password(auth.setup_code, "short")
+            auth.set_password(auth.setup_code.upper(), "long enough password")
+            self.assertTrue(auth.check_password("long enough password"))
+            self.assertFalse(auth.check_password("other"))
+            self.assertEqual(stat.S_IMODE(os.stat(hash_file).st_mode), 0o600)
+            with self.assertRaises(PermissionError):
+                auth.set_password("anything", "another long password")
+            self.assertIsNone(Auth(hash_file).setup_code)  # no code once a password exists
+
+
+if __name__ == "__main__":
+    unittest.main()
