@@ -550,3 +550,13 @@ class Hover(unittest.IsolatedAsyncioTestCase):
             server.close()
             self.assertGreater(moved, 2)
             self.assertEqual(set(lines), {"move 960 540"})
+
+    async def test_hovers_until_a_little_after_the_game_has_joined(self):
+        from beehive.account import hover_while_loading
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "devctl.sock"
+            start = time.monotonic()
+            # no game socket at all: it keeps trying until the join, then `after` more, not the full `seconds`
+            await hover_while_loading(path, (960, 540), joined=lambda: time.monotonic() - start > 0.2,
+                                      seconds=5, after=0.2, every=0.05)
+            self.assertLess(time.monotonic() - start, 1.5)

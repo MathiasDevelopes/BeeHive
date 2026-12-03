@@ -46,7 +46,8 @@ TICK_SECONDS = 3
 JOIN_GRACE_SECONDS = 90     # a join sent into the running client must land within this, or the client restarts
 MACRO_HOLD_SECONDS = 300    # how long the game stays closed after the macro closes it, waiting for its next ask
 MACRO_OPENS_SECONDS = 60    # after Start, how long the macro has to open the game before the hub does
-HOVER_SECONDS = 30          # how long after Roblox starts the pointer keeps hovering over the game (see hover_while_loading)
+HOVER_SECONDS = 180         # at most this long after Roblox starts, the pointer hovers over the game (hover_while_loading)
+HOVER_AFTER_JOIN = 5         # and until a little after the game has joined the server (Cordial keeps hovering from there)
 
 
 def render_node():
@@ -366,7 +367,8 @@ class Account:
             if self._hover:
                 self._hover.cancel()
             center = (self.cfg.width // 2, self.cfg.height // 2)
-            self._hover = asyncio.create_task(hover_while_loading(self._devctl_socket(), center))
+            self._hover = asyncio.create_task(hover_while_loading(
+                self._devctl_socket(), center, joined=lambda: bool(self.game().get("in_game"))))
 
     async def _drive_game(self):
         """One step of `playing`: the game open, the macro started once it is in, joins checked."""
@@ -633,7 +635,8 @@ class Account:
         }
 
 
-async def hover_while_loading(path, at, seconds=HOVER_SECONDS, every=0.25):
+async def hover_while_loading(path, at, joined=lambda: False, seconds=HOVER_SECONDS, after=HOVER_AFTER_JOIN,
+                              every=0.25):
     """Keep a mouse pointer moving over the game while it loads. Returns how many moves Cordial took.
 
     A game decides at spawn whether the player has a mouse and keyboard, from the input it has seen by
@@ -641,10 +644,16 @@ async def hover_while_loading(path, at, seconds=HOVER_SECONDS, every=0.25):
     controls then fail (MasterControl: "attempt to index nil with 'Current'") and it never leaves its
     loading screen. Cordial re-sends a hover while a game loads, but only once a pointer has been seen,
     so this is that first pointer, and a few more in case the game starts before Cordial's socket does.
+    It keeps on until a little after the game has joined: a first load after a restart of the container
+    (cold caches, assets to download) takes well over a minute, and a fixed 30 s ran out before it.
     """
     deadline = time.monotonic() + seconds
+    seen_join = False
     moved = 0
     while time.monotonic() < deadline:
+        if not seen_join and joined():
+            seen_join = True
+            deadline = min(deadline, time.monotonic() + after)
         if await devctl(path, f"move {at[0]} {at[1]}", timeout=1) == "ok":
             moved += 1
         await asyncio.sleep(every)
