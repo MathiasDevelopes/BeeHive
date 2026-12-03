@@ -47,7 +47,7 @@ JOIN_GRACE_SECONDS = 90     # a join sent into the running client must land with
 MACRO_HOLD_SECONDS = 300    # how long the game stays closed after the macro closes it, waiting for its next ask
 MACRO_OPENS_SECONDS = 60    # after Start, how long the macro has to open the game before the hub does
 HOVER_SECONDS = 180         # at most this long after Roblox starts, the pointer hovers over the game (hover_while_loading)
-HOVER_AFTER_JOIN = 5         # and until a little after the game has joined the server (Cordial keeps hovering from there)
+HOVER_AFTER_JOIN = 30        # and until this long after Cordial reports the join (it reports it as the join starts)
 
 
 def render_node():
