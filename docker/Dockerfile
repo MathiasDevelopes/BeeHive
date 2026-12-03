@@ -101,7 +101,8 @@ RUN --mount=type=secret,id=build_ca,required=false \
     . /usr/local/lib/beehive/netenv.sh \
  && cargo build --release --locked \
  && install -D -m 0755 target/release/beehive-fetch /out/beehive-fetch \
- && install -D -m 0755 target/release/beehive-seat /out/beehive-seat
+ && install -D -m 0755 target/release/beehive-seat /out/beehive-seat \
+ && install -D -m 0755 target/release/beehive-capture /out/beehive-capture
 
 # ---- the macro's source: upstream at a pinned commit, with our patches ------
 FROM ${PYTHON_IMAGE} AS fuzzy-src
@@ -194,6 +195,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
 COPY --from=rust /out/cordial-run /usr/bin/cordial-run
 COPY --from=rust /out/beehive-fetch /usr/local/bin/beehive-fetch
 COPY --from=rust /out/beehive-seat /usr/local/bin/beehive-seat
+COPY --from=rust /out/beehive-capture /usr/local/bin/beehive-capture
 COPY --from=venv /opt/beehive/venv /opt/beehive/venv
 COPY --from=fuzzy-src /src/fuzzy /opt/fuzzy/app
 COPY hub/beehive /opt/beehive/beehive

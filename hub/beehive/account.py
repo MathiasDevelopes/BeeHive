@@ -19,7 +19,7 @@ into the running client (Cordial's `join`) and restarts the client only if
 that does not land. Stopping the macro closes the game.
 
 The desktop (sway, headless, on the GPU when there is one) stays up while the
-account is on. The macro reads frames from it (grim) and sends input into
+account is on. The macro reads frames from it (beehive-capture) and sends input into
 Roblox through Cordial's control socket, so there is no X server anywhere.
 """
 
@@ -91,6 +91,7 @@ class Account:
         self.vnc = Managed("screen", self.events)
         self.audio = Managed("audio", self.events)
         self.seat = Managed("seat", self.events)
+        self.capture = Managed("capture", self.events)
         self.roblox = CordialProcess(self.events)
         self.control = RuntimeControl(self.profile_dir, self.events, self.roblox)
         self.ipc_token = secrets.token_urlsafe(32)
@@ -196,7 +197,7 @@ class Account:
         if self._task:
             self._task.cancel()
         await self.macro.stop()
-        for proc in (self.roblox, self.vnc, self.audio, self.seat, self.desktop):
+        for proc in (self.roblox, self.vnc, self.audio, self.capture, self.seat, self.desktop):
             await proc.stop()
         if self._ipc:
             await self._ipc.cleanup()
@@ -260,6 +261,7 @@ class Account:
         if new_phase == "stopped":
             await self.vnc.stop()
             await self.audio.stop()
+            await self.capture.stop()
             await self.seat.stop()
             await self.desktop.stop()
 
@@ -294,6 +296,7 @@ class Account:
         await self.desktop.start()
         if await _wait_for(self._xdg_runtime() / "wayland-1"):
             await self._ensure_seat()
+            await self._ensure_capture()
             return True
         if self.gpu_failed or not any("Failed to create renderer" in line for line in self.desktop.lines):
             return False
@@ -307,6 +310,7 @@ class Account:
         await self.desktop.start()
         if await _wait_for(self._xdg_runtime() / "wayland-1"):
             await self._ensure_seat()
+            await self._ensure_capture()
             return True
         return False
 
@@ -327,6 +331,20 @@ class Account:
             await asyncio.sleep(0.2)
         log.warning("%s: the desktop has no keyboard or pointer; games may not start", self.name)
         return False
+
+    async def _ensure_capture(self):
+        """The service the macro reads the screen through: one desktop connection, kept open.
+
+        Starting grim for every picture cost more CPU than the picture itself.
+        """
+        if not self.capture.want:
+            sock = self.macro.capture_socket
+            sock.unlink(missing_ok=True)  # one left by an earlier run would look like a ready service
+            self.capture.configure(["beehive-capture", str(sock)],
+                                   env=dict(self._base_env(), WAYLAND_DISPLAY="wayland-1"))
+            await self.capture.start()
+            if not await _wait_for(sock, timeout=5):
+                log.warning("%s: the screen capture service did not start; the macro uses grim", self.name)
 
     async def _ensure_roblox(self, playing):
         if self.roblox.want:
@@ -588,7 +606,7 @@ class Account:
 
     def processes(self):
         return {"desktop": self.desktop, "roblox": self.roblox, "macro": self.macro.proc, "screen": self.vnc,
-                "audio": self.audio, "seat": self.seat}
+                "audio": self.audio, "seat": self.seat, "capture": self.capture}
 
     async def status(self, stats):
         """The snapshot the dashboard shows. Built from what the loop already knows; asks nobody."""

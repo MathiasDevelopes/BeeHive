@@ -517,6 +517,16 @@ class Seat(unittest.IsolatedAsyncioTestCase):
                 await a.seat.stop()
 
 
+class Capture(unittest.TestCase):
+    def test_the_macro_reads_the_screen_through_its_accounts_capture_service(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, _ = Phases.account(None, Path(tmp))
+            env = a.macro.env()
+            self.assertEqual(env["BEEHIVE_CAPTURE_SOCKET"], str(a.macro.capture_socket))
+            self.assertEqual(a.macro.capture_socket.parent, a._xdg_runtime())
+            self.assertIs(a.processes()["capture"], a.capture)
+
+
 class Hover(unittest.IsolatedAsyncioTestCase):
     async def test_moves_the_pointer_over_the_game_once_cordial_listens(self):
         from beehive.account import hover_while_loading

@@ -74,6 +74,7 @@ Not yet tested against a live Roblox session:
 
 * Signing in and playing in one desktop session, on a GPU and on the CPU.
 * The macro's detections on the Android client, and its input through Cordial (camera turns most of all).
+* Reading the screen through `beehive-capture` on a GPU desktop (tested on a CPU desktop only).
 * Moving a running game to another server with a link (without a restart). If the game doesn't move within 90 seconds, BeeHive restarts it on the new server.
 * Rolling back when a Roblox update breaks Cordial.
 

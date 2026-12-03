@@ -22,8 +22,14 @@ There is no X server. While playing, Roblox fills the desktop with no title
 bar, and the macro (patches/fuzzy, `platformLinux.py` and
 `controls/linuxInput.py`):
 
-* **sees** the game with grim (wlr-screencopy from sway), ~20-27 ms per 1080p
-  frame on the CPU;
+* **sees** the game through `beehive-capture` (fetch/src/bin), one per
+  account: it keeps one wlr-screencopy connection and one shared-memory
+  buffer open and sends raw BGRA pixels over a Unix socket
+  (`BEEHIVE_CAPTURE_SOCKET`), one connection per macro thread. Measured on a
+  headless sway on the CPU, a 1080p frame takes 17 ms and ~10 ms of CPU in
+  all, where starting grim per picture took 36 ms and ~33 ms of CPU; small
+  regions (the macro polls single pixels) went from ~8 to ~3 ms of CPU. If
+  the service is missing, the macro falls back to grim;
 * **acts** through Cordial's control socket (`CORDIAL_DEV_CONTROL`, in the
   account's run directory): Cordial passes moves, clicks, keys and scrolls
   straight to the game's own input entry points. Camera turns use `rel`, a

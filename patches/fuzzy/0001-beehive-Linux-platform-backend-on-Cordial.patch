@@ -15,8 +15,8 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/app.py                            |  18 +-
  src/modules/controls/hotkeys.py               |   6 +-
  src/modules/controls/keyboard.py              |   9 +-
- src/modules/controls/linuxInput.py            | 181 ++++++++++++++++
- src/modules/controls/mouse.py                 |  38 +++-
+ src/modules/controls/linuxInput.py            | 181 +++++++++++++
+ src/modules/controls/mouse.py                 |  38 ++-
  src/modules/logging/log.py                    |   8 +-
  src/modules/macro/collectibles.py             |  13 +-
  src/modules/macro/hive.py                     |  21 +-
@@ -24,12 +24,12 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/macro/quests.py                   |   3 +-
  src/modules/macro/rejoin.py                   |  13 +-
  src/modules/misc/ai_gather_common.py          |   3 +
- src/modules/misc/appManager.py                |  47 ++++-
+ src/modules/misc/appManager.py                |  47 +++-
  src/modules/misc/imageManipulation.py         |   3 +-
  src/modules/misc/messageBox.py                |  10 +
- src/modules/platformLinux.py                  | 193 ++++++++++++++++++
+ src/modules/platformLinux.py                  | 241 ++++++++++++++++++
  src/modules/reports/buffs.py                  |   3 +-
- src/modules/screen/screenData.py              |  54 ++---
+ src/modules/screen/screenData.py              |  54 ++--
  src/modules/screen/screenshot.py              |  19 +-
  src/modules/screen/virtual_display.py         |   4 +
  src/modules/submacros/backpack.py             |   7 +-
@@ -38,7 +38,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/submacros/mutationRoller.py       |   6 +-
  src/modules/submacros/ssaRoller.py            |   6 +-
  src/modules/submacros/stream.py               |   9 +-
- 27 files changed, 618 insertions(+), 75 deletions(-)
+ 27 files changed, 666 insertions(+), 75 deletions(-)
  create mode 100644 src/modules/controls/linuxInput.py
  create mode 100644 src/modules/platformLinux.py
 
@@ -869,10 +869,10 @@ index e254b0de..36227da3 100644
      script = f'''
 diff --git a/src/modules/platformLinux.py b/src/modules/platformLinux.py
 new file mode 100644
-index 00000000..b1856ba2
+index 00000000..c4a4a676
 --- /dev/null
 +++ b/src/modules/platformLinux.py
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,241 @@
 +"""Linux backend for Fuzzy Macro inside BeeHive.
 +
 +BeeHive runs Roblox (through Cordial) fullscreen on its own headless Wayland
@@ -881,8 +881,9 @@ index 00000000..b1856ba2
 +* input goes straight into Cordial over its control socket (devctl). Cordial
 +  hands it to the game's own input entry points, so nothing is injected at the
 +  compositor and no X server is needed (see `modules/controls/linuxInput.py`);
-+* frames come from the compositor with grim (wlr-screencopy), which works with
-+  or without a GPU;
++* frames come from the compositor (wlr-screencopy) through BeeHive's capture
++  service, which keeps one desktop connection open (grim if it is not there);
++  this works with or without a GPU;
 +* starting, joining and closing Roblox are requests to the hub over the
 +  account's Unix socket, because the hub restarts the client and keeps its state.
 +
@@ -896,6 +897,7 @@ index 00000000..b1856ba2
 +import socket
 +import subprocess
 +import sys
++import threading
 +import time
 +
 +import numpy as np
@@ -979,9 +981,55 @@ index 00000000..b1856ba2
 +    pass
 +
 +
++CAPTURE_SOCKET = os.environ.get("BEEHIVE_CAPTURE_SOCKET", "")
++_capture = threading.local()  # one connection per thread: the service answers each in order
++
++
 +def grab(x, y, w, h):
 +    """The screen region as a BGRA array of shape (h, w, 4), like mss gives."""
 +    x, y, w, h = int(x), int(y), int(w), int(h)
++    if CAPTURE_SOCKET:
++        try:
++            return _grabFromService(x, y, w, h)
++        except OSError:
++            _capture.conn = None  # the service restarted or is not there: grim this once
++    return _grabWithGrim(x, y, w, h)
++
++
++def _grabFromService(x, y, w, h):
++    """A region from BeeHive's capture service: raw pixels over the account's socket, no process per picture."""
++    conn = getattr(_capture, "conn", None)
++    if conn is None:
++        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
++        sock.settimeout(10)
++        sock.connect(CAPTURE_SOCKET)
++        conn = _capture.conn = sock.makefile("rwb")
++    conn.write(f"{x} {y} {w} {h}\n".encode())
++    conn.flush()
++    head = conn.readline().split()
++    if not head:
++        raise ConnectionError("the capture service closed the connection")
++    if head[0] != b"ok":
++        raise CaptureError("cannot read the game's screen: " + b" ".join(head[1:]).decode(errors="replace"))
++    dx, dy, cw, ch, stride, fmt, yInvert = (int(n) for n in head[1:])
++    data = conn.read(stride * ch)
++    if len(data) != stride * ch:
++        raise ConnectionError("the capture service closed the connection")
++    if fmt not in (0, 1):  # ARGB8888 / XRGB8888, which are BGRA in memory
++        raise CaptureError(f"unexpected pixel format {fmt} from the screen capture")
++    rows = np.frombuffer(data, dtype=np.uint8).reshape(ch, stride // 4, 4)[:, :cw]
++    if yInvert:
++        rows = rows[::-1]
++    if (cw, ch) == (w, h):
++        bgra = rows.copy()
++    else:  # the region reaches past the screen's edge: black there, as grim gives
++        bgra = np.zeros((h, w, 4), dtype=np.uint8)
++        bgra[dy:dy + ch, dx:dx + cw] = rows
++    bgra[..., 3] = 255
++    return bgra
++
++
++def _grabWithGrim(x, y, w, h):
 +    try:
 +        ppm = subprocess.run(["grim", "-t", "ppm", "-g", f"{x},{y} {w}x{h}", "-"],
 +                             capture_output=True, timeout=10, check=True).stdout

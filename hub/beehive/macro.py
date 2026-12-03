@@ -34,6 +34,7 @@ class Macro:
         self.hub_socket = run_dir / "hub.sock"
         self.resolution = resolution
         self.xdg_runtime, self.devctl_socket = xdg_runtime, devctl_socket
+        self.capture_socket = xdg_runtime / "capture.sock"
         self.ipc_token = ipc_token
         self.python = python
         self.events = events
@@ -90,10 +91,11 @@ class Macro:
     def env(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith("BEEHIVE_")}
         env.update({
-            # eyes: grim reads the account's desktop; hands: Cordial's control socket
+            # eyes: beehive-capture reads the account's desktop; hands: Cordial's control socket
             "XDG_RUNTIME_DIR": str(self.xdg_runtime),
             "WAYLAND_DISPLAY": "wayland-1",
             "BEEHIVE_DEVCTL_SOCKET": str(self.devctl_socket),
+            "BEEHIVE_CAPTURE_SOCKET": str(self.capture_socket),
             "BEEHIVE_RESOLUTION": f"{self.resolution[0]}x{self.resolution[1]}",
             "BEEHIVE_MACRO_SOCKET": str(self.socket),
             "BEEHIVE_HUB_SOCKET": str(self.hub_socket),
