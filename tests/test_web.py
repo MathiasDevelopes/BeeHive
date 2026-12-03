@@ -7,8 +7,7 @@ import time
 import unittest
 from pathlib import Path
 
-from aiohttp import web
-from aiohttp.test_utils import AioHTTPTestCase, TestServer
+from aiohttp.test_utils import AioHTTPTestCase
 
 from helpers import Events
 
@@ -20,34 +19,39 @@ WEB = Path(__file__).resolve().parents[1] / "hub" / "web"
 
 
 class FakeMacro:
-    def __init__(self, base):
-        self.base = base
+    def __init__(self):
         self.calls = []
 
-    async def api(self, method, path, timeout=5):
-        self.calls.append((method, path))
+    async def call(self, cmd, timeout=10, **args):
+        self.calls.append((cmd, args))
+        if cmd == "set" and args.get("key") == "nonsense":
+            return {"ok": False, "error": {"setting": "nonsense", "reason": "unknown setting"}}
         return {"ok": True}
 
 
 class FakeAccount:
-    def __init__(self, base):
+    def __init__(self):
         self.name = "main"
-        self.phase = "playing"
+        self.phase = "ready"
         self.events = Events()
         self.events.since = lambda after, limit=200: []
-        self.macro = FakeMacro(base)
+        self.macro = FakeMacro()
         self.joined = None
+        self.macro_on = False
 
-    async def restart_roblox(self, link=None):
+    async def join(self, link, by):
         self.joined = link
+
+    async def set_macro(self, on):
+        self.macro_on = on
 
     def processes(self):
         return {}
 
 
 class FakeHub:
-    def __init__(self, base):
-        self.accounts = {"main": FakeAccount(base)}
+    def __init__(self):
+        self.accounts = {"main": FakeAccount()}
         self.snapshot_data = None
         self.queues = set()
 
@@ -73,19 +77,12 @@ class FakeHub:
 
 class Dashboard(AioHTTPTestCase):
     async def get_application(self):
-        async def echo(request):
-            return web.json_response(dict(request.headers))
-        macro_page = web.Application()
-        macro_page.router.add_get("/echo", echo)
-        self.macro_page = TestServer(macro_page)
-        await self.macro_page.start_server()
         self.tmp = tempfile.TemporaryDirectory()
         self.auth = Auth(Path(self.tmp.name) / "admin.hash")
-        self.hub = FakeHub(f"http://127.0.0.1:{self.macro_page.port}")
+        self.hub = FakeHub()
         return build_app(self.hub, self.auth, WEB)
 
     async def asyncTearDown(self):
-        await self.macro_page.close()
         self.tmp.cleanup()
         await super().asyncTearDown()
 
@@ -111,7 +108,7 @@ class Dashboard(AioHTTPTestCase):
         self.assertIn("SameSite=Strict", r.headers["Set-Cookie"])
 
     async def test_api_needs_login(self):
-        for path in ("/api/hive", "/api/stream", "/api/accounts/main/events", "/a/main/macro/echo"):
+        for path in ("/api/hive", "/api/stream", "/api/accounts/main/events", "/api/accounts/main/macro/settings"):
             r = await self.client.get(path)
             self.assertEqual(r.status, 401, path)
 
@@ -123,7 +120,7 @@ class Dashboard(AioHTTPTestCase):
         self.assertEqual(r.status, 403)
         r = await self.client.post(path, json={}, headers={"X-Beehive": "1"})
         self.assertEqual(r.status, 200)
-        self.assertEqual(self.hub.accounts["main"].macro.calls, [("POST", "start")])
+        self.assertTrue(self.hub.accounts["main"].macro_on)  # the hub opens the game, then starts the macro
 
     async def test_unknown_account_and_command(self):
         await self.first_start()
@@ -139,6 +136,24 @@ class Dashboard(AioHTTPTestCase):
         r = await self.client.post("/api/accounts/main/join", json={"place_id": 1537690962}, headers=h)
         self.assertEqual(r.status, 200)
         self.assertEqual(self.hub.accounts["main"].joined, "roblox://experiences/start?placeId=1537690962")
+        link = "https://www.roblox.com/games/1537690962/Bee-Swarm-Simulator?privateServerLinkCode=abc123"
+        r = await self.client.post("/api/accounts/main/join", json={"link": link}, headers=h)
+        self.assertEqual(r.status, 200)
+        self.assertEqual(self.hub.accounts["main"].joined,
+                         "roblox://experiences/start?placeId=1537690962&linkCode=abc123")
+
+    async def test_macro_settings_go_to_the_macro_and_its_refusals_come_back(self):
+        await self.first_start()
+        h = {"X-Beehive": "1"}
+        body = {"scope": "profile", "key": "wealth_clock", "value": True}
+        r = await self.client.post("/api/accounts/main/macro/setting", json=body, headers=h)
+        self.assertEqual(r.status, 200)
+        body = {"scope": "profile", "key": "nonsense", "value": 1}
+        r = await self.client.post("/api/accounts/main/macro/setting", json=body, headers=h)
+        self.assertEqual(r.status, 400)
+        self.assertEqual((await r.json())["error"]["reason"], "unknown setting")
+        self.assertEqual(self.hub.accounts["main"].macro.calls[0],
+                         ("set", {"scope": "profile", "key": "wealth_clock", "value": True}))
 
     async def test_stream_pushes_snapshots(self):
         await self.first_start()
@@ -150,12 +165,6 @@ class Dashboard(AioHTTPTestCase):
         event, data = seen.split(b"\n", 1)
         self.assertEqual(event, b"event: hive")
         self.assertEqual(json.loads(data.split(b"data: ", 1)[1])["accounts"][0]["name"], "main")
-
-    async def test_macro_page_never_sees_the_session(self):
-        await self.first_start()
-        headers = await (await self.client.get("/a/main/macro/echo")).json()
-        self.assertNotIn("Cookie", headers)
-        self.assertNotIn("Origin", headers)
 
     async def test_security_headers(self):
         r = await self.client.get("/")

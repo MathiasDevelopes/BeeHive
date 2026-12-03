@@ -29,6 +29,11 @@ _LINK_PATTERNS = [
     re.compile(r"^roblox://experiences/start\?place[Ii]d=" + _PLACE + r"(?P<rest>(&[A-Za-z]+=[A-Za-z0-9_.\-]{1,128}){0,3})$"),
 ]
 _SHARE = re.compile(r"^roblox://navigation/share_links\?code=[A-Za-z0-9_\-]{1,128}&type=(Server|ExperienceInvite|ExperienceDetails)$")
+# What people copy from roblox.com: a game page, maybe with a private server's link code, or a share link.
+_WEB_GAME = re.compile(r"^https://(www\.)?roblox\.com/games/" + _PLACE
+                       + r"(/[A-Za-z0-9_\-]{0,100})?/?(\?privateServerLinkCode=(?P<code>[A-Za-z0-9_\-]{1,128}))?$")
+_WEB_SHARE = re.compile(r"^https://(www\.)?roblox\.com/share\?code=(?P<code>[A-Za-z0-9_\-]{1,128})"
+                        r"&type=(?P<type>Server|ExperienceInvite|ExperienceDetails)$")
 _ALLOWED_PARAMS = {"gameInstanceId", "linkCode", "accessCode"}
 
 
@@ -37,6 +42,13 @@ def normalize_join_link(link: str):
     (Cordial's deeplink.rs): roblox://experiences/start?placeId=N[&...].
     Returns (link, place_id) or raises ValueError."""
     link = (link or "").strip()
+    m = _WEB_GAME.match(link)
+    if m:
+        query = [("placeId", m.group("place"))] + ([("linkCode", m.group("code"))] if m.group("code") else [])
+        return "roblox://experiences/start?" + urllib.parse.urlencode(query), int(m.group("place"))
+    m = _WEB_SHARE.match(link)
+    if m:
+        link = f"roblox://navigation/share_links?code={m.group('code')}&type={m.group('type')}"
     if _SHARE.match(link):
         return link, None
     for pattern in _LINK_PATTERNS:
@@ -146,6 +158,7 @@ class RuntimeControl:
         self.events = events
         self.cordial = cordial
         self.game = {}
+        self.joins = 0  # counts every game joined, so a join request can tell when it landed
         self._task = None
 
     def watch(self):
@@ -209,6 +222,7 @@ class RuntimeControl:
         if not p:
             return
         if event == "game.joined":
+            self.joins += 1
             self.game.update({"in_game": True, "place_id": p.get("place_id"), "job_id": p.get("job_id"),
                               "joined_at": p.get("at")})
             self.events.add("game.joined", place_id=p.get("place_id"))

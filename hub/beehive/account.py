@@ -1,20 +1,26 @@
 """One Roblox account: its own small Wayland desktop, its Roblox client, and its macro.
 
-An account is always in one phase, worked out from what is on disk rather than
-from a mode someone set:
+An account is always in one phase, worked out from what is on disk and what
+the user asked for, never from a mode someone set:
 
-  stopped   the user stopped it
+  stopped   the user switched the account off
   waiting   no Roblox build downloaded yet (the hub is fetching one)
-  sign_in   no saved session: Roblox's launcher is on the screen for the user
-            to sign in, over the live screen in the browser
-  playing   signed in: Roblox runs fullscreen in Bee Swarm Simulator and the
-            macro is ready
+  sign_in   no saved session: Roblox's sign-in is on the screen for the user,
+            over the live screen in the browser
+  ready     signed in and the macro is off: Roblox is not running
+  playing   the user started the macro: Roblox runs in Bee Swarm Simulator,
+            and once the game is in, the macro runs
   blocked   something only a BeeHive update can fix; `problem` says what
 
-The desktop (sway, headless, on the GPU when there is one) stays up through
-every phase, so signing in and playing happen in the same session. The macro
-reads frames from that desktop (grim) and sends input into Roblox through
-Cordial's control socket, so there is no X server anywhere.
+The macro decides what happens in the game, the hub decides which processes
+run. Starting the macro opens the game; the macro asking for a rejoin or a
+new server goes through the hub (hub.sock), which sends the link straight
+into the running client (Cordial's `join`) and restarts the client only if
+that does not land. Stopping the macro closes the game.
+
+The desktop (sway, headless, on the GPU when there is one) stays up while the
+account is on. The macro reads frames from it (grim) and sends input into
+Roblox through Cordial's control socket, so there is no X server anywhere.
 """
 
 import asyncio
@@ -34,8 +40,10 @@ from .procs import Events, Managed
 
 log = logging.getLogger("beehive.account")
 
-PHASES = ("stopped", "waiting", "sign_in", "playing", "blocked")
+PHASES = ("stopped", "waiting", "sign_in", "ready", "playing", "blocked")
 TICK_SECONDS = 3
+JOIN_GRACE_SECONDS = 90     # a join sent into the running client must land within this, or the client restarts
+MACRO_HOLD_SECONDS = 300    # how long the game stays closed after the macro closes it, waiting for its next ask
 
 
 def render_node():
@@ -54,8 +62,12 @@ class Account:
         self.events = Events()
         self.phase = "stopped"
         self.problem = None
-        self.join_link = None
+        self.join_link = None         # where the next game start goes; None means Bee Swarm Simulator
         self.sign_in_requested = False
+        self._join = None             # a join sent into the running client: {"joins": n, "deadline": t}
+        self._held_until = 0          # the macro closed the game and will ask for it again
+        self._macro_was = None        # the macro's run state at the last tick
+        self._start_sent = 0          # when the hub last told the macro to start
         self.started = time.time()
 
         self.run_dir = cfg.run / self.name
@@ -69,9 +81,9 @@ class Account:
         self.control = RuntimeControl(self.profile_dir, self.events, self.roblox)
         self.ipc_token = secrets.token_urlsafe(32)
         self.macro = Macro(
-            src=cfg.fuzzy_src, app=cfg.data / "accounts" / self.name / "macro",
-            port=8700 + self.slot, resolution=(cfg.width, cfg.height), xdg_runtime=self._xdg_runtime(), devctl_socket=self._devctl_socket(),
-            ipc_socket=self.run_dir / "hub.sock", ipc_token=self.ipc_token,
+            src=cfg.fuzzy_src, app=cfg.data / "accounts" / self.name / "macro", run_dir=self.run_dir,
+            resolution=(cfg.width, cfg.height), xdg_runtime=self._xdg_runtime(),
+            devctl_socket=self._devctl_socket(), ipc_token=self.ipc_token,
             python=cfg.fuzzy_python, events=self.events,
         )
         self.vnc_viewers = 0
@@ -85,6 +97,11 @@ class Account:
     @property
     def enabled(self):
         return self.record.get("enabled", True)
+
+    @property
+    def macro_on(self):
+        """The user's Start/Stop: persisted, so a restarted container picks up where it was."""
+        return self.record.get("macro_on", False)
 
     def _xdg_runtime(self):
         return self.run_dir / "xdg"
@@ -155,15 +172,13 @@ class Account:
                            env=dict(self._base_env(), WAYLAND_DISPLAY="wayland-1"))
         await self._start_ipc()
         self._task = asyncio.create_task(self._loop(), name=f"account:{self.name}")
-        asyncio.create_task(self.macro.watchdog(), name=f"macro-watchdog:{self.name}")
 
     async def shutdown(self):
         if self._task:
             self._task.cancel()
-        await self._stop_playing()
+        await self.macro.stop()
         for proc in (self.roblox, self.vnc, self.desktop):
             await proc.stop()
-        await self.macro.close()
         if self._ipc:
             await self._ipc.cleanup()
 
@@ -191,7 +206,7 @@ class Account:
             return "waiting"
         if self.sign_in_requested or not cordial.signed_in(self.profile_dir):
             return "sign_in"
-        return "playing"
+        return "playing" if self.macro_on else "ready"
 
     async def reconcile(self):
         if self.roblox.problem == "incompatible":
@@ -199,7 +214,7 @@ class Account:
         phase = self.wanted_phase()
         if phase != self.phase:
             self.events.add("account.phase", phase=phase, previous=self.phase)
-            await self._leave(self.phase)
+            await self._leave(self.phase, phase)
             self.phase = phase
         if phase == "stopped":
             return
@@ -207,15 +222,23 @@ class Account:
             return
         if phase == "sign_in":
             await self._ensure_roblox(playing=False)
-        elif phase == "playing":
-            await self._ensure_playing()
+        if phase in ("ready", "playing"):
+            await self.macro.start()  # its settings are edited in the dashboard even while it is off
+            await self.macro.refresh()
+        if phase == "playing":
+            await self._drive_game()
+        self._macro_was = self.macro.run_state()
 
-    async def _leave(self, phase):
+    async def _leave(self, phase, new_phase):
+        if phase == "playing":
+            await self.macro.call("stop")
         if phase in ("sign_in", "playing"):
-            await self._stop_playing()
             await self.roblox.stop()
             self.control.forget()
-        if phase in ("sign_in", "playing", "waiting", "blocked") and self.wanted_phase() == "stopped":
+            self._join = None
+        if new_phase in ("stopped", "waiting", "sign_in", "blocked"):
+            await self.macro.stop()
+        if new_phase == "stopped":
             await self.vnc.stop()
             await self.desktop.stop()
 
@@ -239,25 +262,55 @@ class Account:
         await self.roblox.start()
         self.control.watch()
 
-    async def _ensure_playing(self):
-        await self._ensure_roblox(playing=True)
-        if not self.macro.proc.want:
-            await self.macro.start()
-            if self.cfg.autostart_macro:
-                asyncio.create_task(self._autostart_macro())
+    async def _drive_game(self):
+        """One step of `playing`: the game open, the macro started once it is in, joins checked."""
+        held = time.time() < self._held_until
+        if not held:
+            await self._ensure_roblox(playing=True)
+        if self._join and self.control.joins > self._join["joins"]:
+            self._join = None  # it landed
+        elif self._join and time.time() > self._join["deadline"]:
+            self.events.add("roblox.join_restart", reason="the server change did not land")
+            self._join = None
+            await self.roblox.stop()  # the next tick starts it on join_link
+        state = self.macro.run_state()
+        if self._macro_was in ("running", "paused") and state == "stopped":
+            # the macro stopped by itself (its own timer, an error): that ends the session, as Stop would
+            self.events.add("macro.stopped", by="macro")
+            await self.set_macro(False)
+        elif state == "stopped" and self.game().get("in_game") and not held and time.time() - self._start_sent > 30:
+            self._start_sent = time.time()
+            result = await self.macro.call("start")
+            self.events.add("macro.started", ok=bool(result.get("ok")), error=result.get("error"))
 
-    async def _stop_playing(self):
-        await self.macro.stop()
-
-    async def _autostart_macro(self):
-        for _ in range(60):
-            await asyncio.sleep(5)
-            if self.phase != "playing":
-                return
-            if self.game().get("in_game"):
-                if (await self.macro.api("POST", "start")).get("ok"):
-                    self.events.add("macro.autostart")
-                    return
+    def activity(self):
+        """What the account is doing, as one key and the words the dashboard shows. The only place this is decided."""
+        if self.phase == "stopped":
+            return "stopped", "Switched off"
+        if self.phase == "blocked":
+            return "blocked", self.problem or "Needs attention"
+        if self.phase == "waiting":
+            return "waiting", "Waiting for Roblox to download"
+        if self.phase == "sign_in":
+            return "sign_in", "Sign in to Roblox on the Screen tab"
+        if self.phase == "ready":
+            return "ready", "Ready: start the macro to open the game"
+        if self.roblox.halt_reason:
+            return "blocked", self.roblox.halt_reason
+        if time.time() < self._held_until:
+            return "rejoining", "The macro is rejoining"
+        if self._join:
+            return "joining", "Changing server"
+        if not self.roblox.running:
+            return "opening", "Opening the game"
+        if not self.game().get("in_game"):
+            return "joining", "Joining Bee Swarm Simulator"
+        state = self.macro.run_state()
+        if state == "running":
+            return "running", "Macro running"
+        if state == "paused":
+            return "paused", "Macro paused"
+        return "starting", "Starting the macro"
 
     async def _roll_back(self):
         """Roblox moved past what this Cordial can load: go back to the build this profile ran last."""
@@ -294,9 +347,38 @@ class Account:
         self.on_change()
         self.poke()
 
-    async def restart_roblox(self, link=None):
-        if link is not None:
-            self.join_link = link
+    async def set_macro(self, on):
+        """The dashboard's Start/Stop: opens the game and runs the macro in it, or ends both."""
+        self.record["macro_on"] = on
+        self.on_change()
+        self._held_until = 0
+        self.events.add("macro.on" if on else "macro.off")
+        self.poke()
+
+    async def macro_command(self, action):
+        """Pause and resume go straight to the macro; they leave the game as it is."""
+        if self.macro.run_state() not in ("running", "paused"):
+            return {"ok": False, "error": "The macro is not running."}
+        result = await self.macro.call(action)
+        self.events.add("macro." + action, ok=bool(result.get("ok")))
+        await self.macro.refresh()
+        return result
+
+    async def join(self, link, by):
+        """Send the game to a server: into the running client when there is one, else on the next start."""
+        self.join_link = link
+        self._held_until = 0
+        self.events.add("roblox.join", link=link, by=by)
+        if self.phase == "playing" and self.roblox.running:
+            reply = await devctl(self._devctl_socket(), f"join {link}")
+            if reply and reply.startswith("ok"):
+                self._join = {"joins": self.control.joins, "deadline": time.time() + JOIN_GRACE_SECONDS}
+            else:
+                self.events.add("roblox.join_restart", reason=reply or "the game did not answer")
+                await self.roblox.stop()
+        self.poke()
+
+    async def restart_roblox(self):
         await self.roblox.stop()
         self.roblox.halt_reason = None
         self.poke()
@@ -376,17 +458,21 @@ class Account:
         except ValueError as e:
             self.events.add("roblox.join_refused", error=str(e))
             return web.json_response({"ok": False, "error": str(e)}, status=400)
-        self.events.add("roblox.join", link=link, by="macro")
-        await self.restart_roblox(link)
+        await self.join(link, by="macro")
         return web.json_response({"ok": True})
 
     async def _ipc_start(self, request):
-        await self.restart_roblox()
+        # the macro wants the game back after closing it
+        self._held_until = 0
+        self.poke()
         return web.json_response({"ok": True})
 
     async def _ipc_stop(self, request):
+        # the macro closes the game to rejoin; keep it closed until it asks again
         self.events.add("roblox.stop", by="macro")
+        self._held_until = time.time() + MACRO_HOLD_SECONDS
         await self.roblox.stop()
+        self.control.forget()
         return web.json_response({"ok": True})
 
     async def _ipc_event(self, request):
@@ -404,21 +490,43 @@ class Account:
         return {"desktop": self.desktop, "roblox": self.roblox, "macro": self.macro.proc, "screen": self.vnc}
 
     async def status(self, stats):
-        macro = await self.macro.status() if self.phase == "playing" else {"ok": False}
+        """The snapshot the dashboard shows. Built from what the loop already knows; asks nobody."""
+        key, label = self.activity()
+        macro = self.macro.state
         return {
             "name": self.name,
             "phase": self.phase,
+            "activity": {"key": key, "label": label},
+            "macro_on": self.macro_on,
             "problem": self.problem or self.roblox.halt_reason,
             "uptime_seconds": round(time.time() - self.started),
             "game": self.game(),
             "roblox": {"running": self.roblox.running, "restarts": self.roblox.restarts,
                        "pinned": self.pinned(), "join_link": self.join_link},
-            "macro": {k: v for k, v in macro.items() if k != "process"} | {"running": self.macro.proc.running},
+            "macro": {"run_state": self.macro.run_state(), "status": macro.get("status"),
+                      "profile": macro.get("profile"), "version": macro.get("version"),
+                      "running": self.macro.proc.running},
             "screen": {"viewers": self.vnc_viewers},
             "resources": {name: stats.process(p.state()["pid"]) for name, p in self.processes().items()
                           if p.running},
             "last_event": (self.events.since(0, 1) or [{"seq": 0}])[-1]["seq"],
         }
+
+
+async def devctl(path, line, timeout=5):
+    """One command to Cordial's control socket. Its reply line, or None when the game is not there."""
+    try:
+        reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(str(path)), timeout)
+    except (OSError, asyncio.TimeoutError):
+        return None
+    try:
+        writer.write((line + "\n").encode())
+        await writer.drain()
+        return (await asyncio.wait_for(reader.readline(), timeout)).decode(errors="replace").strip()
+    except (OSError, asyncio.TimeoutError):
+        return None
+    finally:
+        writer.close()
 
 
 async def _wait_for(path, timeout=20):

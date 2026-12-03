@@ -31,7 +31,6 @@ class Config:
     graphics_profile: str   # lean | aggressive | off
     graphics_backend: str   # auto | vulkan | gles
     place_id: int
-    autostart_macro: bool
     update_hours: float     # how often to look for a new Roblox build
     fuzzy_src: Path
     fuzzy_python: str
@@ -84,7 +83,6 @@ def load() -> Config:
         graphics_profile=graphics,
         graphics_backend=backend,
         place_id=int(_env("BEEHIVE_PLACE_ID", str(BEE_SWARM_PLACE_ID))),
-        autostart_macro=_bool("BEEHIVE_AUTOSTART_MACRO", False),
         update_hours=max(1.0, float(_env("BEEHIVE_UPDATE_HOURS", "6"))),
         fuzzy_src=Path(_env("BEEHIVE_FUZZY_SRC", "/opt/fuzzy/app")),
         fuzzy_python=_env("BEEHIVE_PYTHON", "/opt/beehive/venv/bin/python"),

@@ -1,19 +1,18 @@
 """The macro (Fuzzy Macro, patched for Linux) as a supervised child of one account.
 
-The hub talks to it over its loopback control API; the macro talks back over
-the account's Unix socket (see Account._start_ipc). Fuzzy writes next to its own code, so
-each account runs its own copy under /data that keeps the user's state across
-image updates.
+Both directions are Unix sockets in the account's 0700 run directory: the hub
+drives the macro over macro.sock (JSON lines: status, start, settings, ...),
+and the macro asks the hub for Roblox over hub.sock (see Account._start_ipc).
+Fuzzy writes next to its own code, so each account runs its own copy under
+/data that keeps the user's state across image updates.
 """
 
 import asyncio
+import json
 import logging
 import os
-import secrets
 import shutil
 import time
-
-import aiohttp
 
 from .procs import Managed
 
@@ -23,21 +22,23 @@ log = logging.getLogger("beehive.macro")
 # on /data and are never replaced when a newer image brings newer code.
 PERSISTENT = ("settings", "src/data/user", "src/models", "src/.logs")
 
+# Fuzzy's run states, in the words the dashboard uses
+RUN_STATES = {0: "stopping", 1: "starting", 2: "running", 3: "stopped", 4: "disconnected", 6: "paused"}
+
 
 class Macro:
-    def __init__(self, *, src, app, port, resolution, xdg_runtime, devctl_socket, ipc_socket, ipc_token, python, events):
+    def __init__(self, *, src, app, run_dir, resolution, xdg_runtime, devctl_socket, ipc_token, python, events):
         self.src, self.app = src, app
-        self.port = port
+        self.socket = run_dir / "macro.sock"
+        self.hub_socket = run_dir / "hub.sock"
         self.resolution = resolution
         self.xdg_runtime, self.devctl_socket = xdg_runtime, devctl_socket
-        self.ipc_socket, self.ipc_token = ipc_socket, ipc_token
+        self.ipc_token = ipc_token
         self.python = python
         self.events = events
-        self.token = secrets.token_urlsafe(32)  # for its control API, made fresh per hub start
         self.proc = Managed("macro", events, max_backoff=120)
-        self.base = f"http://127.0.0.1:{port}"
-        self._session = None
-        self.last_status = None
+        self.state = {}      # the last status the macro gave; refreshed by the account's loop
+        self._lock = asyncio.Lock()
 
     # ---- install ----
 
@@ -93,71 +94,63 @@ class Macro:
             "WAYLAND_DISPLAY": "wayland-1",
             "BEEHIVE_DEVCTL_SOCKET": str(self.devctl_socket),
             "BEEHIVE_RESOLUTION": f"{self.resolution[0]}x{self.resolution[1]}",
-            "FUZZY_HEADLESS": "1",
-            "FUZZY_BIND": "127.0.0.1",
-            "FUZZY_PORT": str(self.port),
-            "FUZZY_API_TOKEN": self.token,
-            "FUZZY_DISABLE_SELF_UPDATE": "1",
-            "BEEHIVE_HUB_SOCKET": str(self.ipc_socket),
+            "BEEHIVE_MACRO_SOCKET": str(self.socket),
+            "BEEHIVE_HUB_SOCKET": str(self.hub_socket),
             "BEEHIVE_LOCAL_TOKEN": self.ipc_token,
+            "FUZZY_HEADLESS": "1",
+            "FUZZY_DISABLE_SELF_UPDATE": "1",
             "PYTHONUNBUFFERED": "1",
         })
         return env
 
     async def start(self):
+        if self.proc.want:
+            return
         await asyncio.get_running_loop().run_in_executor(None, self.prepare_app)
         self.proc.configure([self.python, "main.py"], env=self.env(), cwd=str(self.app / "src"))
         await self.proc.start()
 
     async def stop(self):
         if self.proc.running:
-            await self.api("POST", "stop")
+            await self.call("stop")
         await self.proc.stop()
+        self.state = {}
 
-    async def watchdog(self, interval=15, misses_allowed=4, grace=90):
-        """Restart Fuzzy when its process is alive but its UI/API no longer answers
-        (a crashed main thread takes the web server with it but can leave the process running)."""
-        misses = 0
-        while True:
-            await asyncio.sleep(interval)
-            state = self.proc.state()
-            if not state["running"] or time.time() - (state["since"] or 0) < grace:
-                misses = 0
-                continue
-            result = await self.api("GET", "status", timeout=5)
-            if result.get("ok"):
-                misses = 0
-                continue
-            misses += 1
-            if misses >= misses_allowed:
-                self.events.add("macro.unresponsive", restarting=True, error=result.get("error"))
-                misses = 0
-                await self.proc.restart_now()
+    def run_state(self):
+        """running | paused | starting | stopping | stopped, or None while the macro can't be asked."""
+        return RUN_STATES.get(self.state.get("run_state")) if self.state.get("ok") else None
 
-    # ---- control API ----
-
-    async def api(self, method, path, timeout=5):
-        if self._session is None:
-            self._session = aiohttp.ClientSession()
-        try:
-            async with self._session.request(
-                method, f"{self.base}/beehive/api/{path}",
-                headers={"X-Beehive-Token": self.token},
-                timeout=aiohttp.ClientTimeout(total=timeout),
-            ) as resp:
-                return await resp.json(content_type=None)
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as e:
-            return {"ok": False, "error": f"macro unreachable: {e.__class__.__name__}"}
-
-    async def status(self):
+    async def refresh(self):
+        """Ask the macro how it is. Called by the account's one loop, never per request."""
         if not self.proc.running:
-            return {"ok": False, "process": self.proc.state()}
-        result = await self.api("GET", "status", timeout=3)
-        result["process"] = self.proc.state()
+            self.state = {}
+            return
+        result = await self.call("status", timeout=3)
         if result.get("ok"):
-            self.last_status = result
-        return result
+            self.state = result
+        elif time.time() - (self.proc.state()["since"] or 0) > 90:
+            # alive but not answering: its main thread is gone; a restart is the only fix
+            self.events.add("macro.unresponsive", error=result.get("error"))
+            self.state = {}
+            await self.proc.restart_now()
 
-    async def close(self):
-        if self._session is not None:
-            await self._session.close()
+    # ---- the socket ----
+
+    async def call(self, cmd, timeout=10, **args):
+        """One command over macro.sock. Always returns a dict with "ok"."""
+        async with self._lock:  # one request at a time keeps the protocol one line in, one line out
+            try:
+                reader, writer = await asyncio.wait_for(
+                    asyncio.open_unix_connection(str(self.socket), limit=4 * 1024 * 1024), timeout)
+            except (OSError, asyncio.TimeoutError):
+                return {"ok": False, "error": "the macro is starting"}
+            try:
+                writer.write((json.dumps({"cmd": cmd, "args": args}) + "\n").encode())
+                await writer.drain()
+                line = await asyncio.wait_for(reader.readline(), timeout)
+                reply = json.loads(line)
+                return reply if isinstance(reply, dict) else {"ok": False, "error": "bad reply"}
+            except (OSError, asyncio.TimeoutError, ValueError) as e:
+                return {"ok": False, "error": f"the macro did not answer ({e.__class__.__name__})"}
+            finally:
+                writer.close()

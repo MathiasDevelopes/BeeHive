@@ -6,15 +6,14 @@ Security
     SameSite=Strict cookie; 8 failures per 10 minutes per address locks login;
   * state changes need a same-origin Origin and the X-Beehive header that only
     our own script sends, so another site cannot drive the API;
-  * CSP `script-src 'self'`; the macro's own settings page is the one exception
-    (inline script) and is served only framed, under /a/<account>/macro/.
+  * CSP `script-src 'self'` on every page, with no exceptions: the macro's
+    settings are part of the dashboard, not a page of their own.
 """
 
 import asyncio
 import json
 import logging
 
-import aiohttp
 from aiohttp import web
 
 from . import relay
@@ -27,14 +26,10 @@ SESSION_COOKIE = "bh_session"
 CSP_APP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "
            "connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; "
            "object-src 'none'")
-CSP_MACRO = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-             "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; "
-             "object-src 'none'")
 
 HUB = web.AppKey("hub", object)
 AUTH = web.AppKey("auth", object)
 COOKIE_SECURE = web.AppKey("cookie_secure", bool)
-HTTP = web.AppKey("http", object)
 
 PUBLIC = {"/", "/healthz", "/api/state", "/api/login", "/api/setup"}
 
@@ -55,19 +50,16 @@ async def security(request, handler):
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         if not _same_origin(request):
             return web.json_response({"ok": False, "error": "cross-origin request refused"}, status=403)
-        # the macro's settings page posts its own requests; everything else must come from our script
-        if not path.startswith("/a/") and request.headers.get("X-Beehive") != "1":
+        if request.headers.get("X-Beehive") != "1":  # only our own script sends it
             return web.json_response({"ok": False, "error": "missing X-Beehive header"}, status=403)
     if relay.is_websocket(request) and not _same_origin(request):
         return web.json_response({"ok": False, "error": "cross-origin websocket refused"}, status=403)
     response = await handler(request)
     if not isinstance(response, web.WebSocketResponse):
-        macro = path.startswith("/a/")
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = CSP_MACRO if macro else CSP_APP
-        if not macro:
-            response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Content-Security-Policy"] = CSP_APP
+        response.headers["X-Frame-Options"] = "DENY"
         if path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
     return response
@@ -243,8 +235,7 @@ async def account_command(request):
             link, _ = normalize_join_link(body.get("link") or f"roblox://placeId={int(body.get('place_id', 0))}")
         except (TypeError, ValueError) as e:
             return web.json_response({"ok": False, "error": str(e)}, status=400)
-        account.events.add("roblox.join", link=link, by="dashboard")
-        await account.restart_roblox(link)
+        await account.join(link, by="dashboard")
     else:
         raise web.HTTPNotFound()
     hub.poke()
@@ -254,12 +245,39 @@ async def account_command(request):
 async def macro_command(request):
     hub, account = request.app[HUB], _account(request)
     action = request.match_info["action"]
-    if account.phase != "playing":
-        return web.json_response({"ok": False, "error": "The game is not running yet."}, status=409)
-    result = await account.macro.api("POST", action)
-    account.events.add("macro.command", action=action, ok=bool(result.get("ok")))
+    if action in ("start", "stop"):
+        if action == "start" and account.phase not in ("ready", "playing"):
+            return web.json_response({"ok": False, "error": "Sign in to Roblox first."}, status=409)
+        await account.set_macro(action == "start")
+        result = {"ok": True}
+    else:
+        result = await account.macro_command(action)
     hub.poke()
     return web.json_response(result)
+
+
+async def macro_settings(request):
+    """Everything the Macro tab shows: the profile's settings, their defaults, fields and patterns."""
+    result = await _account(request).macro.call("settings")
+    return web.json_response(result, status=200 if result.get("ok") else 409, dumps=_dumps)
+
+
+async def macro_change(request):
+    """One change from the Macro tab, validated by the macro's own settings store."""
+    account, body = _account(request), await _json(request)
+    what = request.match_info["what"]
+    if what == "setting":
+        result = await account.macro.call("set", scope=body.get("scope"), key=body.get("key"), value=body.get("value"))
+    elif what == "field":
+        result = await account.macro.call("set_field", field=body.get("field"), settings=body.get("settings"))
+    else:
+        result = await account.macro.call("switch_profile", name=body.get("name"))
+    return web.json_response(result, status=200 if result.get("ok") else 400, dumps=_dumps)
+
+
+async def macro_logs(request):
+    result = await _account(request).macro.call("logs", limit=200)
+    return web.json_response(result, status=200 if result.get("ok") else 409, dumps=_dumps)
 
 
 async def account_screen(request):
@@ -270,18 +288,6 @@ async def account_screen(request):
         return await relay.pipe_ws_tcp(request, "127.0.0.1", account.vnc_port)
     finally:
         account.vnc_detach()
-
-
-async def account_macro_page(request):
-    """The macro's own settings page, same-origin under /a/<name>/macro/ (until the dashboard has its own)."""
-    account = _account(request)
-    url = f"{account.macro.base}/{request.match_info['path']}"
-    if request.query_string:
-        url += "?" + request.query_string
-    headers = relay.forward_headers(request)  # drops cookies and Origin
-    if relay.is_websocket(request):
-        return await relay.pipe_ws(request, request.app[HTTP](), url.replace("http", "ws", 1), headers)
-    return await relay.forward_http(request, request.app[HTTP](), url, headers)
 
 
 # ---- plumbing ----
@@ -306,14 +312,6 @@ def build_app(hub, auth, web_dir, cookie_secure=False):
     app = web.Application(middlewares=[security], client_max_size=1024 * 1024)
     app[HUB], app[AUTH], app[COOKIE_SECURE] = hub, auth, cookie_secure
     app["web_dir"] = web_dir
-    session = {}
-
-    def http():
-        if "s" not in session:
-            session["s"] = aiohttp.ClientSession(auto_decompress=False)
-        return session["s"]
-    app[HTTP] = http
-
     r = app.router
     r.add_get("/", index)
     r.add_get("/healthz", healthz)
@@ -333,10 +331,7 @@ def build_app(hub, auth, web_dir, cookie_secure=False):
     r.add_get("/api/accounts/{name}/screen", account_screen)
     r.add_post("/api/accounts/{name}/{action:start|stop|restart|sign-in|join}", account_command)
     r.add_post("/api/accounts/{name}/macro/{action:start|stop|pause|resume}", macro_command)
-    r.add_route("*", "/a/{name}/macro/{path:.*}", account_macro_page)
-
-    async def close(app):
-        if "s" in session:
-            await session["s"].close()
-    app.on_cleanup.append(close)
+    r.add_get("/api/accounts/{name}/macro/settings", macro_settings)
+    r.add_post("/api/accounts/{name}/macro/{what:setting|field|profile}", macro_change)
+    r.add_get("/api/accounts/{name}/macro/logs", macro_logs)
     return app

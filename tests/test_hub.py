@@ -5,6 +5,7 @@ import json
 import os
 import stat
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -144,6 +145,8 @@ class Phases(unittest.TestCase):
             self.assertEqual(a.wanted_phase(), "sign_in")
             a.profile_dir.mkdir(parents=True)
             (a.profile_dir / "cookies").write_text(".ROBLOSECURITY=x")
+            self.assertEqual(a.wanted_phase(), "ready")  # signed in, macro off: no game running
+            a.record["macro_on"] = True
             self.assertEqual(a.wanted_phase(), "playing")
             a.sign_in_requested = True
             self.assertEqual(a.wanted_phase(), "sign_in")
@@ -254,6 +257,139 @@ class FirstStart(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 auth.set_password("anything", "another long password")
             self.assertIsNone(Auth(hash_file).setup_code)  # no code once a password exists
+
+
+
+class FakeRoblox:
+    def __init__(self):
+        self.want = self.running = False
+        self.halt_reason = self.problem = None
+        self.stops = 0
+
+    def configure(self, argv, env=None, cwd=None):
+        self.argv = argv
+
+    async def start(self):
+        self.want = self.running = True
+
+    async def stop(self):
+        self.want = self.running = False
+        self.stops += 1
+
+
+class Lifecycle(unittest.IsolatedAsyncioTestCase):
+    """The macro decides what happens in the game; the hub decides which processes run."""
+
+    def account(self, tmp):
+        cfg = config(tmp)
+        a = Account(cfg, {"name": "main", "slot": 0, "enabled": True, "macro_on": True}, roblox.Builds(cfg, Events()))
+        a.phase = "playing"
+        a.roblox = FakeRoblox()
+        a.control.cordial = a.roblox
+        a.control.watch = lambda: None
+        a.calls = []
+
+        async def call(cmd, timeout=10, **args):
+            a.calls.append(cmd)
+            return {"ok": True}
+        a.macro.call = call
+        return a
+
+    def macro_is(self, a, state):
+        a.macro.state = {"ok": True, "run_state": {"running": 2, "stopped": 3, "paused": 6}[state]}
+
+    async def test_the_macro_starts_only_once_the_game_is_in(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self.account(Path(tmp))
+            self.macro_is(a, "stopped")
+            await a._drive_game()
+            self.assertTrue(a.roblox.running)
+            self.assertEqual(a.calls, [])
+            self.assertEqual(a.activity()[0], "joining")
+            a.control.apply("game.joined", {"place_id": 1537690962})
+            await a._drive_game()
+            self.assertEqual(a.calls, ["start"])
+            await a._drive_game()
+            self.assertEqual(a.calls, ["start"])  # not again while it is starting
+
+    async def test_a_macro_that_stops_itself_closes_the_game(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self.account(Path(tmp))
+            a.control.apply("game.joined", {"place_id": 1537690962})
+            a._macro_was = "running"
+            self.macro_is(a, "stopped")
+            await a._drive_game()
+            self.assertFalse(a.macro_on)
+            self.assertTrue(a.record.get("macro_on") is False)  # persisted, so the next tick leaves "playing"
+
+    async def test_the_game_stays_closed_while_the_macro_rejoins(self):
+        from beehive import account as account_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self.account(Path(tmp))
+            await a._drive_game()
+            a._held_until = time.time() + 60  # what the macro's "close Roblox" sets
+            await a.roblox.stop()
+            await a._drive_game()
+            self.assertFalse(a.roblox.running)
+            self.assertEqual(a.activity()[0], "rejoining")
+            sent = []
+
+            async def devctl(path, line, timeout=5):
+                sent.append(line)
+                return "ok queued"
+            old, account_mod.devctl = account_mod.devctl, devctl
+            try:
+                await a.join("roblox://experiences/start?placeId=1537690962", by="macro")
+            finally:
+                account_mod.devctl = old
+            self.assertEqual(sent, [])  # nothing running to send it into: the next start carries it
+            await a._drive_game()
+            self.assertTrue(a.roblox.running)
+            self.assertIn("roblox://experiences/start?placeId=1537690962", a.roblox.argv)
+
+    async def test_a_join_goes_into_the_running_game_and_restarts_it_only_if_it_does_not_land(self):
+        from beehive import account as account_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self.account(Path(tmp))
+            await a._drive_game()
+            sent = []
+
+            async def devctl(path, line, timeout=5):
+                sent.append(line)
+                return "ok queued"
+            old, account_mod.devctl = account_mod.devctl, devctl
+            try:
+                await a.join("roblox://experiences/start?placeId=1537690962&linkCode=abc", by="dashboard")
+            finally:
+                account_mod.devctl = old
+            self.assertEqual(sent, ["join roblox://experiences/start?placeId=1537690962&linkCode=abc"])
+            self.assertEqual(a.roblox.stops, 0)
+            self.assertEqual(a.activity()[0], "joining")
+            a._join["deadline"] = time.time() - 1
+            await a._drive_game()
+            self.assertEqual(a.roblox.stops, 1)  # it did not land in time: start again on the link
+            await a._drive_game()
+            self.assertTrue(a.roblox.running)
+            await a.join("roblox://experiences/start?placeId=1537690962", by="dashboard")  # devctl unreachable
+            self.assertEqual(a.roblox.stops, 2)
+
+    async def test_a_join_that_lands_is_done(self):
+        from beehive import account as account_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self.account(Path(tmp))
+            await a._drive_game()
+
+            async def devctl(path, line, timeout=5):
+                return "ok queued"
+            old, account_mod.devctl = account_mod.devctl, devctl
+            try:
+                await a.join("roblox://experiences/start?placeId=1537690962", by="macro")
+            finally:
+                account_mod.devctl = old
+            a.control.apply("game.joined", {"place_id": 1537690962})
+            await a._drive_game()
+            self.assertIsNone(a._join)
+            self.assertEqual(a.roblox.stops, 0)
 
 
 if __name__ == "__main__":

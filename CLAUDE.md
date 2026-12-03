@@ -40,7 +40,7 @@ just patch-check fuzzy   # patches still apply to the pinned commit?
 ### Security (non-negotiable)
 - The hub's port is the only one, bound to loopback by default. Everything else listens on loopback or a Unix socket.
 - Every new route goes through the `security` middleware in `web.py`. State changes need same-origin + `X-Beehive: 1`.
-- Credentials stop at the hub: use `relay` (it strips cookies, auth, origin) for anything passed on.
+- Credentials stop at the hub: nothing from the browser is passed on to a process (the live screen relays VNC bytes only). Never add a proxy to an internal web page.
 - Fuzzy only gets its account's per-start socket token. Internal communication is IPC (Unix sockets), not new ports.
 - The user should not need to know the tools behind BeeHive: the UI talks about accounts, the game and the macro (name the macro), and errors say what to do.
 - Anything the game or the macro reports is rendered as text. Never `innerHTML`, never `dangerouslySetInnerHTML`.
