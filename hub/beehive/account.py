@@ -63,6 +63,7 @@ class Account:
         self.phase = "stopped"
         self.problem = None
         self.join_link = None         # where the next game start goes; None means Bee Swarm Simulator
+        self.gpu_failed = False       # the desktop could not draw on the GPU; it runs on the CPU instead
         self.sign_in_requested = False
         self._join = None             # a join sent into the running client: {"joins": n, "deadline": t}
         self._held_until = 0          # the macro closed the game and will ask for it again
@@ -118,7 +119,7 @@ class Account:
 
     def _desktop_env(self):
         env = self._base_env()
-        node = render_node()
+        node = None if self.gpu_failed else render_node()
         env.update({"WLR_BACKENDS": "headless", "WLR_LIBINPUT_NO_DEVICES": "1", "WLR_HEADLESS_OUTPUTS": "1",
                     "WLR_NO_HARDWARE_CURSORS": "1", "WLR_RENDERER": "gles2" if node else "pixman"})
         if node:
@@ -166,8 +167,7 @@ class Account:
     async def start(self):
         self.run_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._xdg_runtime().mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.desktop.configure(["sway", "--unsupported-gpu", "-c", str(self._write_sway_config())],
-                               env=self._desktop_env())
+        self._configure_desktop()
         self.vnc.configure(["wayvnc", "--output=HEADLESS-1", "--max-fps=15", "127.0.0.1", str(self.vnc_port)],
                            env=dict(self._base_env(), WAYLAND_DISPLAY="wayland-1"))
         await self._start_ipc()
@@ -242,9 +242,25 @@ class Account:
             await self.vnc.stop()
             await self.desktop.stop()
 
+    def _configure_desktop(self):
+        self.desktop.configure(["sway", "--unsupported-gpu", "-c", str(self._write_sway_config())],
+                               env=self._desktop_env())
+
     async def _ensure_desktop(self):
         if self.desktop.running:
             return True
+        await self.desktop.start()
+        if await _wait_for(self._xdg_runtime() / "wayland-1"):
+            return True
+        if self.gpu_failed or not any("Failed to create renderer" in line for line in self.desktop.lines):
+            return False
+        # The GPU is passed in but can't draw (on NVIDIA: driver libraries missing in the container).
+        # A desktop on the CPU still works; say so instead of restarting forever.
+        self.gpu_failed = True
+        log.warning("%s: the GPU could not start the desktop; using the CPU", self.name)
+        self.events.add("desktop.gpu_failed", text="\n".join(list(self.desktop.lines)[-15:]))
+        await self.desktop.stop()
+        self._configure_desktop()
         await self.desktop.start()
         return await _wait_for(self._xdg_runtime() / "wayland-1")
 
@@ -500,6 +516,7 @@ class Account:
             "macro_on": self.macro_on,
             "problem": self.problem or self.roblox.halt_reason,
             "uptime_seconds": round(time.time() - self.started),
+            "graphics": "cpu_fallback" if self.gpu_failed else "gpu" if render_node() else "cpu",
             "game": self.game(),
             "roblox": {"running": self.roblox.running, "restarts": self.roblox.restarts,
                        "pinned": self.pinned(), "join_link": self.join_link},

@@ -408,3 +408,35 @@ class ChildOutput(unittest.IsolatedAsyncioTestCase):
                     break
                 await asyncio.sleep(0.02)
         self.assertIn("failed to create renderer", "\n".join(logs.output))
+
+
+class GpuFallback(unittest.IsolatedAsyncioTestCase):
+    async def test_a_desktop_the_gpu_cannot_start_runs_on_the_cpu(self):
+        from beehive import account as account_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            a, _ = Phases.account(None, Path(tmp))
+            renderers = []
+
+            class FakeDesktop:
+                running = False
+                lines = ["[sway/server.c:236] Failed to create renderer"]
+                def configure(self, argv, env=None, cwd=None):
+                    renderers.append(env["WLR_RENDERER"])
+                async def start(self): pass
+                async def stop(self): pass
+
+            async def wait_once(path, *args, **kwargs):
+                return len(renderers) > 1  # the GPU desktop never comes up; the CPU one does
+            old = account_mod.render_node, account_mod._wait_for
+            try:
+                account_mod.render_node = lambda: "/dev/dri/renderD128"
+                account_mod._wait_for = wait_once
+                a.desktop = FakeDesktop()
+                a.run_dir.mkdir(parents=True)
+                a._configure_desktop()
+                self.assertTrue(await a._ensure_desktop())
+            finally:
+                account_mod.render_node, account_mod._wait_for = old
+            self.assertEqual(renderers, ["gles2", "pixman"])
+            self.assertTrue(a.gpu_failed)
+            self.assertIn("desktop.gpu_failed", [e["kind"] for e in a.events.since()])
