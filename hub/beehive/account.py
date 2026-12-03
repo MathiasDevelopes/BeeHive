@@ -87,6 +87,7 @@ class Account:
         self.desktop = Managed("desktop", self.events)
         self.vnc = Managed("screen", self.events)
         self.audio = Managed("audio", self.events)
+        self.seat = Managed("seat", self.events)
         self.roblox = CordialProcess(self.events)
         self.control = RuntimeControl(self.profile_dir, self.events, self.roblox)
         self.ipc_token = secrets.token_urlsafe(32)
@@ -192,7 +193,7 @@ class Account:
         if self._task:
             self._task.cancel()
         await self.macro.stop()
-        for proc in (self.roblox, self.vnc, self.audio, self.desktop):
+        for proc in (self.roblox, self.vnc, self.audio, self.seat, self.desktop):
             await proc.stop()
         if self._ipc:
             await self._ipc.cleanup()
@@ -256,6 +257,7 @@ class Account:
         if new_phase == "stopped":
             await self.vnc.stop()
             await self.audio.stop()
+            await self.seat.stop()
             await self.desktop.stop()
 
     def _configure_desktop(self):
@@ -288,6 +290,7 @@ class Account:
             return True
         await self.desktop.start()
         if await _wait_for(self._xdg_runtime() / "wayland-1"):
+            await self._ensure_seat()
             return True
         if self.gpu_failed or not any("Failed to create renderer" in line for line in self.desktop.lines):
             return False
@@ -299,7 +302,28 @@ class Account:
         await self.desktop.stop()
         self._configure_desktop()
         await self.desktop.start()
-        return await _wait_for(self._xdg_runtime() / "wayland-1")
+        if await _wait_for(self._xdg_runtime() / "wayland-1"):
+            await self._ensure_seat()
+            return True
+        return False
+
+    async def _ensure_seat(self):
+        """A virtual keyboard and pointer on the desktop's seat, before Roblox connects.
+
+        A headless desktop has no input devices, so Roblox is told there is no
+        keyboard or mouse, and Bee Swarm's control script fails at start-up.
+        """
+        if not self.seat.want:
+            self.seat.configure(["beehive-seat"], env=dict(self._base_env(), WAYLAND_DISPLAY="wayland-1"))
+            await self.seat.start()
+        for _ in range(25):
+            if any("are on the seat" in line for line in self.seat.lines):
+                return True
+            if not self.seat.want:
+                break
+            await asyncio.sleep(0.2)
+        log.warning("%s: the desktop has no keyboard or pointer; games may not start", self.name)
+        return False
 
     async def _ensure_roblox(self, playing):
         if self.roblox.want:
@@ -545,7 +569,7 @@ class Account:
 
     def processes(self):
         return {"desktop": self.desktop, "roblox": self.roblox, "macro": self.macro.proc, "screen": self.vnc,
-                "audio": self.audio}
+                "audio": self.audio, "seat": self.seat}
 
     async def status(self, stats):
         """The snapshot the dashboard shows. Built from what the loop already knows; asks nobody."""

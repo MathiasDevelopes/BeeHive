@@ -487,3 +487,15 @@ class CordialShell(unittest.TestCase):
             env = a._roblox_env(True)
             self.assertEqual(env["CORDIAL_AUDIO_HOST"], "pulse")
             self.assertEqual(env["PULSE_SERVER"], f"unix:{a.run_dir / 'pulse.sock'}")
+
+
+class Seat(unittest.IsolatedAsyncioTestCase):
+    async def test_waits_until_the_keyboard_and_pointer_are_on_the_seat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, _ = Phases.account(None, Path(tmp))
+            a.seat.configure(["sh", "-c", "sleep 0.3; echo 'beehive-seat: a keyboard and a pointer are on the seat'; sleep 5"])
+            await a.seat.start()
+            try:
+                self.assertTrue(await a._ensure_seat())
+            finally:
+                await a.seat.stop()
