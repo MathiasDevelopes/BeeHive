@@ -27,9 +27,9 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/misc/appManager.py                |  47 ++++-
  src/modules/misc/imageManipulation.py         |   3 +-
  src/modules/misc/messageBox.py                |  10 +
- src/modules/platformLinux.py                  | 199 ++++++++++++++++++
+ src/modules/platformLinux.py                  | 193 ++++++++++++++++++
  src/modules/reports/buffs.py                  |   3 +-
- src/modules/screen/screenData.py              |  54 +++--
+ src/modules/screen/screenData.py              |  54 ++---
  src/modules/screen/screenshot.py              |  19 +-
  src/modules/screen/virtual_display.py         |   4 +
  src/modules/submacros/backpack.py             |   7 +-
@@ -38,7 +38,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/submacros/mutationRoller.py       |   6 +-
  src/modules/submacros/ssaRoller.py            |   6 +-
  src/modules/submacros/stream.py               |   9 +-
- 27 files changed, 624 insertions(+), 75 deletions(-)
+ 27 files changed, 618 insertions(+), 75 deletions(-)
  create mode 100644 src/modules/controls/linuxInput.py
  create mode 100644 src/modules/platformLinux.py
 
@@ -869,10 +869,10 @@ index e254b0de..36227da3 100644
      script = f'''
 diff --git a/src/modules/platformLinux.py b/src/modules/platformLinux.py
 new file mode 100644
-index 00000000..0d396d2a
+index 00000000..b1856ba2
 --- /dev/null
 +++ b/src/modules/platformLinux.py
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,193 @@
 +"""Linux backend for Fuzzy Macro inside BeeHive.
 +
 +BeeHive runs Roblox (through Cordial) fullscreen on its own headless Wayland
@@ -896,7 +896,6 @@ index 00000000..0d396d2a
 +import socket
 +import subprocess
 +import sys
-+import threading
 +import time
 +
 +import numpy as np
@@ -914,32 +913,27 @@ index 00000000..0d396d2a
 +
 +
 +# ---- Cordial's control socket ----
-+# One line in, one line out. Several Fuzzy threads send input (macro, haste
-+# compensation), so one connection is shared under a lock and reopened when
-+# Cordial restarts.
-+
-+_devctlLock = threading.Lock()
-+_devctl = None
-+
++# One line in, one line out. Cordial serves one connection at a time, until it
++# closes, and two Fuzzy processes (the supervisor and the macro) plus the hub
++# all talk to it. A connection kept open would lock the others out: the
++# supervisor's "is Roblox there?" ping then timed out and it reported a
++# disconnect. So every command gets its own short connection.
 +
 +def devctl(line, timeout=5):
 +    """Send one command to Cordial. Returns its reply, or None while the client is not running."""
-+    global _devctl
-+    with _devctlLock:
-+        for _ in range(2):
-+            try:
-+                if _devctl is None:
-+                    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-+                    sock.settimeout(timeout)
-+                    sock.connect(DEVCTL_SOCKET)
-+                    _devctl = sock.makefile("rw", buffering=1)
-+                _devctl.write(line + "\n")
-+                reply = _devctl.readline().strip()
-+                if reply:
-+                    return reply
-+            except OSError:
-+                pass
-+            _devctl = None  # the client restarted; one fresh connection, then give up
++    try:
++        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
++            sock.settimeout(timeout)
++            sock.connect(DEVCTL_SOCKET)
++            sock.sendall((line + "\n").encode())
++            reply = b""
++            while not reply.endswith(b"\n"):
++                chunk = sock.recv(4096)
++                if not chunk:
++                    break
++                reply += chunk
++        return reply.decode(errors="replace").strip() or None
++    except OSError:
 +        return None
 +
 +
