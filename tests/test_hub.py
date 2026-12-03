@@ -463,3 +463,10 @@ class GameLog(unittest.TestCase):
             os.utime(logs / "old.log", (1, 1))
             (logs / "new.log").write_text("a\nb\nwaiting for place\n")
             self.assertEqual(game_log_tail(Path(tmp), 2), ["b", "waiting for place"])
+
+
+class Screenshot(unittest.TestCase):
+    def test_grims_raw_frame_becomes_a_jpeg(self):
+        from beehive.account import ppm_to_jpeg
+        ppm = b"P6\n2 1\n255\n" + bytes([255, 0, 0, 0, 0, 255])
+        self.assertTrue(ppm_to_jpeg(ppm).startswith(b"\xff\xd8"))

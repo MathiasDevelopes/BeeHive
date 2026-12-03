@@ -26,6 +26,7 @@ Roblox through Cordial's control socket, so there is no X server anywhere.
 import asyncio
 import glob
 import hmac
+import io
 import logging
 import os
 import secrets
@@ -49,6 +50,13 @@ MACRO_HOLD_SECONDS = 300    # how long the game stays closed after the macro clo
 def render_node():
     nodes = sorted(glob.glob("/dev/dri/renderD*"))
     return next((n for n in nodes if os.access(n, os.R_OK | os.W_OK)), None)
+
+
+def ppm_to_jpeg(data):
+    from PIL import Image
+    out = io.BytesIO()
+    Image.open(io.BytesIO(data)).convert("RGB").save(out, "JPEG", quality=70)
+    return out.getvalue()
 
 
 class Account:
@@ -437,7 +445,8 @@ class Account:
         scale = min(1.0, width / self.cfg.width)
         try:
             proc = await asyncio.create_subprocess_exec(
-                "grim", "-t", "jpeg", "-q", "70", "-s", f"{scale:.3f}", "-",
+                # Debian's grim has no JPEG encoder; take raw pixels and encode here
+                "grim", "-t", "ppm", "-s", f"{scale:.3f}", "-",
                 env=dict(self._base_env(), WAYLAND_DISPLAY="wayland-1"),
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
             out, err = await asyncio.wait_for(proc.communicate(), 10)
@@ -447,7 +456,7 @@ class Account:
         if proc.returncode != 0:
             log.warning("screenshot failed: %s", err.decode(errors="replace").strip()[:200])
             return None
-        return out
+        return await asyncio.get_running_loop().run_in_executor(None, ppm_to_jpeg, out)
 
     # ---- the macro's side: a 0600 Unix socket only the macro gets the token for ----
 
