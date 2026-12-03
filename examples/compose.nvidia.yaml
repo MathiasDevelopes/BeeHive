@@ -19,6 +19,10 @@ services:
       NVIDIA_DRIVER_CAPABILITIES: all
       GBM_BACKEND: nvidia-drm
       __GLX_VENDOR_LIBRARY_NAME: nvidia
+      # the toolkit mounts the driver but not always its registration files; the image has them
+      __EGL_VENDOR_LIBRARY_DIRS: /usr/share/beehive/nvidia:/usr/share/glvnd/egl_vendor.d
+      VK_ADD_DRIVER_FILES: /usr/share/beehive/nvidia/nvidia_icd.json
+      GBM_BACKENDS_PATH: /usr/share/beehive/nvidia/gbm:/usr/lib/x86_64-linux-gnu/gbm
     deploy:
       resources:
         reservations:

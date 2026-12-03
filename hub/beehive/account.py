@@ -112,7 +112,10 @@ class Account:
 
     def _base_env(self):
         keep = ("PATH", "LANG", "TZ", "HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME",
-                "CORDIAL_SECRET_STORE", "CORDIAL_THROTTLE", "GSK_RENDERER", "GTK_A11Y", "NO_AT_BRIDGE")
+                "CORDIAL_SECRET_STORE", "CORDIAL_THROTTLE", "GSK_RENDERER", "GTK_A11Y", "NO_AT_BRIDGE",
+                # how the graphics loaders find the GPU driver (examples/compose.nvidia.yaml sets these)
+                "GBM_BACKEND", "GBM_BACKENDS_PATH", "__EGL_VENDOR_LIBRARY_DIRS", "__GLX_VENDOR_LIBRARY_NAME",
+                "VK_ADD_DRIVER_FILES")
         env = {k: os.environ[k] for k in keep if k in os.environ}
         env["XDG_RUNTIME_DIR"] = str(self._xdg_runtime())
         return env

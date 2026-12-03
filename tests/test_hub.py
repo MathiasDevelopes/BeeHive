@@ -197,6 +197,16 @@ class Phases(unittest.TestCase):
             finally:
                 account_mod.render_node = old
 
+    def test_gpu_driver_settings_reach_the_desktop_and_the_game(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, _ = self.account(Path(tmp))
+            os.environ["GBM_BACKEND"] = "nvidia-drm"
+            try:
+                self.assertEqual(a._desktop_env()["GBM_BACKEND"], "nvidia-drm")
+                self.assertEqual(a._roblox_env(True)["GBM_BACKEND"], "nvidia-drm")
+            finally:
+                del os.environ["GBM_BACKEND"]
+
     def test_rollback_pins_the_last_build_that_ran(self):
         with tempfile.TemporaryDirectory() as tmp:
             a, cfg = self.account(Path(tmp))
