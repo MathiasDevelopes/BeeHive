@@ -33,7 +33,11 @@ case "$action" in
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
     git clone --quiet "$repo" "$tmp/src"
     git -C "$tmp/src" checkout --quiet "$commit"
-    for p in $PATCHES/*.patch; do git -C "$tmp/src" apply --check "$PWD/$p" && echo "ok  $(basename "$p")"; done
+    # in order, like the image build: a patch may build on the one before it
+    for p in $PATCHES/*.patch; do
+      git -C "$tmp/src" apply --whitespace=nowarn "$PWD/$p" || { echo "FAIL $(basename "$p")" >&2; exit 1; }
+      echo "ok  $(basename "$p")"
+    done
     ;;
   bump)
     new="${3:?usage: patches.sh <project> bump <commit sha>}"
