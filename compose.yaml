@@ -1,6 +1,7 @@
 # BeeHive in one container. `docker compose up -d`, then open http://127.0.0.1:8080
 # and enter the setup code from `docker compose logs beehive`.
-# With an Intel or AMD GPU (recommended): add -f compose.gpu.yaml.
+# With a GPU (recommended): docker compose -f compose.yaml -f compose.gpu.yaml up -d
+# (see that file; NVIDIA: examples/compose.nvidia.yaml).
 services:
   beehive:
     image: ${BEEHIVE_IMAGE:-ghcr.io/mathiasdevelopes/beehive:latest}
