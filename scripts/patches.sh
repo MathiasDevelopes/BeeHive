@@ -21,7 +21,7 @@ case "$action" in
     rm -rf "$WORK"; mkdir -p .work
     git clone --quiet "$repo" "$WORK"
     git_work checkout --quiet -b beehive "$commit"
-    git_work am --quiet "$PWD"/$PATCHES/*.patch
+    git_work am --keep-cr --quiet "$PWD"/$PATCHES/*.patch
     echo "ready: $WORK (branch beehive, $(git_work rev-list --count "$commit"..HEAD) patches on $commit)"
     ;;
   refresh)

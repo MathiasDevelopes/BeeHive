@@ -10,7 +10,7 @@ Runtime instead; FUZZY_OCR_ENGINE=easyocr keeps the old engine.
  1 file changed, 32 insertions(+), 2 deletions(-)
 
 diff --git a/src/modules/screen/ocr.py b/src/modules/screen/ocr.py
-index ac6515f..4f05acc 100644
+index ac6515f9..4f05acca 100644
 --- a/src/modules/screen/ocr.py
 +++ b/src/modules/screen/ocr.py
 @@ -1,6 +1,8 @@
