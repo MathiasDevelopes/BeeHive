@@ -185,6 +185,8 @@ RUN --mount=type=secret,id=build_ca,required=false \
       mesa-vulkan-drivers libgl1-mesa-dri libegl-mesa0 libgles2 libvulkan1 \
       # the per-account desktop, its live screen, and the macro's view of it
       sway wayvnc grim \
+      # a silent sound server per account: the engine's audio must start for a game to finish loading
+      pulseaudio \
       fonts-dejavu-core ca-certificates tini procps \
  && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/locale/*
 

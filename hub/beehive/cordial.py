@@ -126,6 +126,29 @@ def apply_flags(profile_dir: Path, graphics_profile: str, events):
     state_path.write_text(json.dumps(sorted(managed)))
 
 
+def apply_shell_settings(config_dir: Path):
+    """Hide Cordial's title bar in its own settings file.
+
+    CORDIAL_TITLE_BAR=hidden only sets the start: Cordial's launcher then pushes
+    shell.json's choice into the running game, and its default puts a 46 px bar
+    back over the game, so the game no longer fills the desktop the macro reads.
+    """
+    path = config_dir / "cordial" / "shell.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        current = json.loads(path.read_text() or "{}") if path.exists() else {}
+    except ValueError:
+        current = {}
+    if not isinstance(current, dict) or current.get("title_bar") == "hidden":
+        if isinstance(current, dict):
+            return
+        current = {}
+    current["title_bar"] = "hidden"
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(current, indent=2))
+    tmp.replace(path)
+
+
 # ---- the process ----
 
 class CordialProcess(Managed):

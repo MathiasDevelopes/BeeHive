@@ -86,6 +86,7 @@ class Account:
 
         self.desktop = Managed("desktop", self.events)
         self.vnc = Managed("screen", self.events)
+        self.audio = Managed("audio", self.events)
         self.roblox = CordialProcess(self.events)
         self.control = RuntimeControl(self.profile_dir, self.events, self.roblox)
         self.ipc_token = secrets.token_urlsafe(32)
@@ -144,7 +145,10 @@ class Account:
             "CORDIAL_THROTTLE": "off",
             "CORDIAL_FRAME_RATE_LIMIT": str(self.cfg.fps),
             "SDL_AUDIODRIVER": "dummy",
-            "PIPEWIRE_REMOTE": "beehive-none",  # no sound server; fail fast instead of probing
+            # A silent sound server per account. Without one the engine's audio never starts,
+            # and Bee Swarm sits on its loading screen waiting for sounds to load.
+            "CORDIAL_AUDIO_HOST": "pulse",
+            "PULSE_SERVER": f"unix:{self.run_dir / 'pulse.sock'}",
             "WAYLAND_DISPLAY": "wayland-1",
         })
         if self.cfg.graphics_backend != "auto":
@@ -188,7 +192,7 @@ class Account:
         if self._task:
             self._task.cancel()
         await self.macro.stop()
-        for proc in (self.roblox, self.vnc, self.desktop):
+        for proc in (self.roblox, self.vnc, self.audio, self.desktop):
             await proc.stop()
         if self._ipc:
             await self._ipc.cleanup()
@@ -251,11 +255,33 @@ class Account:
             await self.macro.stop()
         if new_phase == "stopped":
             await self.vnc.stop()
+            await self.audio.stop()
             await self.desktop.stop()
 
     def _configure_desktop(self):
         self.desktop.configure(["sway", "--unsupported-gpu", "-c", str(self._write_sway_config())],
                                env=self._desktop_env())
+
+    async def _ensure_audio(self):
+        """A PulseAudio server with only a silent sink, on a socket in the account's run directory."""
+        sock = self.run_dir / "pulse.sock"
+        if self.audio.running:
+            return True
+        sock.unlink(missing_ok=True)
+        self.audio.configure(
+            ["pulseaudio", "--daemonize=no", "-n", "--exit-idle-time=-1", "--use-pid-file=no",
+             "--realtime=no", "--high-priority=no", "--log-target=stderr",
+             "-L", f"module-native-protocol-unix auth-anonymous=1 socket={sock}",
+             "-L", "module-null-sink sink_name=beehive"],
+            env=dict(self._base_env(), HOME=str(self.run_dir)))
+        await self.audio.start()
+        for _ in range(50):
+            if sock.exists():
+                return True
+            if not self.audio.want:  # it could not be started at all
+                return False
+            await asyncio.sleep(0.2)
+        return False
 
     async def _ensure_desktop(self):
         if self.desktop.running:
@@ -280,6 +306,9 @@ class Account:
             return
         self.roblox.problem = None
         cordial.apply_flags(self.profile_dir, self.cfg.graphics_profile, self.events)
+        cordial.apply_shell_settings(self.cfg.xdg_config)
+        if not await self._ensure_audio():
+            log.warning("%s: no sound server; the game may not finish loading", self.name)
         if playing:
             argv = ["cordial", "--profile", self.profile, "--play", "--fullscreen"]
             argv += [self.join_link] if self.join_link else ["--place-id", str(self.cfg.place_id)]
@@ -515,7 +544,8 @@ class Account:
         return dict(self.control.game)
 
     def processes(self):
-        return {"desktop": self.desktop, "roblox": self.roblox, "macro": self.macro.proc, "screen": self.vnc}
+        return {"desktop": self.desktop, "roblox": self.roblox, "macro": self.macro.proc, "screen": self.vnc,
+                "audio": self.audio}
 
     async def status(self, stats):
         """The snapshot the dashboard shows. Built from what the loop already knows; asks nobody."""

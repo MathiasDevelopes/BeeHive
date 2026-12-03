@@ -470,3 +470,20 @@ class Screenshot(unittest.TestCase):
         from beehive.account import ppm_to_jpeg
         ppm = b"P6\n2 1\n255\n" + bytes([255, 0, 0, 0, 0, 255])
         self.assertTrue(ppm_to_jpeg(ppm).startswith(b"\xff\xd8"))
+
+
+class CordialShell(unittest.TestCase):
+    def test_title_bar_is_hidden_in_cordials_own_settings_and_the_rest_kept(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cordial" / "shell.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({"title_bar": "default", "theme": "dark"}))
+            cordial.apply_shell_settings(Path(tmp))
+            self.assertEqual(json.loads(path.read_text()), {"title_bar": "hidden", "theme": "dark"})
+
+    def test_the_game_gets_the_accounts_sound_server(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, _ = Phases.account(None, Path(tmp))
+            env = a._roblox_env(True)
+            self.assertEqual(env["CORDIAL_AUDIO_HOST"], "pulse")
+            self.assertEqual(env["PULSE_SERVER"], f"unix:{a.run_dir / 'pulse.sock'}")

@@ -46,6 +46,10 @@ class Config:
         return self.data / "xdg" / "data"
 
     @property
+    def xdg_config(self) -> Path:
+        return self.data / "xdg" / "config"
+
+    @property
     def xdg_cache(self) -> Path:
         return self.data / "xdg" / "cache"
 
