@@ -446,3 +446,5 @@ a.brand { color: var(--text); text-decoration: none; }
   .join-row { flex-direction: column; }
 }
 .opt-wide .opt-control { max-width: none; justify-content: flex-start; }
+.gpu-warn { margin-bottom: 14px; }
+.warn-text { color: var(--warn); }

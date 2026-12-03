@@ -282,6 +282,7 @@ function AccountCard({ a }) {
     <div class="card-body">
       <div class="card-head"><h2>${a.name}</h2><span class="muted mono">up ${fmtDuration(a.uptime_seconds)}</span></div>
       <div class="sub" title=${subtitle(a)}>${subtitle(a)}</div>
+      ${a.phase === "playing" && (a.graphics === "cpu" || a.graphics === "cpu_fallback") && html`<div class="sub warn-text">Drawn on the CPU: no GPU</div>`}
       <div class="meters">
         <${Meter} label="CPU" value=${cpu} max=${4} text=${`${fmtCores(cpu)} cores`} />
         <${Meter} label="Memory" value=${mem} max=${4 * 2 ** 30} text=${fmtBytes(mem)} />
@@ -312,6 +313,11 @@ function Detail({ hive, route }) {
       ${(a.phase === "ready" || a.phase === "playing") && html`<${MacroButtons} a=${a} />`}
       ${a.phase === "playing" && html`<${Action} path=${accountPath(a.name, "restart")} label="Restart game" icon="restart" quiet />`}
     </div>
+    ${a.phase === "playing" && (a.graphics === "cpu" || a.graphics === "cpu_fallback") && html`<div class="notice warn gpu-warn">
+      ${a.graphics === "cpu_fallback"
+        ? "The game is drawn on the CPU because the GPU did not start (see Events). This takes about 4 cores per account."
+        : "The game is drawn on the CPU: no GPU is passed to BeeHive. This takes about 4 cores per account. The README's GPU section says how to give it the card."}
+    </div>`}
     <nav class="tabs" role="tablist">${TABS.map(([id, label]) => html`
       <a class="tab" role="tab" aria-selected=${String(tab === id)} href=${`#/a/${encodeURIComponent(a.name)}/${id}`}>${label}</a>`)}
     </nav>
