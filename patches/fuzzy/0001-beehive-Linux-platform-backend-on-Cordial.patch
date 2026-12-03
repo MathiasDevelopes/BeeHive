@@ -22,7 +22,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/macro/hive.py                     |  21 +-
  src/modules/macro/pattern_environment.py      |   8 +-
  src/modules/macro/quests.py                   |   3 +-
- src/modules/macro/rejoin.py                   |   9 +-
+ src/modules/macro/rejoin.py                   |  13 +-
  src/modules/misc/ai_gather_common.py          |   3 +
  src/modules/misc/appManager.py                |  47 ++++-
  src/modules/misc/imageManipulation.py         |   3 +-
@@ -38,7 +38,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/submacros/mutationRoller.py       |   6 +-
  src/modules/submacros/ssaRoller.py            |   6 +-
  src/modules/submacros/stream.py               |   9 +-
- 27 files changed, 620 insertions(+), 75 deletions(-)
+ 27 files changed, 624 insertions(+), 75 deletions(-)
  create mode 100644 src/modules/controls/linuxInput.py
  create mode 100644 src/modules/platformLinux.py
 
@@ -684,7 +684,7 @@ index f17693aa..ca9cd588 100644
              questGiverImg = Image.open(titleFile).convert('RGBA')
              questGiverTemplates.extend(buildScaledTemplates(questGiverImg, primaryScales, self.robloxWindow.display_type))
 diff --git a/src/modules/macro/rejoin.py b/src/modules/macro/rejoin.py
-index 59fb3d80..f58166df 100644
+index 59fb3d80..628f097e 100644
 --- a/src/modules/macro/rejoin.py
 +++ b/src/modules/macro/rejoin.py
 @@ -21,6 +21,7 @@ from modules.macro.game_data import (
@@ -704,7 +704,7 @@ index 59fb3d80..f58166df 100644
              ocr.loadOcrEngine()
  
          # Retry each configured private server in failover order, then use a
-@@ -344,10 +345,10 @@ class RejoinMixin:
+@@ -344,10 +345,14 @@ class RejoinMixin:
              # loading screen can be up for only 2, so it is also watched on its own thread.
              watchedLoad = threading.Event()
              watchFinished = self._loadWatchFinished = threading.Event()
@@ -714,10 +714,14 @@ index 59fb3d80..f58166df 100644
              # Joins from a closed Roblox have taken up to 43 seconds on Windows.
 -            loadTimeout = 60 if sys.platform == "win32" else 36
 +            loadTimeout = 60 if WINDOWS_UI else 36
++            if sys.platform.startswith("linux"):
++                # BeeHive: the Android client under Cordial preloads Bee Swarm's assets behind its
++                # "Loading..." screen for well over a minute on a cold cache; closing it then starts over.
++                loadTimeout = 180
              while not is_stopped() and time.time() - loadStartTime < loadTimeout and not watchedLoad.is_set():
                  if joinPS and self.skipServer is not None and self.skipServer.value == 1:
                      self.skipServer.value = 0
-@@ -589,7 +590,7 @@ class RejoinMixin:
+@@ -589,7 +594,7 @@ class RejoinMixin:
              else:
                  # The convert itself can travel (Auto Field Boost), and it starts on the claimed pad. Without
                  # this, Windows walked to the cannon as if the hive had never been found, and missed it.
