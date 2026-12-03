@@ -15,7 +15,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/app.py                            |  18 +-
  src/modules/controls/hotkeys.py               |   6 +-
  src/modules/controls/keyboard.py              |   9 +-
- src/modules/controls/linuxInput.py            | 181 +++++++++++++
+ src/modules/controls/linuxInput.py            | 181 ++++++++++++
  src/modules/controls/mouse.py                 |  38 ++-
  src/modules/logging/log.py                    |   8 +-
  src/modules/macro/collectibles.py             |  13 +-
@@ -27,7 +27,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/misc/appManager.py                |  47 +++-
  src/modules/misc/imageManipulation.py         |   3 +-
  src/modules/misc/messageBox.py                |  10 +
- src/modules/platformLinux.py                  | 241 ++++++++++++++++++
+ src/modules/platformLinux.py                  | 261 ++++++++++++++++++
  src/modules/reports/buffs.py                  |   3 +-
  src/modules/screen/screenData.py              |  54 ++--
  src/modules/screen/screenshot.py              |  19 +-
@@ -38,7 +38,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/submacros/mutationRoller.py       |   6 +-
  src/modules/submacros/ssaRoller.py            |   6 +-
  src/modules/submacros/stream.py               |   9 +-
- 27 files changed, 666 insertions(+), 75 deletions(-)
+ 27 files changed, 686 insertions(+), 75 deletions(-)
  create mode 100644 src/modules/controls/linuxInput.py
  create mode 100644 src/modules/platformLinux.py
 
@@ -869,10 +869,10 @@ index e254b0de..36227da3 100644
      script = f'''
 diff --git a/src/modules/platformLinux.py b/src/modules/platformLinux.py
 new file mode 100644
-index 00000000..c4a4a676
+index 00000000..14850f60
 --- /dev/null
 +++ b/src/modules/platformLinux.py
-@@ -0,0 +1,241 @@
+@@ -0,0 +1,261 @@
 +"""Linux backend for Fuzzy Macro inside BeeHive.
 +
 +BeeHive runs Roblox (through Cordial) fullscreen on its own headless Wayland
@@ -983,16 +983,36 @@ index 00000000..c4a4a676
 +
 +CAPTURE_SOCKET = os.environ.get("BEEHIVE_CAPTURE_SOCKET", "")
 +_capture = threading.local()  # one connection per thread: the service answers each in order
++_useService = bool(CAPTURE_SOCKET)
++
++# The desktop picks the pixel layout (a wl_shm format: 0 and 1, else a DRM fourcc); a GPU desktop
++# often picks another than a CPU one. Per format: bytes per pixel, and where blue, green and red are.
++_LAYOUTS = {
++    0: (4, (0, 1, 2)),           # ARGB8888: B G R A in memory
++    1: (4, (0, 1, 2)),           # XRGB8888
++    0x34324241: (4, (2, 1, 0)),  # ABGR8888 'AB24': R G B A
++    0x34324258: (4, (2, 1, 0)),  # XBGR8888 'XB24'
++    0x34324752: (3, (0, 1, 2)),  # RGB888 'RG24': B G R
++    0x34324742: (3, (2, 1, 0)),  # BGR888 'BG24': R G B
++}
++
++
++class _UnknownLayout(Exception):
++    pass
 +
 +
 +def grab(x, y, w, h):
 +    """The screen region as a BGRA array of shape (h, w, 4), like mss gives."""
++    global _useService
 +    x, y, w, h = int(x), int(y), int(w), int(h)
-+    if CAPTURE_SOCKET:
++    if _useService:
 +        try:
 +            return _grabFromService(x, y, w, h)
 +        except OSError:
 +            _capture.conn = None  # the service restarted or is not there: grim this once
++        except _UnknownLayout as e:
++            print(f"Screen capture: {e}; reading the screen with grim from now on")
++            _useService = False
 +    return _grabWithGrim(x, y, w, h)
 +
 +
@@ -1015,16 +1035,16 @@ index 00000000..c4a4a676
 +    data = conn.read(stride * ch)
 +    if len(data) != stride * ch:
 +        raise ConnectionError("the capture service closed the connection")
-+    if fmt not in (0, 1):  # ARGB8888 / XRGB8888, which are BGRA in memory
-+        raise CaptureError(f"unexpected pixel format {fmt} from the screen capture")
-+    rows = np.frombuffer(data, dtype=np.uint8).reshape(ch, stride // 4, 4)[:, :cw]
++    if fmt not in _LAYOUTS:
++        raise _UnknownLayout(f"the desktop sends pixel format {fmt:#x}, which is not handled")
++    size, (b, g, r) = _LAYOUTS[fmt]
++    rows = np.frombuffer(data, dtype=np.uint8).reshape(ch, stride)[:, :cw * size].reshape(ch, cw, size)
 +    if yInvert:
 +        rows = rows[::-1]
-+    if (cw, ch) == (w, h):
-+        bgra = rows.copy()
-+    else:  # the region reaches past the screen's edge: black there, as grim gives
-+        bgra = np.zeros((h, w, 4), dtype=np.uint8)
-+        bgra[dy:dy + ch, dx:dx + cw] = rows
++    # Black where the region reaches past the screen's edge, as grim gives.
++    bgra = np.zeros((h, w, 4), dtype=np.uint8) if (cw, ch) != (w, h) else np.empty((h, w, 4), dtype=np.uint8)
++    inside = bgra[dy:dy + ch, dx:dx + cw]
++    inside[..., 0], inside[..., 1], inside[..., 2] = rows[..., b], rows[..., g], rows[..., r]
 +    bgra[..., 3] = 255
 +    return bgra
 +
