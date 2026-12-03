@@ -29,7 +29,7 @@ ARG CORDIAL_RELEASES=https://github.com/luohoa97/cordial/releases/download
 ARG CORDIAL_SRC_REPO=https://github.com/luohoa97/cordial.git
 ARG CORDIAL_SRC_COMMIT=521f327460e8edbd49de2cb755f2b0e58eede1e3
 ARG FUZZY_REPO=https://github.com/Fuzzy-Team/Fuzzy-Macro.git
-ARG FUZZY_COMMIT=a3b92817238b55e85dc2dd8e4f0fc7873e3f4162
+ARG FUZZY_COMMIT=b84e55450a847a236a82701b2772abe84777e2ad
 ARG RAPIDOCR_VERSION=1.4.4
 # noVNC v1.6.0, for the live screen
 ARG NOVNC_REPO=https://github.com/novnc/noVNC.git

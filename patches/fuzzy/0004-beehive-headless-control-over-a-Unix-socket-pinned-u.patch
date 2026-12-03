@@ -15,7 +15,7 @@ the image pins the macro.
  1 file changed, 153 insertions(+)
 
 diff --git a/src/gui.py b/src/gui.py
-index cafc130b..65bd2afc 100644
+index db244b12..f4038f77 100644
 --- a/src/gui.py
 +++ b/src/gui.py
 @@ -27,6 +27,9 @@ from modules.submacros.mutationRoller import MutationRollerRunner
@@ -25,10 +25,10 @@ index cafc130b..65bd2afc 100644
 +# BeeHive runs the macro with no browser page: its dashboard drives it over a socket (see launch).
 +HEADLESS = os.environ.get("FUZZY_HEADLESS") == "1"
 +
- # Only JS files expose functions back to Python; skip parsing HTML/text assets at every launch.
- eel.init('webapp', allowed_extensions=['.js'])
- 
-@@ -1409,6 +1412,13 @@ def syncToolSession(session_id):
+ # eel parses every matching file for eel.expose() at launch. Only these two scripts expose
+ # functions to Python, so list them here when another script starts calling eel.expose().
+ eel.init('webapp', allowed_extensions=['script.js', 'home.js'])
+@@ -1416,6 +1419,13 @@ def syncToolSession(session_id):
  
  @eel.expose
  def update():
@@ -42,7 +42,7 @@ index cafc130b..65bd2afc 100644
      def send_update_progress(percent, message):
          try:
              eel.updateProgress(percent, message)()
-@@ -1435,6 +1445,13 @@ def update():
+@@ -1442,6 +1452,13 @@ def update():
  
  @eel.expose
  def updateFromHash(commit_hash):
@@ -56,7 +56,7 @@ index cafc130b..65bd2afc 100644
      def send_update_progress(percent, message):
          try:
              eel.updateProgress(percent, message)()
-@@ -1458,6 +1475,8 @@ def updateFromHash(commit_hash):
+@@ -1465,6 +1482,8 @@ def updateFromHash(commit_hash):
  @eel.expose
  def checkForUpdates():
      """Check for updates silently and return update information"""
@@ -65,7 +65,7 @@ index cafc130b..65bd2afc 100644
      try:
          # Get the update channel preference
          update_channel = settingsManager.loadAllSettings().get("update_channel", "stable")
-@@ -1487,6 +1506,8 @@ def getAutoUpdateCheckDisabled():
+@@ -1494,6 +1513,8 @@ def getAutoUpdateCheckDisabled():
          return False
  
  def log(time = "", msg = "", color = ""):
@@ -74,7 +74,7 @@ index cafc130b..65bd2afc 100644
      eel.log(time, msg, color)
  
  eel.expose(settingsManager.loadFields)
-@@ -1509,6 +1530,8 @@ eel.expose(settingsManager.exportProfile)
+@@ -1516,6 +1537,8 @@ eel.expose(settingsManager.exportProfile)
  eel.expose(settingsManager.importProfileContent)
  
  def updateGUI():
@@ -83,7 +83,7 @@ index cafc130b..65bd2afc 100644
      # Load settings, ensure Brown Bear keys exist, then load into frontend
      settings = settingsManager.loadAllSettings()
  
-@@ -1541,6 +1564,8 @@ def updateGUI():
+@@ -1548,6 +1571,8 @@ def updateGUI():
          pass
  
  def toggleStartStop():
@@ -92,7 +92,7 @@ index cafc130b..65bd2afc 100644
      eel.toggleStartStop()
  
  # Global variable to store run state
-@@ -1582,8 +1607,136 @@ def clearRecentLogs():
+@@ -1589,8 +1614,136 @@ def clearRecentLogs():
          # Fallback to re-initializing if clear fails
          _recent_logs = []
  

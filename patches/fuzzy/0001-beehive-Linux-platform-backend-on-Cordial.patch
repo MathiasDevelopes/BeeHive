@@ -43,10 +43,10 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  create mode 100644 src/modules/platformLinux.py
 
 diff --git a/src/gui.py b/src/gui.py
-index b9220fda..cafc130b 100644
+index 3f75fef2..db244b12 100644
 --- a/src/gui.py
 +++ b/src/gui.py
-@@ -589,6 +589,8 @@ def configureToolRuntime(logger=None, status=None, presence=None, ssa_command=No
+@@ -590,6 +590,8 @@ def configureToolRuntime(logger=None, status=None, presence=None, ssa_command=No
  def openLogFolder():
      if sys.platform == "win32":
          os.startfile(logModule.getLogDir())
@@ -663,7 +663,7 @@ index 4890640b..79c7ab0f 100644
  
 -pynputKeyboard = Controller()
 diff --git a/src/modules/macro/quests.py b/src/modules/macro/quests.py
-index f17693aa..ca9cd588 100644
+index f77ffd09..fc8d5542 100644
 --- a/src/modules/macro/quests.py
 +++ b/src/modules/macro/quests.py
 @@ -19,6 +19,7 @@ from modules.quest_planning import (make_quest_objectives, objective_matches_tex
@@ -1257,7 +1257,7 @@ index 2ab7ab48..73b7a54d 100644
      with mss.mss() as sct:
          img = sct.grab(region)
 diff --git a/src/modules/submacros/fieldDriftCompensation.py b/src/modules/submacros/fieldDriftCompensation.py
-index fcd22124..83458ba6 100644
+index 746195b2..de03d945 100644
 --- a/src/modules/submacros/fieldDriftCompensation.py
 +++ b/src/modules/submacros/fieldDriftCompensation.py
 @@ -5,7 +5,11 @@ from modules.controls.sleep import InterruptRequested, is_stopped
@@ -1272,7 +1272,7 @@ index fcd22124..83458ba6 100644
 +    import pyautogui as pag
  from modules.screen.robloxWindow import RobloxWindowBounds
  import os
- from modules.misc.modelManager import CoreMLModel, import_coreml
+ from modules.misc.modelManager import CoreMLModel, ensure_missing_models, import_coreml
 diff --git a/src/modules/submacros/hasteCompensation.py b/src/modules/submacros/hasteCompensation.py
 index 1e56a070..20b3eb0e 100644
 --- a/src/modules/submacros/hasteCompensation.py
