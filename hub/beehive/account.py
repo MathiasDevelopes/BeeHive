@@ -46,6 +46,7 @@ TICK_SECONDS = 3
 JOIN_GRACE_SECONDS = 90     # a join sent into the running client must land within this, or the client restarts
 MACRO_HOLD_SECONDS = 300    # how long the game stays closed after the macro closes it, waiting for its next ask
 MACRO_OPENS_SECONDS = 60    # after Start, how long the macro has to open the game before the hub does
+LOAD_SECONDS = 90           # a game that has not loaded this long after Roblox started is restarted (_check_loaded)
 HOVER_SECONDS = 180         # at most this long after Roblox starts, the pointer hovers over the game (hover_while_loading)
 HOVER_AFTER_JOIN = 30        # and until this long after Cordial reports the join (it reports it as the join starts)
 
@@ -81,6 +82,7 @@ class Account:
         self._macro_was = None        # the macro's run state at the last tick
         self._start_sent = 0          # when the hub last told the macro to start
         self._hover = None            # the pointer kept over a loading game (hover_while_loading)
+        self._load_checked = None     # the Roblox start whose loading was checked (_check_loaded)
         self.started = time.time()
 
         self.run_dir = cfg.run / self.name
@@ -384,6 +386,7 @@ class Account:
             return
         if not held:
             await self._ensure_roblox(playing=True)
+            await self._check_loaded()
         if self._join and self.control.joins > self._join["joins"]:
             self._join = None  # it landed
         elif self._join and time.time() > self._join["deadline"]:
@@ -396,6 +399,23 @@ class Account:
             await self.set_macro(False)
         elif state == "stopped" and self.game().get("in_game") and not held and time.time() - self._start_sent > 30:
             await self._start_macro()
+
+    async def _check_loaded(self):
+        """Restart a game that never finished loading, once per start.
+
+        On some cold starts the engine joins the server from its home screen before Cordial has started
+        its app shell; starting the shell then tears that join down halfway, and the client waits on
+        "Joining server" forever (the engine logs `isDeeplinkToGame:false` and "Forcing finalize
+        experience coordinator"). A second start does not race the same way: Restart game always got in.
+        """
+        started = self.roblox.started_at
+        if not self.roblox.running or started == self._load_checked or time.time() - started < LOAD_SECONDS:
+            return
+        self._load_checked = started
+        loaded = await asyncio.get_running_loop().run_in_executor(None, cordial.game_loaded, self.profile_dir, started)
+        if loaded is False:
+            self.events.add("roblox.stuck_loading", seconds=LOAD_SECONDS)
+            await self.roblox.stop()  # the next tick starts it again, on the same link
 
     async def _start_macro(self):
         self._start_sent = time.time()

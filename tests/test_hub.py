@@ -560,3 +560,59 @@ class Hover(unittest.IsolatedAsyncioTestCase):
             await hover_while_loading(path, (960, 540), joined=lambda: time.monotonic() - start > 0.2,
                                       seconds=5, after=0.2, every=0.05)
             self.assertLess(time.monotonic() - start, 1.5)
+
+
+class StuckLoading(unittest.IsolatedAsyncioTestCase):
+    def write_log(self, profile_dir, text, age=0):
+        logs = profile_dir / "data" / "files" / "appData" / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        path = logs / f"Player_{len(list(logs.iterdir()))}_last.log"
+        path.write_text(text)
+        t = time.time() - age
+        os.utime(path, (t, t))
+
+    def test_reads_whether_this_start_loaded_a_game(self):
+        from beehive import cordial
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp)
+            start = time.time() - 60
+            self.assertIsNone(cordial.game_loaded(profile, start))
+            self.write_log(profile, "onGameLoaded: placeId:1537690962.\n", age=600)  # an earlier start's log
+            self.assertIsNone(cordial.game_loaded(profile, start))
+            self.write_log(profile, "onGameLoaded: placeId:0.\n! Joining game\nisDeeplinkToGame:false.\n")
+            self.assertFalse(cordial.game_loaded(profile, start))  # placeId 0 is the app shell, not the game
+            self.write_log(profile, "onGameLoaded: placeId:0.\nonGameLoaded: placeId:1537690962.\n")
+            self.assertTrue(cordial.game_loaded(profile, start))
+
+    async def test_a_game_stuck_joining_is_restarted_once(self):
+        from beehive import account as account_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            a, _ = Phases.account(None, Path(tmp))
+            a.roblox.configure(["sleep", "30"])
+            await a.roblox.start()
+            try:
+                while not a.roblox.running:
+                    await asyncio.sleep(0.01)
+                a.roblox.started_at = time.time() - account_mod.LOAD_SECONDS - 1
+                self.write_log(a.profile_dir, "! Joining game\nisDeeplinkToGame:false.\n")
+                await a._check_loaded()
+                self.assertFalse(a.roblox.running)
+                self.assertTrue(any(e["kind"] == "roblox.stuck_loading" for e in a.events.since(0)))
+            finally:
+                await a.roblox.stop()
+
+    async def test_a_loaded_game_is_left_alone(self):
+        from beehive import account as account_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            a, _ = Phases.account(None, Path(tmp))
+            a.roblox.configure(["sleep", "30"])
+            await a.roblox.start()
+            try:
+                while not a.roblox.running:
+                    await asyncio.sleep(0.01)
+                a.roblox.started_at = time.time() - account_mod.LOAD_SECONDS - 1
+                self.write_log(a.profile_dir, "onGameLoaded: placeId:1537690962.\n")
+                await a._check_loaded()
+                self.assertTrue(a.roblox.running)
+            finally:
+                await a.roblox.stop()

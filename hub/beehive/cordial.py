@@ -74,6 +74,22 @@ def signed_in(profile_dir: Path) -> bool:
         return False
 
 
+GAME_LOADED = re.compile(rb"onGameLoaded: placeId:[1-9]")
+
+
+def game_loaded(profile_dir: Path, since: float):
+    """Whether the engine's log for the start at `since` says a game finished loading. None: no log yet.
+
+    Blocking (reads a file); call it in an executor.
+    """
+    logs = [p for p in profile_dir.glob("**/appData/logs/*") if p.is_file() and p.stat().st_mtime >= since]
+    if not logs:
+        return None
+    newest = max(logs, key=lambda p: p.stat().st_mtime)
+    with open(newest, "rb") as f:
+        return GAME_LOADED.search(f.read(4 * 1024 * 1024)) is not None
+
+
 def read_version(path: Path):
     try:
         text = path.read_text().strip()
