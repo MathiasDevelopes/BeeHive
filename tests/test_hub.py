@@ -499,3 +499,27 @@ class Seat(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(await a._ensure_seat())
             finally:
                 await a.seat.stop()
+
+
+class Hover(unittest.IsolatedAsyncioTestCase):
+    async def test_moves_the_pointer_over_the_game_once_cordial_listens(self):
+        from beehive.account import hover_while_loading
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "devctl.sock"
+            lines = []
+
+            async def cordial(reader, writer):
+                lines.append((await reader.readline()).decode().strip())
+                writer.write(b"ok\n")
+                await writer.drain()
+                writer.close()
+
+            async def listen_later():
+                await asyncio.sleep(0.1)  # the game starts before its socket does
+                return await asyncio.start_unix_server(cordial, path=str(path))
+            server_task = asyncio.create_task(listen_later())
+            moved = await hover_while_loading(path, (960, 540), seconds=0.5, every=0.05)
+            server = await server_task
+            server.close()
+            self.assertGreater(moved, 2)
+            self.assertEqual(set(lines), {"move 960 540"})

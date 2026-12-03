@@ -45,6 +45,7 @@ PHASES = ("stopped", "waiting", "sign_in", "ready", "playing", "blocked")
 TICK_SECONDS = 3
 JOIN_GRACE_SECONDS = 90     # a join sent into the running client must land within this, or the client restarts
 MACRO_HOLD_SECONDS = 300    # how long the game stays closed after the macro closes it, waiting for its next ask
+HOVER_SECONDS = 30          # how long after Roblox starts the pointer keeps hovering over the game (see hover_while_loading)
 
 
 def render_node():
@@ -77,6 +78,7 @@ class Account:
         self._held_until = 0          # the macro closed the game and will ask for it again
         self._macro_was = None        # the macro's run state at the last tick
         self._start_sent = 0          # when the hub last told the macro to start
+        self._hover = None            # the pointer kept over a loading game (hover_while_loading)
         self.started = time.time()
 
         self.run_dir = cfg.run / self.name
@@ -341,6 +343,11 @@ class Account:
         self.roblox.configure(argv, env=self._roblox_env(playing), cwd=str(self.cfg.data))
         await self.roblox.start()
         self.control.watch()
+        if playing:
+            if self._hover:
+                self._hover.cancel()
+            center = (self.cfg.width // 2, self.cfg.height // 2)
+            self._hover = asyncio.create_task(hover_while_loading(self._devctl_socket(), center))
 
     async def _drive_game(self):
         """One step of `playing`: the game open, the macro started once it is in, joins checked."""
@@ -594,6 +601,24 @@ class Account:
                           if p.running},
             "last_event": (self.events.since(0, 1) or [{"seq": 0}])[-1]["seq"],
         }
+
+
+async def hover_while_loading(path, at, seconds=HOVER_SECONDS, every=0.25):
+    """Keep a mouse pointer moving over the game while it loads. Returns how many moves Cordial took.
+
+    A game decides at spawn whether the player has a mouse and keyboard, from the input it has seen by
+    then. On a desktop nobody touches, it has seen none and picks the phone controls; Bee Swarm's own
+    controls then fail (MasterControl: "attempt to index nil with 'Current'") and it never leaves its
+    loading screen. Cordial re-sends a hover while a game loads, but only once a pointer has been seen,
+    so this is that first pointer, and a few more in case the game starts before Cordial's socket does.
+    """
+    deadline = time.monotonic() + seconds
+    moved = 0
+    while time.monotonic() < deadline:
+        if await devctl(path, f"move {at[0]} {at[1]}", timeout=1) == "ok":
+            moved += 1
+        await asyncio.sleep(every)
+    return moved
 
 
 async def devctl(path, line, timeout=5):
