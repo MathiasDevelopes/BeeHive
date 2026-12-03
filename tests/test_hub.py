@@ -394,3 +394,17 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ChildOutput(unittest.IsolatedAsyncioTestCase):
+    async def test_a_process_that_dies_at_once_logs_why(self):
+        from beehive.procs import Events, Managed
+        proc = Managed("desktop", Events(), restart=False)
+        proc.configure(["sh", "-c", "echo 'failed to create renderer' >&2; exit 1"])
+        with self.assertLogs("beehive.procs", level="WARNING") as logs:
+            await proc.start()
+            for _ in range(100):
+                if proc.last_exit:
+                    break
+                await asyncio.sleep(0.02)
+        self.assertIn("failed to create renderer", "\n".join(logs.output))

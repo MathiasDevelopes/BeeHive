@@ -148,6 +148,11 @@ class Managed:
             ran = time.time() - self.started_at
             self.last_exit = {"code": code, "time": time.time(), "ran_seconds": round(ran, 1)}
             self.events.add("process.exited", process=self.name, code=code, ran_seconds=round(ran, 1))
+            if code != 0 and ran < 10:
+                # a process that dies at once says why in its last lines; without them the log only shows a loop
+                tail = list(self.lines)[-15:]
+                log.warning("%s exited with %s after %.1fs:\n  %s", self.name, code, ran,
+                            "\n  ".join(tail) or "(no output)")
             if self.halt_reason:
                 self.events.add("process.halted", process=self.name, reason=self.halt_reason)
                 self.want = False
