@@ -3,4 +3,4 @@
 .env
 **/__pycache__
 fetch/target
-tests
+hub/target

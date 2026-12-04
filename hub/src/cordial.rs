@@ -1,0 +1,603 @@
+//! Everything BeeHive knows about Cordial: join links, FastFlags, profile files,
+//! the engine's log, the lines Cordial prints, and its two sockets (the runtime
+//! control socket for game events, the dev control socket for input and joins).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, SystemTime};
+
+use regex_lite::Regex;
+use serde_json::{Map, Value, json};
+use tokio::io::{AsyncWriteExt, BufReader};
+use tokio::net::UnixStream;
+use tokio::task::JoinHandle;
+
+use crate::procs::{Events, Halt, Managed, read_line_capped};
+use crate::util::{lock, write_atomic};
+
+// Files Cordial keeps in a profile directory (cordial-shell/src/profile.rs, secrets.rs).
+/// A profile pinned to one build.
+pub const PIN_FILE: &str = "roblox-version";
+/// The build the profile last started.
+pub const LAST_BUILD_FILE: &str = "last-roblox-version";
+/// The 0600 session jar with CORDIAL_SECRET_STORE=file.
+pub const COOKIES_FILE: &str = "cookies";
+
+static VERSION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9]{1,4}(\.[0-9]{1,9}){2,3}$").unwrap());
+
+pub fn is_version(text: &str) -> bool {
+    VERSION.is_match(text)
+}
+
+// ---- join links ----
+
+const PLACE: &str = r"(?P<place>[1-9][0-9]{0,15})";
+const REST: &str = r"(?P<rest>(&[A-Za-z]+=[A-Za-z0-9_.\-]{1,128}){0,3})";
+const ALLOWED_PARAMS: [&str; 3] = ["gameInstanceId", "linkCode", "accessCode"];
+
+static LINK_PATTERNS: LazyLock<[Regex; 2]> = LazyLock::new(|| {
+    [
+        Regex::new(&format!(r"^roblox://place[Ii][Dd]={PLACE}{REST}$")).unwrap(),
+        Regex::new(&format!(r"^roblox://experiences/start\?place[Ii]d={PLACE}{REST}$")).unwrap(),
+    ]
+});
+static SHARE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^roblox://navigation/share_links\?code=[A-Za-z0-9_\-]{1,128}&type=(Server|ExperienceInvite|ExperienceDetails)$")
+        .unwrap()
+});
+// What people copy from roblox.com: a game page, maybe with a private server's link code, or a share link.
+static WEB_GAME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"^https://(www\.)?roblox\.com/games/{PLACE}(/[A-Za-z0-9_\-]{{0,100}})?/?(\?privateServerLinkCode=(?P<code>[A-Za-z0-9_\-]{{1,128}}))?$"
+    ))
+    .unwrap()
+});
+static WEB_SHARE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^https://(www\.)?roblox\.com/share\?code=(?P<code>[A-Za-z0-9_\-]{1,128})&type=(?P<type>Server|ExperienceInvite|ExperienceDetails)$",
+    )
+    .unwrap()
+});
+
+/// A join link in the one shape the Android engine was measured to act on
+/// (Cordial's deeplink.rs): `roblox://experiences/start?placeId=N[&...]`, with its place
+/// (none for share links). Anything else is refused: this is an allowlist.
+pub fn normalize_join_link(link: &str) -> Result<(String, Option<u64>), String> {
+    let link = link.trim();
+    if let Some(m) = WEB_GAME.captures(link) {
+        let place = &m["place"];
+        let mut out = format!("roblox://experiences/start?placeId={place}");
+        if let Some(code) = m.name("code") {
+            out += &format!("&linkCode={}", code.as_str());
+        }
+        return Ok((out, place.parse().ok()));
+    }
+    let shared;
+    let link = match WEB_SHARE.captures(link) {
+        Some(m) => {
+            shared = format!("roblox://navigation/share_links?code={}&type={}", &m["code"], &m["type"]);
+            shared.as_str()
+        }
+        None => link,
+    };
+    if SHARE.is_match(link) {
+        return Ok((link.to_string(), None));
+    }
+    for pattern in LINK_PATTERNS.iter() {
+        let Some(m) = pattern.captures(link) else { continue };
+        let place = &m["place"];
+        let mut out = format!("roblox://experiences/start?placeId={place}");
+        // the pattern already limits keys to letters and values to [A-Za-z0-9_.-]: nothing to decode
+        for pair in m["rest"].split('&').filter(|p| !p.is_empty()) {
+            let (key, _) = pair.split_once('=').unwrap_or((pair, ""));
+            if !ALLOWED_PARAMS.contains(&key) {
+                return Err("join link has parameters beehive does not pass on".into());
+            }
+            out += "&";
+            out += pair;
+        }
+        return Ok((out, place.parse().ok()));
+    }
+    Err("not a Roblox join link beehive accepts".into())
+}
+
+// ---- profile files ----
+
+/// A saved Roblox session in the profile (the file store Cordial uses in a container).
+pub fn signed_in(profile_dir: &Path) -> bool {
+    fs::read(profile_dir.join(COOKIES_FILE))
+        .map(|bytes| String::from_utf8_lossy(&bytes).contains(".ROBLOSECURITY"))
+        .unwrap_or(false)
+}
+
+pub fn read_version(path: &Path) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    let text = text.trim();
+    is_version(text).then(|| text.to_string())
+}
+
+/// Pin a profile to one Roblox build (Cordial's own rollback), or clear the pin with `None`.
+pub fn set_pin(profile_dir: &Path, version: Option<&str>) -> Result<(), String> {
+    let path = profile_dir.join(PIN_FILE);
+    let Some(version) = version else {
+        let _ = fs::remove_file(path);
+        return Ok(());
+    };
+    if !is_version(version) {
+        return Err(format!("{version:?} is not a Roblox version"));
+    }
+    fs::create_dir_all(profile_dir).and_then(|_| fs::write(path, version)).map_err(|e| e.to_string())
+}
+
+/// Versions in the shared build store, oldest first (by number, not text).
+pub fn builds(store: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(store) else { return Vec::new() };
+    let mut found: Vec<String> = entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|name| is_version(name))
+        .collect();
+    found.sort_by_key(|v| v.split('.').map(|n| n.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>());
+    found
+}
+
+/// Merge the managed FastFlag profile into the profile's flags.json; the user's own keys survive.
+pub fn apply_flags(
+    profile_dir: &Path,
+    flag_profiles: &Path,
+    graphics_profile: &str,
+    events: &Events,
+) -> std::io::Result<()> {
+    fs::create_dir_all(profile_dir)?;
+    let path = profile_dir.join("flags.json");
+    let mut current = match fs::read_to_string(&path) {
+        Ok(text) if text.trim().is_empty() => Map::new(),
+        Ok(text) => match serde_json::from_str::<Map<String, Value>>(&text) {
+            Ok(map) => map,
+            Err(_) => {
+                events.add("flags.unreadable", json!({"path": path.display().to_string()}));
+                return Ok(());
+            }
+        },
+        Err(_) => Map::new(),
+    };
+    let state_path = profile_dir.join(".beehive-managed-flags.json");
+    let previous: Vec<String> =
+        fs::read_to_string(&state_path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    for key in &previous {
+        current.remove(key);
+    }
+    let managed: Map<String, Value> = fs::read_to_string(flag_profiles.join(format!("flags.{graphics_profile}.json")))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    let mut keys: Vec<&String> = managed.keys().collect();
+    keys.sort();
+    let state = serde_json::to_vec(&keys)?;
+    current.extend(managed);
+    // serde_json's Map is sorted by key, like the Python hub's sort_keys
+    write_atomic(&path, &serde_json::to_vec_pretty(&current)?)?;
+    fs::write(state_path, state)
+}
+
+/// Hide Cordial's title bar in its own settings file.
+///
+/// CORDIAL_TITLE_BAR=hidden only sets the start: Cordial's launcher then pushes
+/// shell.json's choice into the running game, and its default puts a 46 px bar
+/// back over the game, so the game no longer fills the desktop the macro reads.
+pub fn apply_shell_settings(config_dir: &Path) -> std::io::Result<()> {
+    let path = config_dir.join("cordial/shell.json");
+    fs::create_dir_all(config_dir.join("cordial"))?;
+    let mut current: Map<String, Value> =
+        fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    if current.get("title_bar").and_then(Value::as_str) == Some("hidden") {
+        return Ok(());
+    }
+    current.insert("title_bar".into(), "hidden".into());
+    write_atomic(&path, &serde_json::to_vec_pretty(&current)?)
+}
+
+// ---- the engine's log ----
+
+/// The engine's log files under a profile (`**/appData/logs/*`), with when each was last written.
+pub fn engine_logs(profile_dir: &Path) -> Vec<(PathBuf, SystemTime)> {
+    let mut found = Vec::new();
+    let mut stack = vec![profile_dir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        let in_logs = dir.file_name().is_some_and(|n| n == "logs")
+            && dir.parent().and_then(Path::file_name).is_some_and(|n| n == "appData");
+        for entry in entries.flatten() {
+            let Ok(meta) = entry.metadata() else { continue }; // DirEntry::metadata does not follow links
+            if meta.is_dir() {
+                stack.push(entry.path());
+            } else if meta.is_file() && in_logs {
+                found.push((entry.path(), meta.modified().unwrap_or(SystemTime::UNIX_EPOCH)));
+            }
+        }
+    }
+    found
+}
+
+fn newest_log(profile_dir: &Path, since: SystemTime) -> Option<PathBuf> {
+    engine_logs(profile_dir).into_iter().filter(|(_, t)| *t >= since).max_by_key(|(_, t)| *t).map(|(p, _)| p)
+}
+
+/// Whether the engine's log for the start at `since` says a game finished loading. `None`: no log yet.
+/// Blocking (reads a file).
+pub fn game_loaded(profile_dir: &Path, since: SystemTime) -> Option<bool> {
+    static LOADED: LazyLock<regex_lite::Regex> = LazyLock::new(|| Regex::new(r"onGameLoaded: placeId:[1-9]").unwrap());
+    let newest = newest_log(profile_dir, since)?;
+    let bytes = read_head(&newest, 4 * 1024 * 1024).unwrap_or_default();
+    Some(LOADED.is_match(&String::from_utf8_lossy(&bytes)))
+}
+
+/// The last lines of the newest log the engine wrote for this profile. Blocking (reads a file).
+pub fn game_log_tail(profile_dir: &Path, limit: usize) -> Vec<String> {
+    let Some(newest) = newest_log(profile_dir, SystemTime::UNIX_EPOCH) else {
+        return vec!["(the game has not written a log yet)".into()];
+    };
+    let bytes = read_tail(&newest, 256 * 1024).unwrap_or_default();
+    let text = String::from_utf8_lossy(&bytes);
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(limit)..].iter().map(|l| l.to_string()).collect()
+}
+
+fn read_head(path: &Path, max: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    fs::File::open(path)?.take(max).read_to_end(&mut out)?;
+    Ok(out)
+}
+
+fn read_tail(path: &Path, max: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = fs::File::open(path)?;
+    let size = file.metadata()?.len();
+    file.seek(SeekFrom::Start(size.saturating_sub(max)))?;
+    let mut out = Vec::new();
+    file.read_to_end(&mut out)?;
+    Ok(out)
+}
+
+// ---- the process ----
+
+/// The few lines Cordial prints that change what BeeHive should do.
+pub fn watch_line(text: &str) -> Option<Halt> {
+    let lowered = text.to_lowercase();
+    if lowered.contains("there is no roblox build to run") {
+        return Some(Halt { problem: "no_build", reason: "Roblox is not downloaded yet" });
+    }
+    if lowered.contains("load failed") && lowered.contains("cannot locate symbol") {
+        // this Roblox build needs a newer Cordial; restarting the same build can't help
+        return Some(Halt { problem: "incompatible", reason: "this Roblox version is newer than BeeHive supports" });
+    }
+    None
+}
+
+/// One command to Cordial's dev control socket. Its reply line, or `None` when the game is not there.
+pub async fn devctl(path: &Path, line: &str, timeout: Duration) -> Option<String> {
+    let exchange = async {
+        let mut stream = UnixStream::connect(path).await.ok()?;
+        stream.write_all(format!("{line}\n").as_bytes()).await.ok()?;
+        let mut reader = BufReader::new(stream);
+        read_line_capped(&mut reader, 4096).await.ok().flatten()
+    };
+    // one deadline for connecting and one for the answer, as the Python hub had
+    tokio::time::timeout(timeout * 2, exchange).await.ok().flatten().map(|l| l.trim().to_string())
+}
+
+// ---- the runtime control socket ----
+
+#[derive(Default)]
+struct Game {
+    info: Map<String, Value>,
+    /// Counts every game joined, so a join request can tell when it landed.
+    joins: u64,
+}
+
+/// Game events from Cordial's runtime control socket, `<profile>/runtime/<session>/ctl.sock`.
+///
+/// A new controller supersedes the launcher's connection; that is fine here,
+/// because the hub owns starting and stopping the client.
+pub struct RuntimeControl {
+    profile_dir: PathBuf,
+    events: Arc<Events>,
+    cordial: Arc<Managed>,
+    game: Mutex<Game>,
+    task: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl RuntimeControl {
+    pub fn new(profile_dir: PathBuf, events: Arc<Events>, cordial: Arc<Managed>) -> Arc<RuntimeControl> {
+        Arc::new(RuntimeControl { profile_dir, events, cordial, game: Mutex::default(), task: Mutex::default() })
+    }
+
+    pub fn watch(self: &Arc<Self>) {
+        let mut task = lock(&self.task);
+        if task.as_ref().is_none_or(JoinHandle::is_finished) {
+            *task = Some(tokio::spawn(Arc::clone(self).run()));
+        }
+    }
+
+    pub fn forget(&self) {
+        lock(&self.game).info.clear();
+    }
+
+    pub fn game(&self) -> Map<String, Value> {
+        lock(&self.game).info.clone()
+    }
+
+    pub fn in_game(&self) -> bool {
+        lock(&self.game).info.get("in_game").and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    pub fn joins(&self) -> u64 {
+        lock(&self.game).joins
+    }
+
+    fn socket(&self) -> Option<PathBuf> {
+        let entries = fs::read_dir(self.profile_dir.join("runtime")).ok()?;
+        entries
+            .flatten()
+            .map(|e| e.path().join("ctl.sock"))
+            .filter_map(|p| fs::metadata(&p).and_then(|m| m.modified()).ok().map(|t| (p, t)))
+            .max_by_key(|(_, t)| *t)
+            .map(|(p, _)| p)
+    }
+
+    async fn run(self: Arc<Self>) {
+        while self.cordial.want() {
+            match self.socket().filter(|_| self.cordial.running()) {
+                None => tokio::time::sleep(Duration::from_secs(2)).await,
+                Some(path) => {
+                    if let Err(e) = self.session(&path).await {
+                        tracing::debug!("control socket {}: {e}", path.display());
+                    }
+                    tokio::time::sleep(Duration::from_secs(3)).await;
+                }
+            }
+        }
+    }
+
+    async fn session(&self, path: &Path) -> std::io::Result<()> {
+        let stream = UnixStream::connect(path).await?;
+        let (read, mut write) = stream.into_split();
+        let session = path.parent().and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned());
+        let hello = json!({"id": 1, "m": "hello", "p": {
+            "protocol": {"major": 1, "minor": 0}, "cordial": "beehive",
+            "session": session, "reattach": true,
+            "caps": {"lifecycle": 1, "events.core": 1, "state": 1},
+        }});
+        write.write_all(format!("{hello}\n{}\n", json!({"id": 2, "m": "state.get"})).as_bytes()).await?;
+        let mut reader = BufReader::with_capacity(70_000, read);
+        while self.cordial.running() {
+            let Some(line) = read_line_capped(&mut reader, 70_000).await? else { return Ok(()) };
+            let msg: Value = serde_json::from_str(&line)?;
+            let ok = msg.get("ok").and_then(Value::as_bool).unwrap_or(false);
+            let p = msg.get("p").cloned().unwrap_or(Value::Null);
+            match (msg.get("id").and_then(Value::as_i64), msg.get("ev").and_then(Value::as_str)) {
+                (Some(1), _) if ok => {
+                    let version = p.pointer("/client/version").cloned().unwrap_or(Value::Null);
+                    lock(&self.game).info.insert("client_version".into(), version);
+                }
+                (Some(2), _) if ok => {
+                    self.apply("game.joined", &p["game_joined"]);
+                    self.apply("session.state", &p["session_state"]);
+                    self.apply("engine.version", &p["engine_version"]);
+                }
+                (_, Some(event)) => {
+                    self.apply(event, &p);
+                    if event == "bye" {
+                        return Ok(());
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    pub fn apply(&self, event: &str, p: &Value) {
+        let empty = match p {
+            Value::Null => true,
+            Value::Object(m) => m.is_empty(),
+            _ => false,
+        };
+        if empty {
+            return;
+        }
+        let field = |k: &str| p.get(k).cloned().unwrap_or(Value::Null);
+        let mut game = lock(&self.game);
+        match event {
+            "game.joined" => {
+                game.joins += 1;
+                game.info.insert("in_game".into(), true.into());
+                game.info.insert("place_id".into(), field("place_id"));
+                game.info.insert("job_id".into(), field("job_id"));
+                game.info.insert("joined_at".into(), field("at"));
+                drop(game);
+                self.events.add("game.joined", json!({"place_id": field("place_id")}));
+            }
+            "game.left" => {
+                game.info.insert("in_game".into(), false.into());
+                game.info.insert("left_at".into(), field("at"));
+                drop(game);
+                self.events.add("game.left", Value::Null);
+            }
+            "session.state" => {
+                game.info.insert("signed_in".into(), field("signed_in"));
+                game.info.insert("user_id".into(), field("user_id"));
+            }
+            "engine.version" => {
+                game.info.insert("engine_version".into(), field("version"));
+            }
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_place_link_becomes_android_form() {
+        assert_eq!(
+            normalize_join_link("roblox://placeID=1537690962"),
+            Ok(("roblox://experiences/start?placeId=1537690962".into(), Some(1537690962)))
+        );
+    }
+
+    #[test]
+    fn server_and_private_links_keep_their_server() {
+        let (link, _) = normalize_join_link("roblox://placeID=1537690962&gameInstanceId=3f1c-ab_12").unwrap();
+        assert_eq!(link, "roblox://experiences/start?placeId=1537690962&gameInstanceId=3f1c-ab_12");
+        let (link, _) = normalize_join_link("roblox://placeID=1537690962&linkCode=12345678901234").unwrap();
+        assert!(link.contains("linkCode=12345678901234"));
+    }
+
+    #[test]
+    fn web_links_become_android_form() {
+        let link = "https://www.roblox.com/games/1537690962/Bee-Swarm-Simulator?privateServerLinkCode=abc123";
+        assert_eq!(
+            normalize_join_link(link).unwrap().0,
+            "roblox://experiences/start?placeId=1537690962&linkCode=abc123"
+        );
+        let share = normalize_join_link("https://www.roblox.com/share?code=abc&type=Server").unwrap();
+        assert_eq!(share, ("roblox://navigation/share_links?code=abc&type=Server".into(), None));
+    }
+
+    #[test]
+    fn share_links_pass_through() {
+        let link = "roblox://navigation/share_links?code=abcDEF123&type=Server";
+        assert_eq!(normalize_join_link(link), Ok((link.to_string(), None)));
+    }
+
+    #[test]
+    fn refuses_anything_else() {
+        for bad in [
+            "https://evil.example/",
+            "roblox://placeID=0",
+            "roblox://placeID=1&foo=bar",
+            "roblox://placeID=1;rm -rf /",
+            "roblox://placeID=1&gameInstanceId=a b",
+            "",
+            "roblox-player:1+launchmode:play",
+            "roblox://experiences/start?placeId=1&x=%00",
+            "roblox://placeID=1\nrm",
+        ] {
+            assert!(normalize_join_link(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn flags_merge_keeps_user_flags_and_replaces_managed_ones() {
+        let tmp = tempfile::tempdir().unwrap();
+        let flags = tmp.path();
+        fs::write(flags.join("flags.lean.json"), r#"{"FIntDebugForceMSAASamples": 0}"#).unwrap();
+        fs::write(flags.join("flags.aggressive.json"), r#"{"DFFlagDebugPauseVoxelizer": true}"#).unwrap();
+        let profile = flags.join("profile");
+        fs::create_dir(&profile).unwrap();
+        fs::write(profile.join("flags.json"), r#"{"MyOwnFlag": true}"#).unwrap();
+        let read = || serde_json::from_str::<Value>(&fs::read_to_string(profile.join("flags.json")).unwrap()).unwrap();
+        apply_flags(&profile, flags, "lean", &Events::default()).unwrap();
+        assert_eq!(read(), json!({"MyOwnFlag": true, "FIntDebugForceMSAASamples": 0}));
+        apply_flags(&profile, flags, "aggressive", &Events::default()).unwrap(); // the old managed keys go
+        assert_eq!(read(), json!({"MyOwnFlag": true, "DFFlagDebugPauseVoxelizer": true}));
+    }
+
+    #[test]
+    fn signed_in_means_a_saved_roblox_session() {
+        let tmp = tempfile::tempdir().unwrap();
+        let profile = tmp.path();
+        assert!(!signed_in(profile));
+        fs::write(profile.join("cookies"), "roblox.com\tRBXEventTrackerV2=1\n").unwrap();
+        assert!(!signed_in(profile));
+        fs::write(profile.join("cookies"), "roblox.com\t.ROBLOSECURITY=xyz\n").unwrap();
+        assert!(signed_in(profile));
+    }
+
+    #[test]
+    fn pins_are_versions_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let profile = tmp.path();
+        set_pin(profile, Some("2.748.0.1234")).unwrap();
+        assert_eq!(read_version(&profile.join(PIN_FILE)).as_deref(), Some("2.748.0.1234"));
+        assert!(set_pin(profile, Some("../../etc")).is_err());
+        set_pin(profile, None).unwrap();
+        assert_eq!(read_version(&profile.join(PIN_FILE)), None);
+    }
+
+    #[test]
+    fn builds_sort_by_version_not_text() {
+        let tmp = tempfile::tempdir().unwrap();
+        for v in ["2.748.0.9", "2.748.0.10", "2.701.1.5", ".fetching", "junk"] {
+            fs::create_dir(tmp.path().join(v)).unwrap();
+        }
+        assert_eq!(builds(tmp.path()), ["2.701.1.5", "2.748.0.9", "2.748.0.10"]);
+    }
+
+    #[test]
+    fn title_bar_is_hidden_in_cordials_own_settings_and_the_rest_kept() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("cordial/shell.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, r#"{"title_bar": "default", "theme": "dark"}"#).unwrap();
+        apply_shell_settings(tmp.path()).unwrap();
+        let saved: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved, json!({"title_bar": "hidden", "theme": "dark"}));
+    }
+
+    fn write_log(profile: &Path, text: &str, age: Duration) {
+        let logs = profile.join("data/files/appData/logs");
+        fs::create_dir_all(&logs).unwrap();
+        let path = logs.join(format!("Player_{}_last.log", fs::read_dir(&logs).unwrap().count()));
+        fs::write(&path, text).unwrap();
+        fs::File::options().write(true).open(&path).unwrap().set_modified(SystemTime::now() - age).unwrap();
+    }
+
+    #[test]
+    fn reads_whether_this_start_loaded_a_game() {
+        let tmp = tempfile::tempdir().unwrap();
+        let profile = tmp.path();
+        let start = SystemTime::now() - Duration::from_secs(60);
+        assert_eq!(game_loaded(profile, start), None);
+        write_log(profile, "onGameLoaded: placeId:1537690962.\n", Duration::from_secs(600)); // an earlier start's
+        assert_eq!(game_loaded(profile, start), None);
+        write_log(profile, "onGameLoaded: placeId:0.\n! Joining game\nisDeeplinkToGame:false.\n", Duration::ZERO);
+        assert_eq!(game_loaded(profile, start), Some(false)); // placeId 0 is the app shell, not the game
+        std::thread::sleep(Duration::from_millis(20));
+        write_log(profile, "onGameLoaded: placeId:0.\nonGameLoaded: placeId:1537690962.\n", Duration::ZERO);
+        assert_eq!(game_loaded(profile, start), Some(true));
+    }
+
+    #[test]
+    fn shows_the_newest_engine_log() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(game_log_tail(tmp.path(), 10), ["(the game has not written a log yet)"]);
+        let logs = tmp.path().join("engine/files/appData/logs");
+        fs::create_dir_all(&logs).unwrap();
+        fs::write(logs.join("old.log"), "old\n").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(logs.join("old.log"))
+            .unwrap()
+            .set_modified(SystemTime::UNIX_EPOCH)
+            .unwrap();
+        fs::write(logs.join("new.log"), "a\nb\nwaiting for place\n").unwrap();
+        assert_eq!(game_log_tail(tmp.path(), 2), ["b", "waiting for place"]);
+    }
+
+    #[test]
+    fn cordial_lines_that_stop_restarts() {
+        assert_eq!(watch_line("ERROR: There is no Roblox build to run").map(|h| h.problem), Some("no_build"));
+        assert_eq!(
+            watch_line("LOAD FAILED libroblox.so: cannot locate symbol \"x\"").map(|h| h.problem),
+            Some("incompatible")
+        );
+        assert_eq!(watch_line("starting"), None);
+    }
+}

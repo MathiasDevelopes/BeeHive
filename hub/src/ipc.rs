@@ -1,0 +1,122 @@
+//! The macro's side of the hub: a 0600 Unix socket (hub.sock) in the account's run
+//! directory. Only the macro gets the per-start token it must send. It asks the hub
+//! to start, stop or move the game, and passes on messages for the dashboard.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::sync::{Arc, Weak};
+
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::StatusCode;
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use axum::{Json, Router};
+use serde_json::{Value, json};
+use tokio::net::UnixListener;
+use tokio::task::AbortHandle;
+
+use crate::account::Account;
+use crate::cordial::normalize_join_link;
+use crate::util::same_secret;
+
+type Shared = Weak<Account>;
+
+/// Listen on the account's hub.sock. The task ends when the returned handle is aborted.
+pub async fn serve(account: &Arc<Account>) -> std::io::Result<AbortHandle> {
+    let path = account.fuzzy.hub_socket.clone();
+    let _ = fs::remove_file(&path);
+    let listener = UnixListener::bind(&path)?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+    let app = router(Arc::downgrade(account));
+    let task = tokio::spawn(async move {
+        if let Err(e) = axum::serve(listener, app).await {
+            tracing::warn!("hub socket {}: {e}", path.display());
+        }
+    });
+    Ok(task.abort_handle())
+}
+
+pub fn router(account: Shared) -> Router {
+    Router::new()
+        .route("/local/client/join", post(join))
+        .route("/local/client/start", post(start))
+        .route("/local/client/stop", post(stop))
+        .route("/local/event", post(event))
+        .layer(middleware::from_fn_with_state(account.clone(), check_token))
+        .layer(DefaultBodyLimit::max(64 * 1024))
+        .with_state(account)
+}
+
+fn reply(status: StatusCode, body: Value) -> Response {
+    (status, Json(body)).into_response()
+}
+
+async fn check_token(State(account): State<Shared>, request: Request, next: Next) -> Response {
+    let Some(account) = account.upgrade() else {
+        return reply(StatusCode::SERVICE_UNAVAILABLE, json!({"ok": false, "error": "the account is gone"}));
+    };
+    let sent = request.headers().get("X-Beehive-Local-Token").and_then(|v| v.to_str().ok()).unwrap_or("");
+    if !same_secret(sent, &account.ipc_token) {
+        return reply(StatusCode::UNAUTHORIZED, json!({"ok": false, "error": "unauthorized"}));
+    }
+    next.run(request).await
+}
+
+/// The JSON object the macro sent, or an empty one.
+fn object(body: &[u8]) -> Value {
+    match serde_json::from_slice(body) {
+        Ok(value @ Value::Object(_)) => value,
+        _ => json!({}),
+    }
+}
+
+fn text(body: &Value, key: &str, max: usize) -> String {
+    let value = match &body[key] {
+        Value::String(s) => s.clone(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    };
+    value.chars().take(max).collect()
+}
+
+async fn join(State(account): State<Shared>, body: axum::body::Bytes) -> Response {
+    let Some(account) = account.upgrade() else { return StatusCode::SERVICE_UNAVAILABLE.into_response() };
+    let body = object(&body);
+    match normalize_join_link(&text(&body, "link", 2048)) {
+        Ok((link, _)) => {
+            account.join(&link, "macro").await;
+            reply(StatusCode::OK, json!({"ok": true}))
+        }
+        Err(error) => {
+            account.events.add("roblox.join_refused", json!({"error": error}));
+            reply(StatusCode::BAD_REQUEST, json!({"ok": false, "error": error}))
+        }
+    }
+}
+
+async fn start(State(account): State<Shared>) -> Response {
+    if let Some(account) = account.upgrade() {
+        account.release_game();
+    }
+    reply(StatusCode::OK, json!({"ok": true}))
+}
+
+async fn stop(State(account): State<Shared>) -> Response {
+    if let Some(account) = account.upgrade() {
+        account.hold_game().await;
+    }
+    reply(StatusCode::OK, json!({"ok": true}))
+}
+
+async fn event(State(account): State<Shared>, body: axum::body::Bytes) -> Response {
+    if let Some(account) = account.upgrade() {
+        let body = object(&body);
+        let kind = match text(&body, "kind", 64) {
+            k if k.is_empty() => "macro.event".to_string(),
+            k => k,
+        };
+        account.events.add(&kind, json!({"title": text(&body, "title", 200), "text": text(&body, "text", 2000)}));
+    }
+    reply(StatusCode::OK, json!({"ok": true}))
+}
