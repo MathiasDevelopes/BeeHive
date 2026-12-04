@@ -225,13 +225,36 @@ fn newest_log(profile_dir: &Path, since: SystemTime) -> Option<PathBuf> {
     engine_logs(profile_dir).into_iter().filter(|(_, t)| *t >= since).max_by_key(|(_, t)| *t).map(|(p, _)| p)
 }
 
-/// Whether the engine's log for the start at `since` says a game finished loading. `None`: no log yet.
+/// How far the start at `since` got, by the engine's own log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Load {
+    /// The engine has not written a log for this start yet.
+    NoLog,
+    /// No game has loaded yet.
+    Loading,
+    /// A game finished loading (the app shell's own "game" is place 0, not a game).
+    Loaded,
+    /// The engine tore its own join down: the client will sit on "Joining server" forever.
+    ///
+    /// On some cold starts the engine joins from its home screen before Cordial has started the
+    /// app shell; starting the shell then finalizes that join halfway ("Forcing finalize experience
+    /// coordinator") and the client disconnects itself (DisconnectClientInitiated).
+    Dropped,
+}
+
 /// Blocking (reads a file).
-pub fn game_loaded(profile_dir: &Path, since: SystemTime) -> Option<bool> {
-    static LOADED: LazyLock<regex_lite::Regex> = LazyLock::new(|| Regex::new(r"onGameLoaded: placeId:[1-9]").unwrap());
-    let newest = newest_log(profile_dir, since)?;
+pub fn game_load(profile_dir: &Path, since: SystemTime) -> Load {
+    static LOADED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"onGameLoaded: placeId:[1-9]").unwrap());
+    let Some(newest) = newest_log(profile_dir, since) else { return Load::NoLog };
     let bytes = read_head(&newest, 4 * 1024 * 1024).unwrap_or_default();
-    Some(LOADED.is_match(&String::from_utf8_lossy(&bytes)))
+    let log = String::from_utf8_lossy(&bytes);
+    if LOADED.is_match(&log) {
+        Load::Loaded
+    } else if log.contains("Forcing finalize experience coordinator") && log.contains("DisconnectClientInitiated") {
+        Load::Dropped
+    } else {
+        Load::Loading
+    }
 }
 
 /// The last lines of the newest log the engine wrote for this profile. Blocking (reads a file).
@@ -440,7 +463,7 @@ impl RuntimeControl {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -559,19 +582,31 @@ mod tests {
         fs::File::options().write(true).open(&path).unwrap().set_modified(SystemTime::now() - age).unwrap();
     }
 
+    /// The lines of a join the engine dropped itself, from a live log (2026-12-04).
+    pub const DROPPED_JOIN: &str = "\
+[FLog::SingleSurfaceApp] Forcing finalize experience coordinator with state 1
+[DFLog::NetworkClient] Client:Disconnect
+[FLog::Network] Sending disconnect with reason: 1
+[DFLog::RbxTransportDummyClient] Disconnected from server for reason: Player: 285 (DisconnectClientInitiated)
+[FLog::DataModelBindings] onGameLoaded: placeId:0.
+";
+
     #[test]
     fn reads_whether_this_start_loaded_a_game() {
         let tmp = tempfile::tempdir().unwrap();
         let profile = tmp.path();
         let start = SystemTime::now() - Duration::from_secs(60);
-        assert_eq!(game_loaded(profile, start), None);
+        assert_eq!(game_load(profile, start), Load::NoLog);
         write_log(profile, "onGameLoaded: placeId:1537690962.\n", Duration::from_secs(600)); // an earlier start's
-        assert_eq!(game_loaded(profile, start), None);
+        assert_eq!(game_load(profile, start), Load::NoLog);
         write_log(profile, "onGameLoaded: placeId:0.\n! Joining game\nisDeeplinkToGame:false.\n", Duration::ZERO);
-        assert_eq!(game_loaded(profile, start), Some(false)); // placeId 0 is the app shell, not the game
+        assert_eq!(game_load(profile, start), Load::Loading); // placeId 0 is the app shell, not the game
+        std::thread::sleep(Duration::from_millis(20));
+        write_log(profile, DROPPED_JOIN, Duration::ZERO);
+        assert_eq!(game_load(profile, start), Load::Dropped);
         std::thread::sleep(Duration::from_millis(20));
         write_log(profile, "onGameLoaded: placeId:0.\nonGameLoaded: placeId:1537690962.\n", Duration::ZERO);
-        assert_eq!(game_loaded(profile, start), Some(true));
+        assert_eq!(game_load(profile, start), Load::Loaded);
     }
 
     #[test]
