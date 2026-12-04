@@ -25,7 +25,7 @@ COMPOSE_FILE=compose.yaml:compose.gpu.yaml
 RENDER_GID=989
 ```
 
-For NVIDIA, use `COMPOSE_FILE=compose.yaml:examples/compose.nvidia.yaml`. `RENDER_GID` is the output of `getent group render | cut -d: -f3`.
+For NVIDIA, use `COMPOSE_FILE=compose.yaml:compose.nvidia.yaml`. `RENDER_GID` is the output of `getent group render | cut -d: -f3`.
 
 To build the image from this checkout instead of pulling it: `docker compose up -d --build` (takes a while the first time).
 
@@ -39,7 +39,7 @@ To build the image from this checkout instead of pulling it: `docker compose up 
 ## Requirements
 
 * x86-64 Linux with Docker.
-* A GPU (Intel or AMD; NVIDIA: `examples/compose.nvidia.yaml`) is strongly recommended. Without one, Roblox renders on the CPU and takes about 4 cores per account.
+* A GPU (Intel or AMD; NVIDIA: `compose.nvidia.yaml`) is strongly recommended. Without one, Roblox renders on the CPU and takes about 4 cores per account.
 * About 2 GB of memory per account.
 
 ## Updates

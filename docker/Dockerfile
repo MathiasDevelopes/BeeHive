@@ -262,7 +262,7 @@ COPY --from=fuzzy-src /src/fuzzy/LICENSE /opt/beehive/web/static/macro/icons/LIC
 COPY --from=web /out/novnc /opt/beehive/web/static/novnc
 COPY --from=web /out/vendor /opt/beehive/web/static/vendor
 COPY hub/config/cordial/ /etc/beehive/cordial/
-# NVIDIA only (examples/compose.nvidia.yaml): register the driver the toolkit mounts in; see docker/nvidia/README
+# NVIDIA only (compose.nvidia.yaml): register the driver the toolkit mounts in; see docker/nvidia/README
 COPY docker/nvidia/ /usr/share/beehive/nvidia/
 RUN mkdir -p /usr/share/beehive/nvidia/gbm \
  && ln -s /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.1 /usr/share/beehive/nvidia/gbm/nvidia-drm_gbm.so
