@@ -146,7 +146,14 @@ RUN --mount=type=secret,id=build_ca,required=false \
  && python -m venv /opt/beehive/venv \
  && /opt/beehive/venv/bin/pip install --no-compile --prefer-binary -r /tmp/requirements.txt \
  && /opt/beehive/venv/bin/pip install --no-compile --no-deps "rapidocr-onnxruntime==${RAPIDOCR_VERSION}" \
- && /opt/beehive/venv/bin/python -c "import aiohttp, argon2, cv2, numpy, eel, rapidocr_onnxruntime, onnxruntime; print('venv ok')" \
+ && /opt/beehive/venv/bin/pip uninstall -y -q pip
+# Trim what nothing runs: the libraries' own test suites and the debug info in
+# modules compiled here. The bundled *.libs are left alone (stripping a library
+# that auditwheel patched can break it).
+RUN site=/opt/beehive/venv/lib/python3.12/site-packages \
+ && find "$site" -type d -name tests -prune -exec rm -rf {} + \
+ && find "$site" -name '*.so*' -type f -not -path '*.libs/*' -exec strip --strip-debug {} + \
+ && /opt/beehive/venv/bin/python -c "import aiohttp, argon2, cv2, numpy, eel, gevent, rapidocr_onnxruntime, onnxruntime, shapely, pyclipper; print('venv ok')" \
  && find /opt -name '__pycache__' -prune -exec rm -rf {} +
 
 # ---- the UI's vendored files: noVNC and Preact + htm --------------------------
