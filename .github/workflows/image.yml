@@ -16,11 +16,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install aiohttp==3.11.18 argon2-cffi==23.1.0 pillow==11.3.0
-      - run: python -m compileall -q hub && python -m unittest discover -s tests -v
+      # hub/rust-toolchain.toml pins the Rust version; rustup installs it on first use
+      - name: hub
+        working-directory: hub
+        run: cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
       - run: scripts/patches.sh fuzzy check && scripts/patches.sh cordial check
 
   image:
