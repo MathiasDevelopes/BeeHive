@@ -33,6 +33,13 @@ ARG FUZZY_COMMIT=b84e55450a847a236a82701b2772abe84777e2ad
 # noVNC v1.6.0, for the live screen
 ARG NOVNC_REPO=https://github.com/novnc/noVNC.git
 ARG NOVNC_COMMIT=95aaf779f7e16c5c427c68ac56976c6ae1c080f5
+# wayvnc v0.9.1 with neatvnc v0.9.6 and aml v0.3.0, built without H.264 (see the vnc stage)
+ARG WAYVNC_REPO=https://github.com/any1/wayvnc.git
+ARG WAYVNC_COMMIT=e4ec935d29c0aa2de38d9c12dd30d682f83b91c2
+ARG NEATVNC_REPO=https://github.com/any1/neatvnc.git
+ARG NEATVNC_COMMIT=3295c11b934a83dbcb44beabf3f21a8b885a2d11
+ARG AML_REPO=https://github.com/any1/aml.git
+ARG AML_COMMIT=b83f3576ce4187d9285f06e9066ef43a691464d4
 # Preact + hooks + htm in one ES module (htm/preact/standalone)
 ARG HTM_VERSION=3.1.1
 ARG HTM_SHA512=983Vyg8NwUE7JkZ6NmOqpCZ+sh1bKv2iYTlUkzlWmA5JD2acKoxd4KVxbMmxX/85mtfdnDmTFoNKcg5DGAvxNQ==
@@ -156,6 +163,41 @@ RUN site=/opt/beehive/venv/lib/python3.12/site-packages \
  && /opt/beehive/venv/bin/python -c "import aiohttp, argon2, cv2, numpy, eel, gevent, rapidocr_onnxruntime, onnxruntime, shapely, pyclipper; print('venv ok')" \
  && find /opt -name '__pycache__' -prune -exec rm -rf {} +
 
+# ---- wayvnc for the live screen, without H.264 ------------------------------
+# Debian's neatvnc is built with its H.264 encoder, which links ffmpeg's codecs and
+# filters (and through them speech synthesis, DVD and Blu-ray libraries): 75 MB the
+# live screen never uses. Build wayvnc with neatvnc and aml as subprojects, H.264 off.
+FROM ${PYTHON_IMAGE} AS vnc
+ARG WAYVNC_REPO
+ARG WAYVNC_COMMIT
+ARG NEATVNC_REPO
+ARG NEATVNC_COMMIT
+ARG AML_REPO
+ARG AML_COMMIT
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    . /usr/local/lib/beehive/netenv.sh \
+ && rm -f /etc/apt/apt.conf.d/docker-clean \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+      gcc libc6-dev meson ninja-build pkg-config wayland-protocols libwayland-bin \
+      libwayland-dev libxkbcommon-dev libpixman-1-dev libdrm-dev libgbm-dev \
+      libjansson-dev libpam0g-dev libgnutls28-dev nettle-dev libgmp-dev \
+      libturbojpeg0-dev zlib1g-dev
+ADD --keep-git-dir=false ${WAYVNC_REPO}#${WAYVNC_COMMIT} /src/wayvnc
+ADD --keep-git-dir=false ${NEATVNC_REPO}#${NEATVNC_COMMIT} /src/wayvnc/subprojects/neatvnc
+ADD --keep-git-dir=false ${AML_REPO}#${AML_COMMIT} /src/wayvnc/subprojects/aml
+WORKDIR /src/wayvnc
+RUN meson setup build --buildtype=release --prefix=/usr --libdir=lib/x86_64-linux-gnu \
+      -Dneatvnc:h264=disabled -Dneatvnc:examples=false -Dneatvnc:benchmarks=false -Dneatvnc:tests=false \
+      -Dman-pages=disabled -Dtests=false \
+ && meson install -C build --destdir /out/root --strip \
+ && rm -rf /out/root/usr/include /out/root/usr/lib/x86_64-linux-gnu/pkgconfig /out/root/usr/share \
+ && ! LD_LIBRARY_PATH=/out/root/usr/lib/x86_64-linux-gnu ldd /out/root/usr/bin/wayvnc | grep -E 'libav|not found'
+
 # ---- the UI's vendored files: noVNC and Preact + htm --------------------------
 FROM ${PYTHON_IMAGE} AS web
 ARG NOVNC_REPO
@@ -193,7 +235,10 @@ RUN --mount=type=secret,id=build_ca,required=false \
       # rendering: Vulkan via lavapipe (software) or the host GPU when /dev/dri is passed in
       mesa-vulkan-drivers libgl1-mesa-dri libegl-mesa0 libgles2 libvulkan1 \
       # the per-account desktop, its live screen, and the macro's view of it
-      sway wayvnc grim \
+      sway grim \
+      # wayvnc's libraries (wayvnc itself is built in the vnc stage)
+      libjansson4 libpam0g libpixman-1-0 libgnutls30t64 libnettle8t64 libhogweed6t64 libgmp10 \
+      libturbojpeg0 libgbm1 libdrm2 libxkbcommon0 libwayland-client0 zlib1g \
       # a silent sound server per account: the engine's audio must start for a game to finish loading
       pulseaudio \
       # GTK and WebKit only need *a* session-bus package (none is started). The default one,
@@ -206,6 +251,7 @@ COPY --from=rust /out/cordial-run /usr/bin/cordial-run
 COPY --from=rust /out/beehive-fetch /usr/local/bin/beehive-fetch
 COPY --from=rust /out/beehive-seat /usr/local/bin/beehive-seat
 COPY --from=rust /out/beehive-capture /usr/local/bin/beehive-capture
+COPY --from=vnc /out/root/ /
 COPY --from=venv /opt/beehive/venv /opt/beehive/venv
 COPY --from=fuzzy-src /src/fuzzy /opt/fuzzy/app
 COPY hub/beehive /opt/beehive/beehive
