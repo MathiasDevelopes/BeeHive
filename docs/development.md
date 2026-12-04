@@ -2,16 +2,16 @@
 
 ## How it fits together
 
-One container. One Python process, the **hub**, owns everything and is the only
-thing with a port. Each account is a few child processes the hub starts and
-restarts (`procs.Managed`):
+One container. One Rust process, the **hub** (`hub/`, the `beehive` binary),
+owns everything and is the only thing with a port. Each account is a few child
+processes the hub starts and restarts (`procs::Managed`):
 
 ```
 browser ──:8080──▶ hub (hub/beehive)
-                    ├ web.py      dashboard, API, live screen relay, login
-                    ├ hub.py      accounts (/data/hub/accounts.json), live snapshot over SSE
-                    ├ roblox.py   runs beehive-fetch: Roblox build store shared by all accounts
-                    └ account.py  one per account:
+                    ├ web.rs      dashboard, API, live screen relay, login (auth.rs)
+                    ├ hub.rs      accounts (/data/hub/accounts.json), live snapshot over SSE
+                    ├ roblox.rs   runs beehive-fetch: Roblox build store shared by all accounts
+                    └ account.rs  one per account (cordial.rs, fuzzy.rs, ipc.rs):
                          desktop  sway, headless (GPU render node when /dev/dri is passed in)
                          roblox   Cordial: the launcher (sign-in) or --play (in the game)
                          macro    Fuzzy Macro, headless: macro.sock (hub → macro), hub.sock (macro → hub)
@@ -62,18 +62,32 @@ browser never reaches a process other than the hub.
 
 | Path | What |
 |---|---|
-| `hub/beehive/` | the hub (aiohttp, async throughout) |
+| `hub/src/` | the hub (Rust: tokio + axum, async on one thread); unit tests next to the code |
 | `hub/web/` | the dashboard: Preact + htm, no build step |
 | `hub/config/cordial/` | FastFlag profiles |
-| `fetch/` | `beehive-fetch`, Rust, on Cordial's own `cordial-update` crate |
+| `fetch/` | the Rust helpers: `beehive-fetch` (on Cordial's own `cordial-update` crate), `beehive-seat`, `beehive-capture` |
 | `patches/fuzzy/`, `patches/cordial/` | our changes to upstream, as `git format-patch` files |
 | `docker/Dockerfile` | the one image |
-| `tests/` | unit tests, no Docker or display needed |
+| `docker/macro/` | the macro's Python packages |
+| `scripts/` | the patch workflow, and `macro-layout.mjs` for the Macro tab |
+
+### Which language where
+
+* **Rust**: everything BeeHive itself runs: the hub and the helpers in `fetch/`.
+  They are two crates because the helpers build on Cordial's crates and need its
+  system libraries; the hub needs neither.
+* **Python**: only Fuzzy Macro, which is upstream code we patch and do not
+  rewrite. The hub talks to it over Unix sockets (JSON lines on `macro.sock`,
+  HTTP on `hub.sock`), never by importing it, so each macro is its own process
+  that can crash and restart alone.
+* **JavaScript**: the dashboard (Preact + htm in the browser), and
+  `scripts/macro-layout.mjs`, which runs Fuzzy's own page scripts to read how it
+  groups its settings.
 
 ## Commands
 
 ```bash
-just test                 # compile + unit tests (run before every commit)
+just test                 # fmt check, clippy, unit tests (run before every commit)
 just build                # the image. Behind a TLS proxy: BEEHIVE_BUILD_CA=... BEEHIVE_BUILD_NETWORK=host
 just up / down / logs
 just patch-setup fuzzy    # .work/fuzzy = upstream@pin + our patches as commits

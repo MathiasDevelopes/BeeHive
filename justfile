@@ -23,10 +23,9 @@ down:
 logs:
     docker compose logs -f --tail=200 beehive
 
-# compile and run the unit tests (no Docker or display needed)
+# check formatting and lints, and run the unit tests (no Docker or display needed)
 test:
-    python3 -m compileall -q hub
-    python3 -m unittest discover -s tests -v
+    cd hub && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
 
 # patches: clone upstream + apply our patches into .work/<project> for editing (fuzzy or cordial)
 patch-setup project:
