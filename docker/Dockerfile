@@ -30,7 +30,6 @@ ARG CORDIAL_SRC_REPO=https://github.com/luohoa97/cordial.git
 ARG CORDIAL_SRC_COMMIT=521f327460e8edbd49de2cb755f2b0e58eede1e3
 ARG FUZZY_REPO=https://github.com/Fuzzy-Team/Fuzzy-Macro.git
 ARG FUZZY_COMMIT=b84e55450a847a236a82701b2772abe84777e2ad
-ARG RAPIDOCR_VERSION=1.4.4
 # noVNC v1.6.0, for the live screen
 ARG NOVNC_REPO=https://github.com/novnc/noVNC.git
 ARG NOVNC_COMMIT=95aaf779f7e16c5c427c68ac56976c6ae1c080f5
@@ -130,7 +129,6 @@ RUN for p in /src/patches/*.patch; do \
 
 # ---- one Python environment (built with compilers, copied without them) -----
 FROM ${PYTHON_IMAGE} AS venv
-ARG RAPIDOCR_VERSION
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
 RUN --mount=type=secret,id=build_ca,required=false \
@@ -139,13 +137,13 @@ RUN --mount=type=secret,id=build_ca,required=false \
     . /usr/local/lib/beehive/netenv.sh \
  && rm -f /etc/apt/apt.conf.d/docker-clean \
  && apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev linux-libc-dev
-COPY hub/requirements.txt /tmp/requirements.txt
+COPY hub/requirements.txt hub/requirements-nodeps.txt /tmp/
 RUN --mount=type=secret,id=build_ca,required=false \
     --mount=type=cache,target=/root/.cache/pip \
     . /usr/local/lib/beehive/netenv.sh \
  && python -m venv /opt/beehive/venv \
  && /opt/beehive/venv/bin/pip install --no-compile --prefer-binary -r /tmp/requirements.txt \
- && /opt/beehive/venv/bin/pip install --no-compile --no-deps "rapidocr-onnxruntime==${RAPIDOCR_VERSION}" \
+ && /opt/beehive/venv/bin/pip install --no-compile --no-deps -r /tmp/requirements-nodeps.txt \
  && /opt/beehive/venv/bin/python -c "import aiohttp, argon2, cv2, numpy, eel, rapidocr_onnxruntime, onnxruntime; print('venv ok')" \
  && find /opt -name '__pycache__' -prune -exec rm -rf {} +
 # Trim what nothing runs here: pip (the image is read-only), the libraries' own
