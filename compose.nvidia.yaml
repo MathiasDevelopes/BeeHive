@@ -1,6 +1,6 @@
-# Roblox on an NVIDIA card:
+# Roblox on an NVIDIA card. Use this instead of compose.gpu.yaml, not with it.
 # Adds the GPU to compose.yaml; it does not work on its own. In .env:
-#   COMPOSE_FILE=compose.yaml:examples/compose.nvidia.yaml
+#   COMPOSE_FILE=compose.yaml:compose.nvidia.yaml
 #   RENDER_GID=<output of: getent group render | cut -d: -f3>
 #
 # Host needs: the NVIDIA Container Toolkit registered with Docker
