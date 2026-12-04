@@ -15,7 +15,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/app.py                            |  18 +-
  src/modules/controls/hotkeys.py               |   6 +-
  src/modules/controls/keyboard.py              |   9 +-
- src/modules/controls/linuxInput.py            | 181 ++++++++++++
+ src/modules/controls/linuxInput.py            | 181 ++++++++++
  src/modules/controls/mouse.py                 |  38 ++-
  src/modules/logging/log.py                    |   8 +-
  src/modules/macro/collectibles.py             |  13 +-
@@ -24,12 +24,12 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/macro/quests.py                   |   3 +-
  src/modules/macro/rejoin.py                   |  13 +-
  src/modules/misc/ai_gather_common.py          |   3 +
- src/modules/misc/appManager.py                |  47 +++-
+ src/modules/misc/appManager.py                |  47 ++-
  src/modules/misc/imageManipulation.py         |   3 +-
  src/modules/misc/messageBox.py                |  10 +
- src/modules/platformLinux.py                  | 261 ++++++++++++++++++
+ src/modules/platformLinux.py                  | 312 ++++++++++++++++++
  src/modules/reports/buffs.py                  |   3 +-
- src/modules/screen/screenData.py              |  54 ++--
+ src/modules/screen/screenData.py              |  54 +--
  src/modules/screen/screenshot.py              |  19 +-
  src/modules/screen/virtual_display.py         |   4 +
  src/modules/submacros/backpack.py             |   7 +-
@@ -38,7 +38,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/submacros/mutationRoller.py       |   6 +-
  src/modules/submacros/ssaRoller.py            |   6 +-
  src/modules/submacros/stream.py               |   9 +-
- 27 files changed, 686 insertions(+), 75 deletions(-)
+ 27 files changed, 737 insertions(+), 75 deletions(-)
  create mode 100644 src/modules/controls/linuxInput.py
  create mode 100644 src/modules/platformLinux.py
 
@@ -869,10 +869,10 @@ index e254b0de..36227da3 100644
      script = f'''
 diff --git a/src/modules/platformLinux.py b/src/modules/platformLinux.py
 new file mode 100644
-index 00000000..14850f60
+index 00000000..a963a2b8
 --- /dev/null
 +++ b/src/modules/platformLinux.py
-@@ -0,0 +1,261 @@
+@@ -0,0 +1,312 @@
 +"""Linux backend for Fuzzy Macro inside BeeHive.
 +
 +BeeHive runs Roblox (through Cordial) fullscreen on its own headless Wayland
@@ -986,14 +986,15 @@ index 00000000..14850f60
 +_useService = bool(CAPTURE_SOCKET)
 +
 +# The desktop picks the pixel layout (a wl_shm format: 0 and 1, else a DRM fourcc); a GPU desktop
-+# often picks another than a CPU one. Per format: bytes per pixel, and where blue, green and red are.
++# often picks another than a CPU one. Per format: bytes per pixel, where blue, green and red are,
++# and the matching Pillow raw mode (so a picture is decoded once, in C).
 +_LAYOUTS = {
-+    0: (4, (0, 1, 2)),           # ARGB8888: B G R A in memory
-+    1: (4, (0, 1, 2)),           # XRGB8888
-+    0x34324241: (4, (2, 1, 0)),  # ABGR8888 'AB24': R G B A
-+    0x34324258: (4, (2, 1, 0)),  # XBGR8888 'XB24'
-+    0x34324752: (3, (0, 1, 2)),  # RGB888 'RG24': B G R
-+    0x34324742: (3, (2, 1, 0)),  # BGR888 'BG24': R G B
++    0: (4, (0, 1, 2), "BGRX"),           # ARGB8888: B G R A in memory
++    1: (4, (0, 1, 2), "BGRX"),           # XRGB8888
++    0x34324241: (4, (2, 1, 0), "RGBX"),  # ABGR8888 'AB24': R G B A
++    0x34324258: (4, (2, 1, 0), "RGBX"),  # XBGR8888 'XB24'
++    0x34324752: (3, (0, 1, 2), "BGR"),   # RGB888 'RG24': B G R
++    0x34324742: (3, (2, 1, 0), "RGB"),   # BGR888 'BG24': R G B
 +}
 +
 +
@@ -1001,29 +1002,80 @@ index 00000000..14850f60
 +    pass
 +
 +
++class _Frame:
++    """A region as the capture service sent it, in a buffer the next picture on this thread reuses."""
++    __slots__ = ("dx", "dy", "w", "h", "stride", "layout", "yInvert", "data")
++
++
 +def grab(x, y, w, h):
 +    """The screen region as a BGRA array of shape (h, w, 4), like mss gives."""
-+    global _useService
 +    x, y, w, h = int(x), int(y), int(w), int(h)
-+    if _useService:
-+        try:
-+            return _grabFromService(x, y, w, h)
-+        except OSError:
-+            _capture.conn = None  # the service restarted or is not there: grim this once
-+        except _UnknownLayout as e:
-+            print(f"Screen capture: {e}; reading the screen with grim from now on")
-+            _useService = False
-+    return _grabWithGrim(x, y, w, h)
++    frame = _serviceFrame(x, y, w, h)
++    if frame is None:
++        rgb = _grimPixels(x, y, w, h)
++        bgra = np.empty(rgb.shape[:2] + (4,), dtype=np.uint8)
++        bgra[..., :3] = rgb[..., ::-1]
++        bgra[..., 3] = 255
++        return bgra
++    size, (b, g, r), _ = frame.layout
++    rows = np.frombuffer(frame.data, dtype=np.uint8, count=frame.stride * frame.h)
++    rows = rows.reshape(frame.h, frame.stride)[:, :frame.w * size].reshape(frame.h, frame.w, size)
++    if frame.yInvert:
++        rows = rows[::-1]
++    # Black where the region reaches past the screen's edge, as grim gives.
++    partial = (frame.w, frame.h) != (w, h)
++    bgra = np.zeros((h, w, 4), dtype=np.uint8) if partial else np.empty((h, w, 4), dtype=np.uint8)
++    inside = bgra[frame.dy:frame.dy + frame.h, frame.dx:frame.dx + frame.w]
++    if (size, b, g, r) == (4, 0, 1, 2):
++        inside[...] = rows  # already B G R x: one copy, then the alpha byte
++    else:
++        inside[..., 0], inside[..., 1], inside[..., 2] = rows[..., b], rows[..., g], rows[..., r]
++    bgra[..., 3] = 255
++    return bgra
 +
 +
-+def _grabFromService(x, y, w, h):
-+    """A region from BeeHive's capture service: raw pixels over the account's socket, no process per picture."""
++def grabImage(x, y, w, h):
++    """The screen region as an RGB Pillow image, decoded straight from the desktop's pixels."""
++    from PIL import Image
++    x, y, w, h = int(x), int(y), int(w), int(h)
++    frame = _serviceFrame(x, y, w, h)
++    if frame is None:
++        return Image.fromarray(_grimPixels(x, y, w, h))
++    _, _, rawmode = frame.layout
++    view = memoryview(frame.data)[:frame.stride * frame.h]
++    # frombytes copies, so the reused buffer can't change the picture afterwards
++    img = Image.frombytes("RGB", (frame.w, frame.h), view, "raw", rawmode, frame.stride, -1 if frame.yInvert else 1)
++    if (frame.w, frame.h) != (w, h):
++        full = Image.new("RGB", (w, h))
++        full.paste(img, (frame.dx, frame.dy))
++        img = full
++    return img
++
++
++def _serviceFrame(x, y, w, h):
++    """The region from the capture service, or None when grim has to read it."""
++    global _useService
++    if not _useService:
++        return None
++    try:
++        return _readFromService(x, y, w, h)
++    except OSError:
++        _capture.conn = None  # the service restarted or is not there: grim this once
++    except _UnknownLayout as e:
++        print(f"Screen capture: {e}; reading the screen with grim from now on")
++        _useService = False
++    return None
++
++
++def _readFromService(x, y, w, h):
++    """Raw pixels over the account's socket, no process per picture. The buffer is reused per thread."""
 +    conn = getattr(_capture, "conn", None)
 +    if conn is None:
 +        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 +        sock.settimeout(10)
 +        sock.connect(CAPTURE_SOCKET)
 +        conn = _capture.conn = sock.makefile("rwb")
++        _capture.buf = bytearray()
 +    conn.write(f"{x} {y} {w} {h}\n".encode())
 +    conn.flush()
 +    head = conn.readline().split()
@@ -1031,34 +1083,33 @@ index 00000000..14850f60
 +        raise ConnectionError("the capture service closed the connection")
 +    if head[0] != b"ok":
 +        raise CaptureError("cannot read the game's screen: " + b" ".join(head[1:]).decode(errors="replace"))
-+    dx, dy, cw, ch, stride, fmt, yInvert = (int(n) for n in head[1:])
-+    data = conn.read(stride * ch)
-+    if len(data) != stride * ch:
-+        raise ConnectionError("the capture service closed the connection")
++    frame = _Frame()
++    frame.dx, frame.dy, frame.w, frame.h, frame.stride, fmt, yInvert = (int(n) for n in head[1:])
++    frame.yInvert = bool(yInvert)
++    need = frame.stride * frame.h
++    if len(_capture.buf) < need:
++        _capture.buf = bytearray(need)
++    view = memoryview(_capture.buf)[:need]
++    got = 0
++    while got < need:
++        n = conn.readinto(view[got:])
++        if not n:
++            raise ConnectionError("the capture service closed the connection")
++        got += n
 +    if fmt not in _LAYOUTS:
 +        raise _UnknownLayout(f"the desktop sends pixel format {fmt:#x}, which is not handled")
-+    size, (b, g, r) = _LAYOUTS[fmt]
-+    rows = np.frombuffer(data, dtype=np.uint8).reshape(ch, stride)[:, :cw * size].reshape(ch, cw, size)
-+    if yInvert:
-+        rows = rows[::-1]
-+    # Black where the region reaches past the screen's edge, as grim gives.
-+    bgra = np.zeros((h, w, 4), dtype=np.uint8) if (cw, ch) != (w, h) else np.empty((h, w, 4), dtype=np.uint8)
-+    inside = bgra[dy:dy + ch, dx:dx + cw]
-+    inside[..., 0], inside[..., 1], inside[..., 2] = rows[..., b], rows[..., g], rows[..., r]
-+    bgra[..., 3] = 255
-+    return bgra
++    frame.layout = _LAYOUTS[fmt]
++    frame.data = _capture.buf
++    return frame
 +
 +
-+def _grabWithGrim(x, y, w, h):
++def _grimPixels(x, y, w, h):
 +    try:
 +        ppm = subprocess.run(["grim", "-t", "ppm", "-g", f"{x},{y} {w}x{h}", "-"],
 +                             capture_output=True, timeout=10, check=True).stdout
 +    except (OSError, subprocess.SubprocessError) as e:
 +        raise CaptureError(f"cannot read the game's screen: {e}") from e
-+    rgb = _ppmPixels(ppm)
-+    bgra = np.empty(rgb.shape[:2] + (4,), dtype=np.uint8)
-+    bgra[..., 0], bgra[..., 1], bgra[..., 2], bgra[..., 3] = rgb[..., 2], rgb[..., 1], rgb[..., 0], 255
-+    return bgra
++    return _ppmPixels(ppm)
 +
 +
 +def _ppmPixels(data):
@@ -1227,7 +1278,7 @@ index 022dd59d..31171a54 100644
      detected_resolution = f"{physical_w}x{physical_h}"
  
 diff --git a/src/modules/screen/screenshot.py b/src/modules/screen/screenshot.py
-index 96355d35..9deaf620 100644
+index 96355d35..a61f34da 100644
 --- a/src/modules/screen/screenshot.py
 +++ b/src/modules/screen/screenshot.py
 @@ -1,10 +1,14 @@
@@ -1264,7 +1315,7 @@ index 96355d35..9deaf620 100644
          if save: img.save(filename if filename else f"screen-{time.time()}.png")
          return img
 +    elif IS_LINUX:
-+        img = Image.fromarray(platformLinux.grab(x, y, w, h)[..., 2::-1])
++        img = platformLinux.grabImage(x, y, w, h)
 +        if save: img.save(filename if filename else f"screen-{time.time()}.png")
 +        return img
      else:
