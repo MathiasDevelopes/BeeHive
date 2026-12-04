@@ -189,6 +189,9 @@ RUN --mount=type=secret,id=build_ca,required=false \
       sway wayvnc grim \
       # a silent sound server per account: the engine's audio must start for a game to finish loading
       pulseaudio \
+      # GTK and WebKit only need *a* session-bus package (none is started). The default one,
+      # dbus-user-session, pulls in systemd; dbus-x11 satisfies the same dependency without it.
+      dbus-x11 \
       fonts-dejavu-core ca-certificates tini procps \
  && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/locale/*
 
