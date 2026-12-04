@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 13:57:32 +0000
+Subject: [PATCH] devctl: rel verb for motion with its delta
+
+Roblox turns the camera from mouse deltas while the right button is held.
+move can only report the difference of two absolute positions, which runs
+out at the canvas edge, so a macro turning the camera needs the delta given
+directly: rel <x> <y> <dx> <dy> calls pass_mouse_move_delta with the pointer
+staying at (x, y). Not yet checked against a live game.
+---
+ crates/cordial-runtime/src/devctl.rs | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/crates/cordial-runtime/src/devctl.rs b/crates/cordial-runtime/src/devctl.rs
+index bf51c5c..a68104c 100644
+--- a/crates/cordial-runtime/src/devctl.rs
++++ b/crates/cordial-runtime/src/devctl.rs
+@@ -50,6 +50,11 @@ use std::sync::{Mutex, OnceLock};
+ #[derive(Debug, Clone)]
+ pub enum Cmd {
+     Move { x: f32, y: f32 },
++    /// `rel <x> <y> <dx> <dy>`: motion with its delta given, the pointer
++    /// staying at (x, y). Roblox turns the camera from the delta while the
++    /// right button is held, and `move` can only ever report the difference
++    /// of two positions, which runs out at the edge of the canvas.
++    MoveBy { x: f32, y: f32, dx: f32, dy: f32 },
+     /// `padconnect <id> [type]`: announce a synthetic standard-layout pad.
+     PadConnect { id: i32, gamepad_type: Option<i32> },
+     /// `padaxis <id> <android-axis> <x> <y> <z>`: one raw
+@@ -358,6 +363,13 @@ fn handle(line: &str) -> String {
+             },
+             None => "err joinplace <placeId>".into(),
+         },
++        "rel" => match (num(it.next()), num(it.next()), num(it.next()), num(it.next())) {
++            (Some(x), Some(y), Some(dx), Some(dy)) => {
++                push(Cmd::MoveBy { x, y, dx, dy });
++                "ok".into()
++            }
++            _ => "err rel <x> <y> <dx> <dy>".into(),
++        },
+         "move" => match (num(it.next()), num(it.next())) {
+             (Some(x), Some(y)) => {
+                 push(Cmd::Move { x, y });
+@@ -760,6 +772,7 @@ pub fn apply_queued(handle: i64) {
+             // `cordial_click` -- and it costs the mouse arm nothing, which
+             // still sends exactly what it always sent.
+             Cmd::Move { x, y } => crate::android::input::script_move(handle, x, y, now_ms()),
++            Cmd::MoveBy { x, y, dx, dy } => crate::android::input::pass_mouse_move_delta(x, y, dx, dy),
+             Cmd::PadConnect { id, gamepad_type } => {
+                 crate::android::gamepad::synthetic_connect(id, gamepad_type)
+             }

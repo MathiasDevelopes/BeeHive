@@ -1,3 +1,3 @@
 # The Fuzzy Macro commit these patches apply to. Bump it with `just fuzzy-bump <sha>`.
 repo=https://github.com/Fuzzy-Team/Fuzzy-Macro.git
-commit=a3b92817238b55e85dc2dd8e4f0fc7873e3f4162
+commit=b84e55450a847a236a82701b2772abe84777e2ad

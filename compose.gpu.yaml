@@ -1,0 +1,12 @@
+# Roblox on the GPU (Intel or AMD, through Mesa). Strongly recommended: on the
+# CPU alone Roblox needs many cores per account.
+# Adds the GPU to compose.yaml; it does not work on its own. In .env:
+#   COMPOSE_FILE=compose.yaml:compose.gpu.yaml
+#   RENDER_GID=<output of: getent group render | cut -d: -f3>
+# NVIDIA: use examples/compose.nvidia.yaml instead of this file.
+services:
+  beehive:
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:?set RENDER_GID to the output of: getent group render | cut -d: -f3}"

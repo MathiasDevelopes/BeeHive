@@ -1,0 +1,5818 @@
+{
+ "categories": [
+  {
+   "id": "gather",
+   "pages": [
+    {
+     "name": "",
+     "groups": [
+      {
+       "title": "Gather Field",
+       "desc": "",
+       "settings": [
+        {
+         "id": "field_enable",
+         "title": "Enable Task",
+         "desc": "Enable gathering in this field",
+         "kind": "checkbox"
+        },
+        {
+         "id": "field",
+         "title": "Field",
+         "desc": "Which field to gather in",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "sunflower",
+           "label": "🌻 Sunflower"
+          },
+          {
+           "value": "dandelion",
+           "label": "🌼 Dandelion"
+          },
+          {
+           "value": "mushroom",
+           "label": "🍄 Mushroom"
+          },
+          {
+           "value": "blue flower",
+           "label": "🔷 Blue Flower"
+          },
+          {
+           "value": "clover",
+           "label": "🍀 Clover"
+          },
+          {
+           "value": "strawberry",
+           "label": "🍓 Strawberry"
+          },
+          {
+           "value": "spider",
+           "label": "🕸️ Spider"
+          },
+          {
+           "value": "bamboo",
+           "label": "🐼 Bamboo"
+          },
+          {
+           "value": "pineapple",
+           "label": "🍍 Pineapple"
+          },
+          {
+           "value": "stump",
+           "label": "🐌 Stump"
+          },
+          {
+           "value": "cactus",
+           "label": "🌵 Cactus"
+          },
+          {
+           "value": "pumpkin",
+           "label": "🎃 Pumpkin"
+          },
+          {
+           "value": "pine tree",
+           "label": "🌲 Pine Tree"
+          },
+          {
+           "value": "rose",
+           "label": "🌹 Rose"
+          },
+          {
+           "value": "mountain top",
+           "label": "⛰️ Mountain Top"
+          },
+          {
+           "value": "pepper",
+           "label": "🌶️ Pepper"
+          },
+          {
+           "value": "coconut",
+           "label": "🥥 Coconut"
+          },
+          {
+           "value": "hive hub",
+           "label": "🏠 Hive Hub"
+          }
+         ]
+        },
+        {
+         "id": "shift_lock",
+         "title": "Use Shift Lock",
+         "desc": "Enable shift lock switch when gathering",
+         "kind": "checkbox"
+        },
+        {
+         "id": "field_drift_compensation",
+         "title": "Field Drift Compensation",
+         "desc": "Move the player to the supreme saturator (non-AI) or sprinkler of choice (AI) between gather patterns",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Pattern",
+       "desc": "",
+       "settings": [
+        {
+         "id": "shape",
+         "title": "Shape",
+         "desc": "The movement pattern",
+         "kind": "dropdown",
+         "options": []
+        },
+        {
+         "id": "size",
+         "title": "Size",
+         "desc": "Affects each pattern differently. Generally affects the overall area covered by the pattern",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "xs",
+           "label": "XS"
+          },
+          {
+           "value": "s",
+           "label": "S"
+          },
+          {
+           "value": "m",
+           "label": "M"
+          },
+          {
+           "value": "l",
+           "label": "L"
+          },
+          {
+           "value": "xl",
+           "label": "XL"
+          }
+         ]
+        },
+        {
+         "id": "width",
+         "title": "Width",
+         "desc": "Affects each pattern differently. Generally affects the number of repetitions of each loop. For cornerx patterns, also affects the distance the macro travels to the corner",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          },
+          {
+           "value": 8,
+           "label": "8"
+          }
+         ]
+        },
+        {
+         "id": "invert_lr",
+         "title": "Invert Left/Right",
+         "desc": "Invert left and right of the pattern. Instead of going left, it will go right and vice versa",
+         "kind": "checkbox"
+        },
+        {
+         "id": "invert_fb",
+         "title": "Invert Forward/Back",
+         "desc": "Invert forwards and backwards of the pattern. Instead of going forwards, it will go backwards and vice versa",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Rotate Camera",
+       "desc": "Rotate camera before gathering",
+       "settings": [
+        {
+         "id": "turn",
+         "title": "Direction",
+         "desc": "Direction to turn the camera in. The starting direction varies from field to field",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "none",
+           "label": "None"
+          },
+          {
+           "value": "left",
+           "label": "Left"
+          },
+          {
+           "value": "right",
+           "label": "Right"
+          }
+         ]
+        },
+        {
+         "id": "turn_times",
+         "title": "Turn X times",
+         "desc": "Number of times to turn in a direction. Does nothing if direction is set to 'none'",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "title": "Gather Until",
+       "desc": "",
+       "settings": [
+        {
+         "id": "infinite_gather",
+         "title": "Infinite Gathering",
+         "desc": "Ignore the time and backpack limits and keep gathering until interrupted",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mins",
+         "title": "Mins",
+         "desc": "Maximum number of minutes to gather for",
+         "kind": "textbox",
+         "input": "float"
+        },
+        {
+         "id": "backpack",
+         "title": "Backpack%",
+         "desc": "Maximum backpack capacity to gather until. It is recommended not to set it to 100, use 95 instead",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "return",
+         "title": "Return To Hive",
+         "desc": "The method used to return to hive",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "reset",
+           "label": "💀 Reset"
+          },
+          {
+           "value": "walk",
+           "label": "👟 Walk"
+          },
+          {
+           "value": "rejoin",
+           "label": "🔄 Rejoin"
+          },
+          {
+           "value": "whirligig",
+           "label": "🌱 Whirligig"
+          }
+         ]
+        },
+        {
+         "id": "use_whirlwig_fallback",
+         "title": "Use Whirlwig Fallback",
+         "desc": "If walking fails to find the hive, attempt a whirligig before resetting",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Goo Settings",
+       "desc": "Use goo when gathering in this field",
+       "settings": [
+        {
+         "id": "goo",
+         "title": "Use Goo",
+         "desc": "Use goo to increase pollen collection rate when gathering in this field",
+         "kind": "checkbox"
+        },
+        {
+         "id": "goo_interval",
+         "title": "Goo Interval (seconds)",
+         "desc": "How often to use goo while gathering (minimum: 3 seconds, default: 3 seconds)",
+         "kind": "textbox",
+         "input": "int"
+        }
+       ]
+      },
+      {
+       "title": "Start location",
+       "desc": "Which part of the field the macro should start gathering in",
+       "settings": [
+        {
+         "id": "start_location",
+         "title": "Start Location",
+         "desc": "Area of the field to farm in",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "center",
+           "label": "Center"
+          },
+          {
+           "value": "upper right",
+           "label": "Upper Right"
+          },
+          {
+           "value": "right",
+           "label": "Right"
+          },
+          {
+           "value": "lower right",
+           "label": "Lower Right"
+          },
+          {
+           "value": "bottom",
+           "label": "Bottom"
+          },
+          {
+           "value": "lower left",
+           "label": "Lower Left"
+          },
+          {
+           "value": "left",
+           "label": "Left"
+          },
+          {
+           "value": "upper left",
+           "label": "Upper Left"
+          },
+          {
+           "value": "top",
+           "label": "Top"
+          }
+         ]
+        },
+        {
+         "id": "distance",
+         "title": "Distance",
+         "desc": "Distance to travel in the direction of the start location. Does nothing if start location is set to center",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          },
+          {
+           "value": 8,
+           "label": "8"
+          },
+          {
+           "value": 9,
+           "label": "9"
+          },
+          {
+           "value": 10,
+           "label": "10"
+          }
+         ]
+        },
+        {
+         "id": "sprinkler_offset_x",
+         "title": "Sprinkler Offset X",
+         "desc": "Flowers to move the sprinkler right of the start location before placing it (negative moves it left). Leave at 0 unless lag makes the sprinkler land off center",
+         "kind": "textbox",
+         "input": "float"
+        },
+        {
+         "id": "sprinkler_offset_y",
+         "title": "Sprinkler Offset Y",
+         "desc": "Flowers to move the sprinkler up from the start location before placing it (negative moves it down)",
+         "kind": "textbox",
+         "input": "float"
+        }
+       ]
+      },
+      {
+       "title": "AI Gathering",
+       "desc": "",
+       "settings": [
+        {
+         "id": "configure-fuzzy-ai-tokens-button",
+         "title": "Preferred Tokens",
+         "desc": "Choose which tokens AI Gathering should chase and sort them by priority.",
+         "kind": "button"
+        }
+       ]
+      },
+      {
+       "title": "PineDupe",
+       "desc": "",
+       "settings": [
+        {
+         "id": "pine_dupe_detection",
+         "title": "Dupe Detection",
+         "desc": "Pixel looks for black pixels where duped tokens appear. AI uses the Standard token model to find duped tokens instead.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "pixel",
+           "label": "Pixel"
+          },
+          {
+           "value": "ai",
+           "label": "AI"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "collect",
+   "pages": [
+    {
+     "name": "Dispensers",
+     "groups": [
+      {
+       "title": "Regular ⏳",
+       "desc": "",
+       "settings": [
+        {
+         "id": "wealth_clock",
+         "title": "Wealth Clock",
+         "desc": "Collect the wealth clock",
+         "kind": "checkbox"
+        },
+        {
+         "id": "honey_dispenser",
+         "title": "Honey Dispenser",
+         "desc": "Collect the honey dispenser near your hive",
+         "kind": "checkbox"
+        },
+        {
+         "id": "blueberry_dispenser",
+         "title": "Blueberry Dispenser",
+         "desc": "Collect the blueberry dispenser in the blue HQ",
+         "kind": "checkbox"
+        },
+        {
+         "id": "strawberry_dispenser",
+         "title": "Strawberry Dispenser",
+         "desc": "Collect the strawberry dispenser in the red HQ",
+         "kind": "checkbox"
+        },
+        {
+         "id": "coconut_dispenser",
+         "title": "Coconut Dispenser",
+         "desc": "Collect the Coconut Dispenser in the Coconut Cave\nNote: Coconut Crab can respawn at any time, be certain it can be collected",
+         "kind": "checkbox"
+        },
+        {
+         "id": "royal_jelly_dispenser",
+         "title": "(Free) Royal Jelly Dispenser",
+         "desc": "Collect the free royal jelly dispenser in the star hall",
+         "kind": "checkbox"
+        },
+        {
+         "id": "ant_pass_dispenser",
+         "title": "(Free) Ant Pass Dispenser",
+         "desc": "Collect the free ant pass dispenser",
+         "kind": "checkbox"
+        },
+        {
+         "id": "buy_ant_pass",
+         "title": "Buy Ant Pass",
+         "desc": "Spend tickets at the ant pass dispenser (same inventory limit as free)",
+         "kind": "checkbox"
+        },
+        {
+         "id": "robo_pass_dispenser",
+         "title": "(Free) Robo Pass Dispenser",
+         "desc": "Collect the free Robo Pass dispenser",
+         "kind": "checkbox"
+        },
+        {
+         "id": "treat_dispenser",
+         "title": "Treat Dispenser",
+         "desc": "Collect the treat dispenser in front the pro shop",
+         "kind": "checkbox"
+        },
+        {
+         "id": "honeystorm",
+         "title": "Honey Storm",
+         "desc": "Summon a Honey Storm",
+         "kind": "checkbox"
+        },
+        {
+         "id": "honeystorm_collect_tokens",
+         "title": "Collect Storm Tokens",
+         "desc": "After summoning, gather the storm's Honey Tokens in Clover with AI Gathering",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Glue Dispenser",
+       "desc": "",
+       "settings": [
+        {
+         "id": "glue_dispenser",
+         "title": "Glue Dispenser",
+         "desc": "Collect the glue dispenser in gummy bear's lair",
+         "kind": "checkbox"
+        },
+        {
+         "id": "glue_dispenser_use_gumdrop_slot",
+         "title": "Use Gumdrop Slot",
+         "desc": "Use the gumdrop quickslot instead of searching the inventory when using gumdrops",
+         "kind": "checkbox"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Activities",
+     "groups": [
+      {
+       "title": "Sticker Printer 🖨️",
+       "desc": "",
+       "settings": [
+        {
+         "id": "sticker_printer",
+         "title": "Enable Task",
+         "desc": "Print stickers using the sticker printer at mountain top",
+         "kind": "checkbox"
+        },
+        {
+         "id": "sticker_printer_egg",
+         "title": "Egg",
+         "desc": "The type of egg to donate to the printer",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "basic",
+           "label": "Basic"
+          },
+          {
+           "value": "silver",
+           "label": "Silver"
+          },
+          {
+           "value": "gold",
+           "label": "Gold"
+          },
+          {
+           "value": "diamond",
+           "label": "Diamond"
+          },
+          {
+           "value": "mythic",
+           "label": "Mythic"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "title": "Memory Match 💭",
+       "desc": "",
+       "settings": [
+        {
+         "id": "memory_match",
+         "title": "Memory Match",
+         "desc": "Complete the memory match in front of pro shop",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mega_memory_match",
+         "title": "Mega Memory Match",
+         "desc": "Complete the memory match inside the badge bearer guild",
+         "kind": "checkbox"
+        },
+        {
+         "id": "extreme_memory_match",
+         "title": "Extreme Memory Match",
+         "desc": "Complete the memory match near pepper field",
+         "kind": "checkbox"
+        },
+        {
+         "id": "winter_memory_match",
+         "title": "Winter Memory Match",
+         "desc": "Collect the memory match near honey bee",
+         "kind": "checkbox"
+        },
+        {
+         "id": "memory_match_rewards",
+         "title": "Preferred Rewards",
+         "desc": "When any rewards are selected, known matching pairs for those rewards are prioritized. Tile badges show where each reward can appear: N = normal, M = mega, E = extreme, W = winter. Leave empty to solve normally.",
+         "kind": "multicheck",
+         "options": [
+          {
+           "value": "blueberries",
+           "label": "Blueberries"
+          },
+          {
+           "value": "enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "field dice",
+           "label": "Field Dice"
+          },
+          {
+           "value": "glitter",
+           "label": "Glitter"
+          },
+          {
+           "value": "gumdrops",
+           "label": "Gumdrops"
+          },
+          {
+           "value": "honeysuckles",
+           "label": "Honeysuckles"
+          },
+          {
+           "value": "jelly beans",
+           "label": "Jelly Beans"
+          },
+          {
+           "value": "magic bean",
+           "label": "Magic Bean"
+          },
+          {
+           "value": "micro-converter",
+           "label": "Micro-Converter"
+          },
+          {
+           "value": "moon charms",
+           "label": "Moon Charms"
+          },
+          {
+           "value": "oil",
+           "label": "Oil"
+          },
+          {
+           "value": "pineapples",
+           "label": "Pineapples"
+          },
+          {
+           "value": "royal jelly",
+           "label": "Royal Jelly"
+          },
+          {
+           "value": "strawberries",
+           "label": "Strawberries"
+          },
+          {
+           "value": "sunflower seeds",
+           "label": "Sunflower Seeds"
+          },
+          {
+           "value": "tickets",
+           "label": "Tickets"
+          },
+          {
+           "value": "treats",
+           "label": "Treats"
+          },
+          {
+           "value": "coconuts",
+           "label": "Coconuts"
+          },
+          {
+           "value": "glue",
+           "label": "Glue"
+          },
+          {
+           "value": "cyan decorative border sticker",
+           "label": "Cyan Decorative Border Sticker"
+          },
+          {
+           "value": "star jelly",
+           "label": "Star Jelly"
+          },
+          {
+           "value": "blue extract",
+           "label": "Blue Extract"
+          },
+          {
+           "value": "cloud vial",
+           "label": "Cloud Vial"
+          },
+          {
+           "value": "diamond egg",
+           "label": "Diamond Egg"
+          },
+          {
+           "value": "gold egg",
+           "label": "Gold Egg"
+          },
+          {
+           "value": "sideways spirit bear sticker",
+           "label": "Sideways Spirit Bear Sticker"
+          },
+          {
+           "value": "red extract",
+           "label": "Red Extract"
+          },
+          {
+           "value": "star treat",
+           "label": "Star Treat"
+          },
+          {
+           "value": "stingers",
+           "label": "Stingers"
+          },
+          {
+           "value": "tropical drink",
+           "label": "Tropical Drink"
+          },
+          {
+           "value": "festive bean",
+           "label": "Festive Bean"
+          },
+          {
+           "value": "gingerbread bear",
+           "label": "Gingerbread Bear"
+          },
+          {
+           "value": "hard wax",
+           "label": "Hard Wax"
+          },
+          {
+           "value": "mythic egg",
+           "label": "Mythic Egg"
+          },
+          {
+           "value": "night bell",
+           "label": "Night Bell"
+          },
+          {
+           "value": "silver egg",
+           "label": "Silver Egg"
+          },
+          {
+           "value": "smooth dice",
+           "label": "Smooth Dice"
+          },
+          {
+           "value": "soft wax",
+           "label": "Soft Wax"
+          },
+          {
+           "value": "super smoothie",
+           "label": "Super Smoothie"
+          },
+          {
+           "value": "swirled wax",
+           "label": "Swirled Wax"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "title": "Wind Shrine",
+       "desc": "",
+       "settings": [
+        {
+         "id": "wind_shrine",
+         "title": "Enable Task",
+         "desc": "Donate an item to the Wind Shrine",
+         "kind": "checkbox"
+        },
+        {
+         "id": "wind_shrine_item",
+         "title": "Offering",
+         "desc": "Item to offer to the Wind Shrine",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "none",
+           "label": "None"
+          },
+          {
+           "value": "red extract",
+           "label": "Red Extract"
+          },
+          {
+           "value": "blue extract",
+           "label": "Blue Extract"
+          },
+          {
+           "value": "enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "oil",
+           "label": "Oil"
+          },
+          {
+           "value": "glue",
+           "label": "Glue"
+          },
+          {
+           "value": "tropical drink",
+           "label": "Tropical Drink"
+          },
+          {
+           "value": "gumdrops",
+           "label": "Gumdrops"
+          },
+          {
+           "value": "moon charm",
+           "label": "Moon Charm"
+          },
+          {
+           "value": "glitter",
+           "label": "Glitter"
+          },
+          {
+           "value": "star jelly",
+           "label": "Star Jelly"
+          },
+          {
+           "value": "purple potion",
+           "label": "Purple Potion"
+          },
+          {
+           "value": "soft wax",
+           "label": "Soft Wax"
+          },
+          {
+           "value": "hard wax",
+           "label": "Hard Wax"
+          },
+          {
+           "value": "swirled wax",
+           "label": "Swirled Wax"
+          },
+          {
+           "value": "caustic wax",
+           "label": "Caustic Wax"
+          },
+          {
+           "value": "field dice",
+           "label": "Field Dice"
+          },
+          {
+           "value": "smooth dice",
+           "label": "Smooth Dice"
+          },
+          {
+           "value": "loaded dice",
+           "label": "Loaded Dice"
+          },
+          {
+           "value": "super smoothie",
+           "label": "Super Smoothie"
+          },
+          {
+           "value": "turpentine",
+           "label": "Turpentine"
+          }
+         ]
+        },
+        {
+         "id": "wind_shrine_quantity",
+         "title": "Quantity",
+         "desc": "Quantity to offer",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "wind_shrine_fields",
+         "title": "Gather In Winds Field",
+         "desc": "After a donation, if the shrine sends winds to one of these fields, gather there for 14 minutes instead of the planned field",
+         "kind": "multicheck",
+         "options": [
+          {
+           "value": "sunflower",
+           "label": "Sunflower"
+          },
+          {
+           "value": "dandelion",
+           "label": "Dandelion"
+          },
+          {
+           "value": "mushroom",
+           "label": "Mushroom"
+          },
+          {
+           "value": "clover",
+           "label": "Clover"
+          },
+          {
+           "value": "blue flower",
+           "label": "Blue Flower"
+          },
+          {
+           "value": "strawberry",
+           "label": "Strawberry"
+          },
+          {
+           "value": "spider",
+           "label": "Spider"
+          },
+          {
+           "value": "bamboo",
+           "label": "Bamboo"
+          },
+          {
+           "value": "pineapple",
+           "label": "Pineapple"
+          },
+          {
+           "value": "stump",
+           "label": "Stump"
+          },
+          {
+           "value": "rose",
+           "label": "Rose"
+          },
+          {
+           "value": "cactus",
+           "label": "Cactus"
+          },
+          {
+           "value": "pumpkin",
+           "label": "Pumpkin"
+          },
+          {
+           "value": "mountain top",
+           "label": "Mountain Top"
+          },
+          {
+           "value": "coconut",
+           "label": "Coconut"
+          },
+          {
+           "value": "pepper",
+           "label": "Pepper"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "title": "Ant Challenge 🎯",
+       "desc": "",
+       "settings": [
+        {
+         "id": "ant_challenge",
+         "title": "Enable Task",
+         "desc": "Complete ant challenges. The macro will keep the ant amulet",
+         "kind": "checkbox"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Seasonal",
+     "groups": [
+      {
+       "title": "Beesmas 🎅🏻",
+       "desc": "",
+       "settings": [
+        {
+         "id": "stockings",
+         "title": "Stockings",
+         "desc": "Collect the stockings near clover field",
+         "kind": "checkbox"
+        },
+        {
+         "id": "feast",
+         "title": "Feast",
+         "desc": "Collect the stockings near polar bear",
+         "kind": "checkbox"
+        },
+        {
+         "id": "gingerbread",
+         "title": "Gingerbread House",
+         "desc": "Collect the gingerbread house",
+         "kind": "checkbox"
+        },
+        {
+         "id": "samovar",
+         "title": "Samovar",
+         "desc": "Collect the samovar outside dapper bear's shop",
+         "kind": "checkbox"
+        },
+        {
+         "id": "snow_machine",
+         "title": "Snow Machine",
+         "desc": "Collect the snow machine on top of blue HQ",
+         "kind": "checkbox"
+        },
+        {
+         "id": "lid_art",
+         "title": "Lid art",
+         "desc": "Collect the lid art near onett",
+         "kind": "checkbox"
+        },
+        {
+         "id": "candles",
+         "title": "Candles",
+         "desc": "Collect the candles next to the red HQ",
+         "kind": "checkbox"
+        },
+        {
+         "id": "wreath",
+         "title": "Honey Wreath",
+         "desc": "Collect the honey wreath near black bear",
+         "kind": "checkbox"
+        },
+        {
+         "id": "gummy_beacon",
+         "title": "Gummy Beacon",
+         "desc": "Collect the Gummy Beacon",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Petals & Blooms",
+       "desc": "Reference guide for petals and blooms",
+       "settings": []
+      }
+     ]
+    },
+    {
+     "name": "Sprouts",
+     "groups": [
+      {
+       "title": "Sprouts",
+       "desc": "",
+       "settings": [
+        {
+         "id": "sprouts_enable",
+         "title": "Enable Task",
+         "desc": "Plant Magic Beans in the selected field and gather sprout drops with AI token targeting.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "sprouts_magic_bean_slot",
+         "title": "Magic Bean Slot",
+         "desc": "Hotbar slot containing Magic Beans.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          }
+         ]
+        },
+        {
+         "id": "sprouts_max_beans",
+         "title": "Max Per Session",
+         "desc": "How many Magic Beans the macro may use this session.",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "sprouts_max_beans_per_gather",
+         "title": "Max Per Gather",
+         "desc": "How many Magic Beans the macro may use during one Sprouts gather before moving on.",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "sprouts_final_loot_seconds",
+         "title": "Final Loot Time",
+         "desc": "Seconds to keep collecting drops after the Magic Bean limit is reached.",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "sprouts_pattern_width",
+         "title": "Pattern Width",
+         "desc": "Width used by the AI gather pattern while collecting sprout drops.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          },
+          {
+           "value": 8,
+           "label": "8"
+          },
+          {
+           "value": 9,
+           "label": "9"
+          },
+          {
+           "value": 10,
+           "label": "10"
+          }
+         ]
+        },
+        {
+         "id": "sprouts_field",
+         "title": "Field",
+         "desc": "Field where the sprout should be planted.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "sunflower",
+           "label": "Sunflower"
+          },
+          {
+           "value": "dandelion",
+           "label": "Dandelion"
+          },
+          {
+           "value": "mushroom",
+           "label": "Mushroom"
+          },
+          {
+           "value": "blue flower",
+           "label": "Blue Flower"
+          },
+          {
+           "value": "clover",
+           "label": "Clover"
+          },
+          {
+           "value": "strawberry",
+           "label": "Strawberry"
+          },
+          {
+           "value": "spider",
+           "label": "Spider"
+          },
+          {
+           "value": "bamboo",
+           "label": "Bamboo"
+          },
+          {
+           "value": "pineapple",
+           "label": "Pineapple"
+          },
+          {
+           "value": "stump",
+           "label": "Stump"
+          },
+          {
+           "value": "cactus",
+           "label": "Cactus"
+          },
+          {
+           "value": "pumpkin",
+           "label": "Pumpkin"
+          },
+          {
+           "value": "pine tree",
+           "label": "Pine Tree"
+          },
+          {
+           "value": "rose",
+           "label": "Rose"
+          },
+          {
+           "value": "mountain top",
+           "label": "Mountain Top"
+          },
+          {
+           "value": "coconut",
+           "label": "Coconut"
+          },
+          {
+           "value": "pepper",
+           "label": "Pepper"
+          },
+          {
+           "value": "hive hub",
+           "label": "Hive Hub"
+          }
+         ]
+        },
+        {
+         "id": "moon_sprouts_enable",
+         "title": "Moon Sprouts",
+         "desc": "Only plant sprouts at night, to collect Moon Charms. Night is detected by the same grass check Stinger Hunt uses, and the macro waits until then.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "moon_sprouts_count",
+         "title": "Moon Sprouts Amount",
+         "desc": "How many Magic Beans to plant each time night is detected.",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "sprouts_ai_model",
+         "title": "AI Model",
+         "desc": "Model used to search for sprout drops. Loot models chase loot drops; token models use the token priority list.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "standard",
+           "label": "Standard"
+          },
+          {
+           "value": "loot_light",
+           "label": "Loot Light (macOS 12+)"
+          },
+          {
+           "value": "token_light",
+           "label": "Token Light (macOS 12+)"
+          },
+          {
+           "value": "loot_mini",
+           "label": "Loot Mini (macOS 12+)"
+          },
+          {
+           "value": "token_mini",
+           "label": "Token Mini (macOS 12+)"
+          }
+         ]
+        },
+        {
+         "id": "configure-sprout-ai-tokens-button",
+         "title": "Token Priority",
+         "desc": "Choose which sprout drop tokens the AI should chase after the sprout pops, then sort them from highest to lowest priority.",
+         "kind": "button"
+        }
+       ]
+      },
+      {
+       "title": "Sticker Sprout",
+       "desc": "",
+       "settings": [
+        {
+         "id": "sticker_sprout_watch",
+         "title": "Watch For Sticker Sprout",
+         "desc": "Watch blue text for Sticker Sprout Hive Hub spawn messages, then travel to Hive Hub and collect drops.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "sticker_sprout_gather_minutes",
+         "title": "Gather Time",
+         "desc": "Minutes to gather in Hive Hub after a Sticker Sprout spawn is detected.",
+         "kind": "textbox",
+         "input": "int"
+        }
+       ]
+      },
+      {
+       "title": "Drop Guide",
+       "desc": "Common and rare sprout drop reference by field and sprout type.",
+       "settings": []
+      }
+     ]
+    },
+    {
+     "name": "Blender",
+     "groups": [
+      {
+       "title": "Blender",
+       "desc": "",
+       "settings": [
+        {
+         "id": "blender_enable",
+         "title": "Enable Task",
+         "desc": "Craft and collect items from the blender",
+         "kind": "checkbox"
+        },
+        {
+         "id": "blender-reset",
+         "title": "Reset Blender Timers",
+         "desc": "Resets the macro's tracking data on blender items",
+         "kind": "button"
+        },
+        {
+         "kind": "heading",
+         "title": "Craft Queue",
+         "desc": "Crafts each slot in order, then starts over at slot 1. Empty slots and slots with 0 repeats are skipped."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Badges",
+     "groups": [
+      {
+       "title": "Field Badges",
+       "desc": "Gather in a field until its badge tier is complete, then claim it. Enabled badges run from Config → Task Priority. Quest, battle, ability, playtime and sticker badges can't be gathered for.",
+       "settings": [
+        {
+         "id": "sunflower_badge",
+         "title": "Sunflower Badge",
+         "desc": "Gather in Sunflower for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "dandelion_badge",
+         "title": "Dandelion Badge",
+         "desc": "Gather in Dandelion for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mushroom_badge",
+         "title": "Mushroom Badge",
+         "desc": "Gather in Mushroom for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "blue_flower_badge",
+         "title": "Blue Flower Badge",
+         "desc": "Gather in Blue Flower for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "clover_badge",
+         "title": "Clover Badge",
+         "desc": "Gather in Clover for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "spider_badge",
+         "title": "Spider Badge",
+         "desc": "Gather in Spider for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "strawberry_badge",
+         "title": "Strawberry Badge",
+         "desc": "Gather in Strawberry for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "bamboo_badge",
+         "title": "Bamboo Badge",
+         "desc": "Gather in Bamboo for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "pineapple_badge",
+         "title": "Pineapple Badge",
+         "desc": "Gather in Pineapple for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "pumpkin_badge",
+         "title": "Pumpkin Badge",
+         "desc": "Gather in Pumpkin for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "cactus_badge",
+         "title": "Cactus Badge",
+         "desc": "Gather in Cactus for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "rose_badge",
+         "title": "Rose Badge",
+         "desc": "Gather in Rose for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "pine_tree_badge",
+         "title": "Pine Tree Badge",
+         "desc": "Gather in Pine Tree for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "stump_badge",
+         "title": "Stump Badge",
+         "desc": "Gather in Stump for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "coconut_badge",
+         "title": "Coconut Badge",
+         "desc": "Gather in Coconut for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "pepper_badge",
+         "title": "Pepper Badge",
+         "desc": "Gather in Pepper for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "hive_hub_badge",
+         "title": "Hive Hub Badge",
+         "desc": "Gather in Hive Hub for this badge",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mountain_top_badge",
+         "title": "Mountain Top Badge",
+         "desc": "Gather in Mountain Top for this badge",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Special Badges",
+       "desc": "",
+       "settings": [
+        {
+         "id": "goo_badge",
+         "title": "Goo Badge",
+         "desc": "Gather in Pine Tree with goo on",
+         "kind": "checkbox"
+        },
+        {
+         "id": "honey_badge",
+         "title": "Honey Badge",
+         "desc": "Make honey in the field chosen by Hive Color",
+         "kind": "checkbox"
+        },
+        {
+         "id": "badge_honey_hive_color",
+         "title": "Hive Color",
+         "desc": "Blue and Mixed use Pine Tree, Red uses Pepper, White uses Pineapple",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "blue",
+           "label": "Blue"
+          },
+          {
+           "value": "red",
+           "label": "Red"
+          },
+          {
+           "value": "white",
+           "label": "White"
+          },
+          {
+           "value": "mixed",
+           "label": "Mixed"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "title": "Badge Gathering",
+       "desc": "",
+       "settings": [
+        {
+         "id": "badge_gather_until",
+         "title": "Gather Until",
+         "desc": "Time: gather for the minutes below. Backpack: fill the backpack once. Badge Level: keep gathering, converting between backpacks, until the badge reaches its next tier.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "time",
+           "label": "Time"
+          },
+          {
+           "value": "backpack",
+           "label": "Backpack"
+          },
+          {
+           "value": "badge_level",
+           "label": "Badge Level"
+          }
+         ]
+        },
+        {
+         "id": "badge_gather_mins",
+         "title": "Gather Until Mins",
+         "desc": "Gather time when Gather Until is Time. Set to 0 to use the field time.",
+         "kind": "textbox",
+         "input": "float"
+        },
+        {
+         "id": "badge_gather_return",
+         "title": "Return To Hive",
+         "desc": "Return behavior for badge gathers",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "no override",
+           "label": "No Override"
+          },
+          {
+           "value": "reset",
+           "label": "💀 Reset"
+          },
+          {
+           "value": "walk",
+           "label": "👟 Walk"
+          },
+          {
+           "value": "rejoin",
+           "label": "🔄 Rejoin"
+          },
+          {
+           "value": "whirligig",
+           "label": "🌱 Whirligig"
+          }
+         ]
+        },
+        {
+         "id": "badge_use_ai_gather",
+         "title": "Use AI Gathering",
+         "desc": "Gather every badge field with Fuzzy AI Gather, so no pattern is needed per field",
+         "kind": "checkbox"
+        },
+        {
+         "id": "badge_progress_watch",
+         "title": "Keep Badge Menu Open",
+         "desc": "Watch the badge menu while gathering, stop once the tier is ready, and show it in the live gather report",
+         "kind": "checkbox"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "kill",
+   "pages": [
+    {
+     "name": "Mobs",
+     "groups": [
+      {
+       "title": "Regular Mobs 🐞",
+       "desc": "",
+       "settings": [
+        {
+         "id": "ladybug",
+         "title": "Ladybugs",
+         "desc": "Kill and loot ladybugs",
+         "kind": "checkbox"
+        },
+        {
+         "id": "rhinobeetle",
+         "title": "Rhino Beetles",
+         "desc": "Kill and loot rhino beetles",
+         "kind": "checkbox"
+        },
+        {
+         "id": "scorpion",
+         "title": "Scorpions",
+         "desc": "Kill and loot scoprions",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mantis",
+         "title": "Mantises",
+         "desc": "Kill and loot mantises",
+         "kind": "checkbox"
+        },
+        {
+         "id": "spider",
+         "title": "Spider",
+         "desc": "Kill and loot the spider",
+         "kind": "checkbox"
+        },
+        {
+         "id": "werewolf",
+         "title": "Werewolf",
+         "desc": "Kill and loot the werewolf",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Respawn Time Modifiers",
+       "desc": "",
+       "settings": [
+        {
+         "id": "gifted_vicious",
+         "title": "Gifted Vicious Bee",
+         "desc": "Apply the 15% respawn time bonus from gifted vicious bee",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "stick_bug_amulet",
+         "title": "Stick Bug Amulet",
+         "desc": "Apply the -X% Monster Respawn Time from stick bug amulet",
+         "kind": "textbox",
+         "input": "int",
+         "scope": "general"
+        },
+        {
+         "id": "icicles_beequip",
+         "title": "Icicles Beequip",
+         "desc": "Apply the -X% Monster Respawn Time from the icicles beequip",
+         "kind": "textbox",
+         "input": "int",
+         "scope": "general"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Bosses",
+     "groups": [
+      {
+       "title": "Stinger Hunt 🌙",
+       "desc": "",
+       "settings": [
+        {
+         "id": "stinger_hunt",
+         "title": "Enable Task",
+         "desc": "Hunt and kill vicious bee when it is night",
+         "kind": "checkbox"
+        },
+        {
+         "id": "stinger_spider",
+         "title": "Spider",
+         "desc": "Search for vicious bee in spider field",
+         "kind": "checkbox"
+        },
+        {
+         "id": "stinger_cactus",
+         "title": "Cactus",
+         "desc": "Search for vicious bee in cactus field",
+         "kind": "checkbox"
+        },
+        {
+         "id": "stinger_rose",
+         "title": "Rose",
+         "desc": "Search for vicious bee in rose field",
+         "kind": "checkbox"
+        },
+        {
+         "id": "stinger_mountain_top",
+         "title": "Mountain Top",
+         "desc": "Search for vicious bee in mountain top field",
+         "kind": "checkbox"
+        },
+        {
+         "id": "stinger_pepper",
+         "title": "Pepper",
+         "desc": "Search for vicious bee in pepper field",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mob_target_sense",
+         "title": "Target Sense Fight",
+         "desc": "Fight the vicious bee with target sense: walk to tokens and dodge its attacks instead of the fixed pattern. Untested in game.",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Stump Snail 🐌",
+       "desc": "",
+       "settings": [
+        {
+         "id": "stump_snail",
+         "title": "Enable Task",
+         "desc": "Kill stump snail",
+         "kind": "checkbox"
+        },
+        {
+         "id": "stump_snail_amulet",
+         "title": "Amulet",
+         "desc": "What to do with the stump snail amulet.\n\nKeep - select the 'keep old' option\nReplace - select the 'replace' option\nStop - Do not select any option, stop the macro until the amulet is kept/replaced\nWait for command - Do not select any option, stop the macro until it receives a command to keep or replace the amulet. (Requires a discord bot)",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "keep",
+           "label": "Keep"
+          },
+          {
+           "value": "replace",
+           "label": "Replace"
+          },
+          {
+           "value": "stop",
+           "label": "Stop"
+          },
+          {
+           "value": "wait for command",
+           "label": "Wait for command"
+          }
+         ]
+        },
+        {
+         "id": "stump_snail_pattern",
+         "title": "Pattern",
+         "desc": "How to fight the stump snail.\n\nClick - stand at the sprinkler and click\nAI Gather - gather at the sprinkler with AI Gathering, walking out for the Stump token list's tokens (Focus, Melody and so on) and back to the sprinkler. Needs the AI Gathering models.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "click",
+           "label": "Click"
+          },
+          {
+           "value": "ai gather",
+           "label": "AI Gather"
+          }
+         ]
+        },
+        {
+         "id": "stump_snail_balloon_interval",
+         "title": "Regain Balloons Every (Minutes)",
+         "desc": "Return to the Pine Field to regain balloons after this many minutes of attacking. Set to 0 to disable periodic balloon recovery.",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "stump_snail_convert",
+         "title": "Convert When Backpack Is Full",
+         "desc": "Walk back to the hive to convert whenever your backpack fills up while attacking, then return to the stump snail.",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Coconut Crab",
+       "desc": "",
+       "settings": [
+        {
+         "id": "coconut_crab",
+         "title": "Enable Task",
+         "desc": "Kill coconut crab. The macro's ability to kill it depends on your hive level, attack and lag",
+         "kind": "checkbox"
+        },
+        {
+         "id": "coconut_crab_max_kill_time",
+         "title": "Coconut Crab Max Kill Time (Mins)",
+         "desc": "Maximum minutes to attempt killing Coconut Crab before timing out.",
+         "kind": "textbox",
+         "input": "int",
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "King Beetle",
+       "desc": "",
+       "settings": [
+        {
+         "id": "king_beetle",
+         "title": "Enable Task",
+         "desc": "Kill king beetle. The macro's ability to kill it depends on your hive level, attack and lag",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Tunnel Bear",
+       "desc": "",
+       "settings": [
+        {
+         "id": "tunnel_bear",
+         "title": "Enable Task",
+         "desc": "Kill tunnel bear. The macro's ability to kill it depends on your hive level, attack and lag",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Mondo Buff 🐣",
+       "desc": "",
+       "settings": [
+        {
+         "id": "mondo_buff",
+         "title": "Enable Task",
+         "desc": "Collect the Mondo Chick buff. The macro will only go to Mondo shortly before the hour and in the first 10 minutes of the hour.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mondo_prep_time",
+         "title": "Prep time (seconds)",
+         "desc": "How many seconds before the hour to stop and walk to Mondo, so you're in place when it spawns. 0 waits until it has spawned.",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "mondo_buff_damage",
+         "title": "Damage Mondo instead of waiting",
+         "desc": "Attack Mondo Chick for the duration below, then leave without waiting for it to be defeated or collecting its loot.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mondo_buff_wait",
+         "title": "Damage / wait time (minutes)",
+         "desc": "Duration for damage mode, or idle time when looting is disabled. Decimals are allowed, e.g. 1.5 minutes = 90 seconds.",
+         "kind": "textbox",
+         "input": "float"
+        },
+        {
+         "id": "mondo_buff_loot",
+         "title": "Collect Loot From Mondo",
+         "desc": "Collect loot when mondo chick is defeated.\nIgnores the 'Damage Mondo for X mins' setting",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mondo_buff_hop",
+         "title": "Hop Servers For More Mondos",
+         "desc": "Requires 'Collect Loot From Mondo' active\nAfter looting, join a new public server and do Mondo again until minute 14.75. Returns to your private server afterwards.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mondo_loot_times",
+         "title": "Loops",
+         "desc": "Requires 'Collect Loot From Mondo' active\nHow many loops while collecting loot\nOne loop is going up then down once.\n1-2 is recommended",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          }
+         ]
+        },
+        {
+         "id": "mondo_collect_token",
+         "title": "Collect Tokens From Bees",
+         "desc": "Only used when 'Collect Loot From Mondo' and 'Damage Mondo' are off.\nCollect tokens during from bees by moving every few seconds.\nRecommend if you don't have a Cub Buddy.\nNote: Your avatar may move slightly and drift away from the wall.\nIt is recommend to have a animation that minimizes slight movement.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mondo_buff_interrupt_gathering",
+         "title": "Mondo Buff Interrupts gathering",
+         "desc": "If mondo respawns while gathering, stop and collect its buff",
+         "kind": "checkbox"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "boost",
+   "pages": [
+    {
+     "name": "Buffs",
+     "groups": [
+      {
+       "title": "Field Boosters",
+       "desc": "",
+       "settings": [
+        {
+         "id": "gather_boosted",
+         "title": "Gather in boosted fields",
+         "desc": "Gather in fields boosted by the field boosters",
+         "kind": "checkbox"
+        },
+        {
+         "id": "boost_seperate",
+         "title": "Seperate boosts by X mins",
+         "desc": "Seperate the collection of field boosters by X mins",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "field_booster_glitter_extend_enabled",
+         "title": "Glitter Extending",
+         "desc": "Use Glitter at 14:30 to extend each detected field booster. Uses the Glitter Slot in Config.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "blue_booster",
+         "title": "Blue Booster",
+         "desc": "Collect the blue field booster in the blue HQ",
+         "kind": "checkbox"
+        },
+        {
+         "id": "red_booster",
+         "title": "Red Booster",
+         "desc": "Collect the red field booster in the red HQ",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mountain_booster",
+         "title": "Mountain Booster",
+         "desc": "Collect the white field booster at mountain top field",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Guiding Star Tapping",
+       "desc": "",
+       "settings": [
+        {
+         "id": "stump_tap",
+         "title": "Stump Tap",
+         "desc": "Visit the Stump Field when it has a Guiding Star",
+         "kind": "checkbox"
+        },
+        {
+         "id": "stump_tap_duration_mult",
+         "title": "Stump Tap Gather Multiplier",
+         "desc": "How much longer gathers run after a Stump tap. The extra fades out over the next 15 minutes. 1 keeps gathers the same",
+         "kind": "textbox",
+         "input": "float"
+        },
+        {
+         "id": "pine_tap",
+         "title": "Pine Tap",
+         "desc": "Visit the Pine Tree Forest after collecting a Blue Flower or Bamboo booster, at most every 15 minutes. Needs Gather in boosted fields and Glitter Extending",
+         "kind": "checkbox"
+        },
+        {
+         "id": "pine_tap_duration_mult",
+         "title": "Pine Tap Gather Multiplier",
+         "desc": "How much longer gathers run after a Pine tap. The extra fades out over the next 15 minutes. 1 keeps gathers the same",
+         "kind": "textbox",
+         "input": "float"
+        }
+       ]
+      },
+      {
+       "title": "Automatic Field Boost ⬆️ 🎲",
+       "desc": "Automatically maintains glitter and dice boosts. Created by Sev",
+       "settings": [
+        {
+         "id": "AFB-reset",
+         "title": "Reset Dice and Glitter timings",
+         "desc": "Resets the macro's tracking data on AFB",
+         "kind": "button"
+        },
+        {
+         "id": "Auto_Field_Boost",
+         "title": "AFB",
+         "desc": "Enable Auto Field Boost\nRecommend that tasks other than gathering are disabled",
+         "kind": "checkbox"
+        },
+        {
+         "id": "AFB_wait",
+         "title": "Wait",
+         "desc": "How long the Macro waits to begin AFB after a gather interrupt",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "AFB_rebuff",
+         "title": "Re-Buff",
+         "desc": "Re-Buff every X mins\nDO NOT set to 0",
+         "kind": "textbox",
+         "input": "float"
+        },
+        {
+         "id": "AFB_field",
+         "title": "Field",
+         "desc": "Activate AFB for the following field",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "none",
+           "label": "none"
+          },
+          {
+           "value": "sunflower",
+           "label": "sunflower"
+          },
+          {
+           "value": "dandelion",
+           "label": "dandelion"
+          },
+          {
+           "value": "mushroom",
+           "label": "mushroom"
+          },
+          {
+           "value": "blue_flower",
+           "label": "blue_flower"
+          },
+          {
+           "value": "clover",
+           "label": "clover"
+          },
+          {
+           "value": "strawberry",
+           "label": "strawberry"
+          },
+          {
+           "value": "spider",
+           "label": "spider"
+          },
+          {
+           "value": "bamboo",
+           "label": "bamboo"
+          },
+          {
+           "value": "pineapple",
+           "label": "pineapple"
+          },
+          {
+           "value": "stump",
+           "label": "stump"
+          },
+          {
+           "value": "cactus",
+           "label": "cactus"
+          },
+          {
+           "value": "pumpkin",
+           "label": "pumpkin"
+          },
+          {
+           "value": "pine_tree",
+           "label": "pine_tree"
+          },
+          {
+           "value": "rose",
+           "label": "rose"
+          },
+          {
+           "value": "mountain_top",
+           "label": "mountain_top"
+          },
+          {
+           "value": "pepper",
+           "label": "pepper"
+          },
+          {
+           "value": "coconut",
+           "label": "coconut"
+          }
+         ]
+        },
+        {
+         "id": "AFB_dice",
+         "title": "Field Dice",
+         "desc": "Type of Field Dice to use",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "field dice",
+           "label": "Field Dice"
+          },
+          {
+           "value": "smooth dice",
+           "label": "Smooth Dice"
+          },
+          {
+           "value": "loaded dice",
+           "label": "Loaded Dice"
+          }
+         ]
+        },
+        {
+         "id": "AFB_slotD",
+         "title": "Dice Slot",
+         "desc": "Hotbar of dice\nSet to 0 to find via inventory",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 0,
+           "label": "0"
+          },
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          }
+         ]
+        },
+        {
+         "id": "AFB_attempts",
+         "title": "Dice Attempts",
+         "desc": "Maximum number of times to roll the field dice",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "AFB_glitter",
+         "title": "Glitter",
+         "desc": "Allow Glitter to maintain buff",
+         "kind": "checkbox"
+        },
+        {
+         "id": "AFB_slotG",
+         "title": "Glitter Slot",
+         "desc": "Hotbar of Glitter\nSet to 0 to find via inventory",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 0,
+           "label": "0"
+          },
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          }
+         ]
+        },
+        {
+         "id": "AFB_limit_on",
+         "title": "Enable Time Limit",
+         "desc": "Enable to stop using AFB after a set amount of hours",
+         "kind": "checkbox"
+        },
+        {
+         "id": "AFB_limit",
+         "title": "Time Limit Length",
+         "desc": "Deactivate AFB after X hours",
+         "kind": "textbox",
+         "input": "float"
+        }
+       ]
+      },
+      {
+       "title": "Sticker Stack",
+       "desc": "",
+       "settings": [
+        {
+         "id": "sticker_stack",
+         "title": "Enable Task",
+         "desc": "Activate the sticker stack",
+         "kind": "checkbox"
+        },
+        {
+         "id": "sticker_stack_item",
+         "title": "Item",
+         "desc": "Which item (sticker/ticket) the macro should use to activate the sticker stack.\nNote: If sticker is selected, it is recommended to trade any valuable stickers to an alt account to prevent them from being used by the macro",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "sticker",
+           "label": "Sticker"
+          },
+          {
+           "value": "ticket",
+           "label": "Ticket"
+          },
+          {
+           "value": "sticker/ticket",
+           "label": "Sticker/Ticket"
+          }
+         ]
+        },
+        {
+         "id": "hive_skin",
+         "title": "Use Hive Skins",
+         "desc": "Use Hive Skins in the sticker stack",
+         "kind": "checkbox"
+        },
+        {
+         "id": "sticker_stack_interrupt_gathering",
+         "title": "Sticker Stack Interrupts gathering",
+         "desc": "If sticker stack is ready while gathering, stop and activate it",
+         "kind": "checkbox"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "TAD Alt Sync",
+     "groups": [
+      {
+       "title": "TAD Alt Sync",
+       "desc": "Start up to two Alt Mode accounts in the default field, then move them with detected field boosts.",
+       "settings": [
+        {
+         "id": "tad_alt_sync_enabled",
+         "title": "Enable TAD Alt Sync",
+         "desc": "Move enabled TAD alts to the field detected after collecting a booster.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "tad_alt_1_enabled",
+         "title": "TAD Alt 1",
+         "desc": "Enable the first alt.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "tad_alt_1_webhook",
+         "title": "Alt 1 Remote-Control Webhook",
+         "desc": "A webhook in a channel visible to the first alt's Fuzzy Discord bot.",
+         "kind": "textbox",
+         "input": "string"
+        },
+        {
+         "id": "tad_alt_2_enabled",
+         "title": "TAD Alt 2",
+         "desc": "Enable the second alt.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "tad_alt_2_webhook",
+         "title": "Alt 2 Remote-Control Webhook",
+         "desc": "A webhook in a channel visible to the second alt's Fuzzy Discord bot.",
+         "kind": "textbox",
+         "input": "string"
+        },
+        {
+         "id": "tad_alt_default_field",
+         "title": "Default Alt Field",
+         "desc": "Field restored after the boost expires.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "none",
+           "label": "none"
+          },
+          {
+           "value": "sunflower",
+           "label": "sunflower"
+          },
+          {
+           "value": "dandelion",
+           "label": "dandelion"
+          },
+          {
+           "value": "mushroom",
+           "label": "mushroom"
+          },
+          {
+           "value": "blue_flower",
+           "label": "blue_flower"
+          },
+          {
+           "value": "clover",
+           "label": "clover"
+          },
+          {
+           "value": "strawberry",
+           "label": "strawberry"
+          },
+          {
+           "value": "spider",
+           "label": "spider"
+          },
+          {
+           "value": "bamboo",
+           "label": "bamboo"
+          },
+          {
+           "value": "pineapple",
+           "label": "pineapple"
+          },
+          {
+           "value": "stump",
+           "label": "stump"
+          },
+          {
+           "value": "cactus",
+           "label": "cactus"
+          },
+          {
+           "value": "pumpkin",
+           "label": "pumpkin"
+          },
+          {
+           "value": "pine_tree",
+           "label": "pine_tree"
+          },
+          {
+           "value": "rose",
+           "label": "rose"
+          },
+          {
+           "value": "mountain_top",
+           "label": "mountain_top"
+          },
+          {
+           "value": "pepper",
+           "label": "pepper"
+          },
+          {
+           "value": "coconut",
+           "label": "coconut"
+          }
+         ]
+        },
+        {
+         "id": "tad_alt_copy_field_settings",
+         "title": "Use My Field Settings For This Field",
+         "desc": "Copy the host's current settings for the selected Default Alt Field into the Alt Gather preset.",
+         "kind": "button"
+        }
+       ]
+      },
+      {
+       "title": "Default Alt Gather Pattern",
+       "desc": "Settings used while the alt gathers indefinitely in the Default Alt Field.",
+       "settings": [
+        {
+         "id": "tad_alt_gather_shape",
+         "title": "Default Field Pattern",
+         "desc": "Pattern used by alts in the Default Alt Field. Custom patterns must also exist on each alt.",
+         "kind": "dropdown",
+         "options": []
+        },
+        {
+         "id": "tad_alt_gather_size",
+         "title": "Pattern Size",
+         "desc": "Area covered by the alt pattern.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "xs",
+           "label": "XS"
+          },
+          {
+           "value": "s",
+           "label": "S"
+          },
+          {
+           "value": "m",
+           "label": "M"
+          },
+          {
+           "value": "l",
+           "label": "L"
+          },
+          {
+           "value": "xl",
+           "label": "XL"
+          }
+         ]
+        },
+        {
+         "id": "tad_alt_gather_width",
+         "title": "Pattern Width",
+         "desc": "Number of pattern repetitions.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          },
+          {
+           "value": 8,
+           "label": "8"
+          }
+         ]
+        },
+        {
+         "id": "tad_alt_gather_shift_lock",
+         "title": "Use Shift Lock",
+         "desc": "Enable shift lock while the alt gathers.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "tad_alt_gather_drift_compensation",
+         "title": "Drift Compensation",
+         "desc": "Re-align the alt between pattern cycles.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "tad_alt_gather_invert_lr",
+         "title": "Invert Left/Right",
+         "desc": "Invert horizontal pattern movement.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "tad_alt_gather_invert_fb",
+         "title": "Invert Forward/Back",
+         "desc": "Invert vertical pattern movement.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "tad_alt_gather_turn",
+         "title": "Camera Turn",
+         "desc": "Turn the camera before gathering.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "none",
+           "label": "None"
+          },
+          {
+           "value": "left",
+           "label": "Left"
+          },
+          {
+           "value": "right",
+           "label": "Right"
+          }
+         ]
+        },
+        {
+         "id": "tad_alt_gather_turn_times",
+         "title": "Camera Turn Count",
+         "desc": "Number of camera turns.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          }
+         ]
+        },
+        {
+         "id": "tad_alt_gather_start_location",
+         "title": "Start Location",
+         "desc": "Part of the default field where the alt starts gathering.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "center",
+           "label": "Center"
+          },
+          {
+           "value": "upper right",
+           "label": "Upper Right"
+          },
+          {
+           "value": "right",
+           "label": "Right"
+          },
+          {
+           "value": "lower right",
+           "label": "Lower Right"
+          },
+          {
+           "value": "bottom",
+           "label": "Bottom"
+          },
+          {
+           "value": "lower left",
+           "label": "Lower Left"
+          },
+          {
+           "value": "left",
+           "label": "Left"
+          },
+          {
+           "value": "upper left",
+           "label": "Upper Left"
+          },
+          {
+           "value": "top",
+           "label": "Top"
+          }
+         ]
+        },
+        {
+         "id": "tad_alt_gather_distance",
+         "title": "Start Distance",
+         "desc": "Distance travelled toward the selected start location.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          },
+          {
+           "value": 8,
+           "label": "8"
+          },
+          {
+           "value": 9,
+           "label": "9"
+          },
+          {
+           "value": 10,
+           "label": "10"
+          }
+         ]
+        },
+        {
+         "id": "tad_alt_gather_goo",
+         "title": "Use Goo",
+         "desc": "Use goo while the alt gathers.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "tad_alt_gather_goo_interval",
+         "title": "Goo Interval",
+         "desc": "Seconds between goo uses.",
+         "kind": "textbox",
+         "input": "int"
+        }
+       ]
+      },
+      {
+       "title": "Timing & Glitter Extending",
+       "desc": "Control alt restarts, boost duration, and optional host-side Glitter use.",
+       "settings": [
+        {
+         "id": "tad_alt_buff_bar_boost",
+         "title": "Follow Buff Bar Boosts",
+         "desc": "Move the alts to a field boost shown on the host's buff bar, including boosts the macro did not use itself. Pick the boost colour to follow. Alts return after the Boost Duration, counted from when the boost is first seen. Spider and Pineapple boosts are not detected.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "off",
+           "label": "Off"
+          },
+          {
+           "value": "blue",
+           "label": "Blue"
+          },
+          {
+           "value": "white",
+           "label": "White"
+          },
+          {
+           "value": "red",
+           "label": "Red"
+          }
+         ]
+        },
+        {
+         "id": "tad_alt_restart_delay",
+         "title": "Restart Delay",
+         "desc": "Seconds to wait after stopping the alt macro before changing its field.",
+         "kind": "textbox",
+         "input": "float"
+        },
+        {
+         "id": "tad_alt_boost_duration",
+         "title": "Boost Duration",
+         "desc": "Seconds before returning the alts to their default field (900 = 15 minutes).",
+         "kind": "textbox",
+         "input": "float"
+        },
+        {
+         "id": "tad_alt_glitter_extend_enabled",
+         "title": "Glitter Extending",
+         "desc": "Have the host use Glitter five seconds before the TAD alt boost expires, then return alts after a second boost duration (30 minutes total when Boost Duration is 900).",
+         "kind": "checkbox"
+        },
+        {
+         "id": "tad_alt_glitter_slot",
+         "title": "Glitter Hotbar Slot",
+         "desc": "The hotbar slot of the Glitter used for TAD alt extending. Set to 0 to find Glitter in the inventory.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 0,
+           "label": "0"
+          },
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Account Role",
+     "groups": [
+      {
+       "title": "Account Role",
+       "desc": "Run several accounts together. Field alts gather their own field and join the main in its boosted field.",
+       "settings": [
+        {
+         "id": "account_role",
+         "title": "Role",
+         "desc": "Solo works on its own. Main tells the field alts which boosted field to gather in, and asks them to pre-pollinate that colour's fields when a booster is ready. Field Alt 1 to 3 follow the main for 15 minutes after each message, then go back to their first gather field. Field alts don't gather in their own boosted fields.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "solo",
+           "label": "Solo"
+          },
+          {
+           "value": "main",
+           "label": "Main"
+          },
+          {
+           "value": "field alt 1",
+           "label": "Field Alt 1"
+          },
+          {
+           "value": "field alt 2",
+           "label": "Field Alt 2"
+          },
+          {
+           "value": "field alt 3",
+           "label": "Field Alt 3"
+          }
+         ]
+        },
+        {
+         "id": "field_alt_webhook",
+         "title": "Field Alt Webhook",
+         "desc": "Main only. A webhook in a channel that every field alt's Fuzzy Discord bot can read. Each field alt needs its own Discord bot running.",
+         "kind": "textbox",
+         "input": "string"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "quests",
+   "pages": [
+    {
+     "name": "Settings",
+     "groups": [
+      {
+       "title": "Quest Scheduling",
+       "desc": "Decide which quest objective the macro works on next",
+       "settings": [
+        {
+         "id": "quest_scheduling",
+         "title": "Scheduling Mode",
+         "desc": "Quest Giver Priority follows your quest order. Optimize Quest Completion finishes shared field work first.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "quest giver priority",
+           "label": "Quest Giver Priority"
+          },
+          {
+           "value": "optimize quest completion",
+           "label": "Optimize Quest Completion"
+          }
+         ]
+        },
+        {
+         "id": "cooldown_field",
+         "title": "Cooldown Field",
+         "desc": "Gather here while waiting, using the field's Gather settings",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "none",
+           "label": "None - Wait at Hive"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "title": "Objective Gather Settings",
+       "desc": "Each objective uses the same mapping for every quest giver. A field named by the quest always wins.",
+       "settings": [
+        {
+         "id": "quest_mapping_group",
+         "title": "Objective Type",
+         "desc": "Narrows the objective list",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "pollen",
+           "label": "Pollen by Color"
+          },
+          {
+           "value": "gather",
+           "label": "Pollen in a Field"
+          },
+          {
+           "value": "token",
+           "label": "Tokens"
+          },
+          {
+           "value": "goo",
+           "label": "Goo"
+          },
+          {
+           "value": "petal",
+           "label": "Bloom Petals"
+          },
+          {
+           "value": "use",
+           "label": "Use Items"
+          }
+         ]
+        },
+        {
+         "id": "quest_mapping_objective",
+         "title": "Objective",
+         "desc": "The settings below apply to this objective",
+         "kind": "dropdown",
+         "options": []
+        },
+        {
+         "id": "quest_mapping_field",
+         "title": "Field",
+         "desc": "Auto may change with active quests",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          }
+         ]
+        },
+        {
+         "id": "quest_mapping_pattern",
+         "title": "Pattern",
+         "desc": "Auto follows the objective and field",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          }
+         ]
+        },
+        {
+         "id": "open-quest-gather-button",
+         "title": "Gather Settings",
+         "desc": "Size, camera, time limits, start location, goo and more",
+         "kind": "button"
+        }
+       ]
+      },
+      {
+       "title": "Gather Settings",
+       "desc": ". Used only for this quest objective. Auto uses objective and field defaults.",
+       "settings": [
+        {
+         "id": "quest_mapping_size",
+         "title": "Size",
+         "desc": "Overall area the pattern covers",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": "xs",
+           "label": "XS"
+          },
+          {
+           "value": "s",
+           "label": "S"
+          },
+          {
+           "value": "m",
+           "label": "M"
+          },
+          {
+           "value": "l",
+           "label": "L"
+          },
+          {
+           "value": "xl",
+           "label": "XL"
+          }
+         ]
+        },
+        {
+         "id": "quest_mapping_width",
+         "title": "Width",
+         "desc": "Repetitions of each pattern loop",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          },
+          {
+           "value": 8,
+           "label": "8"
+          }
+         ]
+        },
+        {
+         "id": "quest_mapping_invert_lr",
+         "title": "Invert Left/Right",
+         "desc": "Swap left and right in the pattern",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": "on",
+           "label": "On"
+          },
+          {
+           "value": "off",
+           "label": "Off"
+          }
+         ]
+        },
+        {
+         "id": "quest_mapping_invert_fb",
+         "title": "Invert Forward/Back",
+         "desc": "Swap forward and back in the pattern",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": "on",
+           "label": "On"
+          },
+          {
+           "value": "off",
+           "label": "Off"
+          }
+         ]
+        },
+        {
+         "id": "quest_mapping_shift_lock",
+         "title": "Use Shift Lock",
+         "desc": "Shift lock while gathering",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": "on",
+           "label": "On"
+          },
+          {
+           "value": "off",
+           "label": "Off"
+          }
+         ]
+        },
+        {
+         "id": "quest_mapping_field_drift_compensation",
+         "title": "Field Drift Compensation",
+         "desc": "Recenter between pattern loops",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": "on",
+           "label": "On"
+          },
+          {
+           "value": "off",
+           "label": "Off"
+          }
+         ]
+        },
+        {
+         "kind": "heading",
+         "title": "Rotate Camera",
+         "desc": ""
+        },
+        {
+         "id": "quest_mapping_turn",
+         "title": "Direction",
+         "desc": "Camera turn before gathering",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": "none",
+           "label": "None"
+          },
+          {
+           "value": "left",
+           "label": "Left"
+          },
+          {
+           "value": "right",
+           "label": "Right"
+          }
+         ]
+        },
+        {
+         "id": "quest_mapping_turn_times",
+         "title": "Turn X Times",
+         "desc": "Number of camera turns",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          }
+         ]
+        },
+        {
+         "kind": "heading",
+         "title": "Gather Until",
+         "desc": ""
+        },
+        {
+         "id": "quest_mapping_mins",
+         "title": "Mins",
+         "desc": "0 uses the field or petal time",
+         "kind": "textbox",
+         "input": "float"
+        },
+        {
+         "id": "quest_mapping_backpack",
+         "title": "Backpack%",
+         "desc": "Backpack limit",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": "5",
+           "label": "5%"
+          },
+          {
+           "value": "10",
+           "label": "10%"
+          },
+          {
+           "value": "15",
+           "label": "15%"
+          },
+          {
+           "value": "20",
+           "label": "20%"
+          },
+          {
+           "value": "25",
+           "label": "25%"
+          },
+          {
+           "value": "30",
+           "label": "30%"
+          },
+          {
+           "value": "35",
+           "label": "35%"
+          },
+          {
+           "value": "40",
+           "label": "40%"
+          },
+          {
+           "value": "45",
+           "label": "45%"
+          },
+          {
+           "value": "50",
+           "label": "50%"
+          },
+          {
+           "value": "55",
+           "label": "55%"
+          },
+          {
+           "value": "60",
+           "label": "60%"
+          },
+          {
+           "value": "65",
+           "label": "65%"
+          },
+          {
+           "value": "70",
+           "label": "70%"
+          },
+          {
+           "value": "75",
+           "label": "75%"
+          },
+          {
+           "value": "80",
+           "label": "80%"
+          },
+          {
+           "value": "85",
+           "label": "85%"
+          },
+          {
+           "value": "90",
+           "label": "90%"
+          },
+          {
+           "value": "95",
+           "label": "95%"
+          },
+          {
+           "value": "100",
+           "label": "100%"
+          }
+         ]
+        },
+        {
+         "id": "quest_mapping_return",
+         "title": "Return To Hive",
+         "desc": "How to return after gathering",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "no override",
+           "label": "Auto"
+          },
+          {
+           "value": "reset",
+           "label": "💀 Reset"
+          },
+          {
+           "value": "walk",
+           "label": "👟 Walk"
+          },
+          {
+           "value": "rejoin",
+           "label": "🔄 Rejoin"
+          },
+          {
+           "value": "whirligig",
+           "label": "🌱 Whirligig"
+          }
+         ]
+        },
+        {
+         "id": "quest_mapping_use_whirlwig_fallback",
+         "title": "Use Whirlwig Fallback",
+         "desc": "Try a whirligig if walking back fails",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": "on",
+           "label": "On"
+          },
+          {
+           "value": "off",
+           "label": "Off"
+          }
+         ]
+        },
+        {
+         "kind": "heading",
+         "title": "Start Location",
+         "desc": ""
+        },
+        {
+         "id": "quest_mapping_start_location",
+         "title": "Start Location",
+         "desc": "Area of the field to start in",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": "center",
+           "label": "Center"
+          },
+          {
+           "value": "upper right",
+           "label": "Upper Right"
+          },
+          {
+           "value": "right",
+           "label": "Right"
+          },
+          {
+           "value": "lower right",
+           "label": "Lower Right"
+          },
+          {
+           "value": "bottom",
+           "label": "Bottom"
+          },
+          {
+           "value": "lower left",
+           "label": "Lower Left"
+          },
+          {
+           "value": "left",
+           "label": "Left"
+          },
+          {
+           "value": "upper left",
+           "label": "Upper Left"
+          },
+          {
+           "value": "top",
+           "label": "Top"
+          }
+         ]
+        },
+        {
+         "id": "quest_mapping_distance",
+         "title": "Distance",
+         "desc": "How far to travel toward that area",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          },
+          {
+           "value": 8,
+           "label": "8"
+          },
+          {
+           "value": 9,
+           "label": "9"
+          },
+          {
+           "value": 10,
+           "label": "10"
+          }
+         ]
+        },
+        {
+         "kind": "heading",
+         "title": "Goo",
+         "desc": ""
+        },
+        {
+         "id": "quest_mapping_goo",
+         "title": "Use Goo",
+         "desc": "Auto enables goo for goo objectives",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": "on",
+           "label": "On"
+          },
+          {
+           "value": "off",
+           "label": "Off"
+          }
+         ]
+        },
+        {
+         "id": "quest_mapping_goo_interval",
+         "title": "Goo Interval (secs)",
+         "desc": "How often to use goo",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "auto",
+           "label": "Auto"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 10,
+           "label": "10"
+          },
+          {
+           "value": 15,
+           "label": "15"
+          },
+          {
+           "value": 30,
+           "label": "30"
+          },
+          {
+           "value": 60,
+           "label": "60"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "title": "Live Quest Progress",
+       "desc": "Watch the open quest menu while gathering for quests.",
+       "settings": [
+        {
+         "id": "quest_progress_watch",
+         "title": "Keep Quest Menu Open",
+         "desc": "Stop gathering early once the objective is complete. Time and backpack limits still apply.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "quest_progress_check_mode",
+         "title": "Check Progress",
+         "desc": "Checks happen between pattern loops, so a long pattern finishes first",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "interval",
+           "label": "On an Interval"
+          },
+          {
+           "value": "every iteration",
+           "label": "Every Pattern Loop"
+          }
+         ]
+        },
+        {
+         "id": "quest_progress_check_seconds",
+         "title": "Check Interval (secs)",
+         "desc": "Seconds between quest menu checks",
+         "kind": "textbox",
+         "input": "float"
+        }
+       ]
+      },
+      {
+       "title": "Quest Gather Interrupt",
+       "desc": "Choose which quest givers may interrupt gathering when a required mob respawns.",
+       "settings": [
+        {
+         "id": "polar_bear_quest_gather_interrupt",
+         "title": "Polar Bear",
+         "desc": "Interrupt gathering for mobs required by Polar Bear's active quest",
+         "kind": "checkbox"
+        },
+        {
+         "id": "brown_bear_quest_gather_interrupt",
+         "title": "Brown Bear",
+         "desc": "Interrupt gathering for mobs required by Brown Bear's active quest",
+         "kind": "checkbox"
+        },
+        {
+         "id": "black_bear_quest_gather_interrupt",
+         "title": "Black Bear",
+         "desc": "Interrupt gathering for mobs required by Black Bear's active quest",
+         "kind": "checkbox"
+        },
+        {
+         "id": "honey_bee_quest_gather_interrupt",
+         "title": "Honey Bee",
+         "desc": "Interrupt gathering for mobs required by Honey Bee's active quest",
+         "kind": "checkbox"
+        },
+        {
+         "id": "bucko_bee_quest_gather_interrupt",
+         "title": "Bucko Bee",
+         "desc": "Interrupt gathering for mobs required by Bucko Bee's active quest",
+         "kind": "checkbox"
+        },
+        {
+         "id": "riley_bee_quest_gather_interrupt",
+         "title": "Riley Bee",
+         "desc": "Interrupt gathering for mobs required by Riley Bee's active quest",
+         "kind": "checkbox"
+        },
+        {
+         "id": "panda_bear_quest_gather_interrupt",
+         "title": "Panda Bear",
+         "desc": "Interrupt gathering for mobs required by Panda Bear's active quest",
+         "kind": "checkbox"
+        },
+        {
+         "id": "science_bear_quest_gather_interrupt",
+         "title": "Science Bear",
+         "desc": "Interrupt gathering for mobs required by Science Bear's active quest",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mother_bear_quest_gather_interrupt",
+         "title": "Mother Bear",
+         "desc": "Interrupt gathering for mobs required by Mother Bear's active quest",
+         "kind": "checkbox"
+        },
+        {
+         "id": "onett_quest_gather_interrupt",
+         "title": "Onett",
+         "desc": "Interrupt gathering for mobs required by Onett's active quest",
+         "kind": "checkbox"
+        },
+        {
+         "id": "spirit_bear_quest_gather_interrupt",
+         "title": "Spirit Bear",
+         "desc": "Interrupt gathering for mobs required by Spirit Bear's active quest",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Quest Items",
+       "desc": "Items quests may use up. Anything switched off stays yours to do, and you get a ping.",
+       "settings": [
+        {
+         "id": "quest_use_jelly_beans",
+         "title": "Jelly Beans",
+         "desc": "Share Jelly Beans at the hub when a quest asks for it",
+         "kind": "checkbox"
+        },
+        {
+         "id": "quest_use_magic_beans",
+         "title": "Magic Beans",
+         "desc": "Use Magic Beans while gathering when a quest asks for it",
+         "kind": "checkbox"
+        },
+        {
+         "id": "quest_use_field_dice",
+         "title": "Field Dice",
+         "desc": "Use Field Dice while converting when a quest asks for it",
+         "kind": "checkbox"
+        },
+        {
+         "id": "quest_use_cloud_vials",
+         "title": "Cloud Vials",
+         "desc": "Use Cloud Vials while gathering when a quest asks for it",
+         "kind": "checkbox"
+        },
+        {
+         "id": "quest_use_extracts",
+         "title": "Red and Blue Extracts",
+         "desc": "Use Extracts before gathering when a quest asks for it",
+         "kind": "checkbox"
+        },
+        {
+         "id": "quest_donate_wind_shrine",
+         "title": "Wind Shrine Donations",
+         "desc": "Donate to the Wind Shrine when a quest asks for it, instead of your Wind Shrine item. Spirit Bear's quests can spend Gold, Silver and Basic Eggs, Royal Jelly and thousands of Treats this way",
+         "kind": "checkbox"
+        },
+        {
+         "id": "quest_play_memory_match",
+         "title": "Memory Match",
+         "desc": "Play Memory Match for quest pairs, even if the Memory Matches are off",
+         "kind": "checkbox"
+        },
+        {
+         "id": "quest_hunt_vicious",
+         "title": "Vicious Bees",
+         "desc": "Vic hop public servers when a quest asks for vicious bee kills, checking every field they spawn in, then rejoin your server",
+         "kind": "checkbox"
+        },
+        {
+         "id": "quest_blender_item",
+         "title": "Blender Crafts",
+         "desc": "Item to craft when a quest asks for blender crafts. None leaves those to you",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "none",
+           "label": "None"
+          },
+          {
+           "value": "red extract",
+           "label": "Red Extract"
+          },
+          {
+           "value": "blue extract",
+           "label": "Blue Extract"
+          },
+          {
+           "value": "enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "oil",
+           "label": "Oil"
+          },
+          {
+           "value": "glue",
+           "label": "Glue"
+          },
+          {
+           "value": "tropical drink",
+           "label": "Tropical Drink"
+          },
+          {
+           "value": "gumdrops",
+           "label": "Gumdrops"
+          },
+          {
+           "value": "moon charm",
+           "label": "Moon Charm"
+          },
+          {
+           "value": "glitter",
+           "label": "Glitter"
+          },
+          {
+           "value": "star jelly",
+           "label": "Star Jelly"
+          },
+          {
+           "value": "purple potion",
+           "label": "Purple Potion"
+          },
+          {
+           "value": "soft wax",
+           "label": "Soft Wax"
+          },
+          {
+           "value": "hard wax",
+           "label": "Hard Wax"
+          },
+          {
+           "value": "swirled wax",
+           "label": "Swirled Wax"
+          },
+          {
+           "value": "caustic wax",
+           "label": "Caustic Wax"
+          },
+          {
+           "value": "field dice",
+           "label": "Field Dice"
+          },
+          {
+           "value": "smooth dice",
+           "label": "Smooth Dice"
+          },
+          {
+           "value": "loaded dice",
+           "label": "Loaded Dice"
+          },
+          {
+           "value": "super smoothie",
+           "label": "Super Smoothie"
+          },
+          {
+           "value": "turpentine",
+           "label": "Turpentine"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "title": "Petal Gather",
+       "desc": "Petal objectives use BloomsAI by default. Individual objective settings take priority.",
+       "settings": [
+        {
+         "id": "petal_quest_gather_mins",
+         "title": "Gather Until Mins",
+         "desc": "Gather time for petal objectives. Set to 0 to use the field time.",
+         "kind": "textbox",
+         "input": "float"
+        },
+        {
+         "id": "petal_quest_gather_return",
+         "title": "Return To Hive",
+         "desc": "Return behavior for petal objectives",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "no override",
+           "label": "No Override"
+          },
+          {
+           "value": "reset",
+           "label": "💀 Reset"
+          },
+          {
+           "value": "walk",
+           "label": "👟 Walk"
+          },
+          {
+           "value": "rejoin",
+           "label": "🔄 Rejoin"
+          },
+          {
+           "value": "whirligig",
+           "label": "🌱 Whirligig"
+          }
+         ]
+        },
+        {
+         "id": "ignore_petal_quests",
+         "title": "Ignore Petal Quests",
+         "desc": "Skip known petal quest titles instead of gathering bloom petals",
+         "kind": "checkbox",
+         "scope": "general"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Quests",
+     "groups": [
+      {
+       "title": "Quests",
+       "desc": "",
+       "settings": [
+        {
+         "id": "polar_bear_quest",
+         "title": "Polar Bear",
+         "desc": "Complete Polar Bear's Quests",
+         "kind": "checkbox"
+        },
+        {
+         "id": "brown_bear_quest",
+         "title": "Brown Bear",
+         "desc": "Complete Brown Bear's Quests",
+         "kind": "checkbox"
+        },
+        {
+         "id": "black_bear_quest",
+         "title": "Black Bear",
+         "desc": "Complete Black Bear's Quests",
+         "kind": "checkbox"
+        },
+        {
+         "id": "honey_bee_quest",
+         "title": "Honey Bee",
+         "desc": "Complete Honey Bee's Quests",
+         "kind": "checkbox"
+        },
+        {
+         "id": "bucko_bee_quest",
+         "title": "Bucko Bee",
+         "desc": "Complete Bucko Bee's Quests",
+         "kind": "checkbox"
+        },
+        {
+         "id": "riley_bee_quest",
+         "title": "Riley Bee",
+         "desc": "Complete Riley Bee's Quests",
+         "kind": "checkbox"
+        },
+        {
+         "id": "panda_bear_quest",
+         "title": "Panda Bear",
+         "desc": "Complete Panda Bear's Quests. Anything the macro can't do is left for you. Needs 5 bees in your hive (Bees in Config).",
+         "kind": "checkbox"
+        },
+        {
+         "id": "science_bear_quest",
+         "title": "Science Bear",
+         "desc": "Complete Science Bear's Quests. Anything the macro can't do is left for you. Needs 10 bees in your hive (Bees in Config).",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mother_bear_quest",
+         "title": "Mother Bear",
+         "desc": "Complete Mother Bear's Quests. Anything the macro can't do is left for you.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "onett_quest",
+         "title": "Onett",
+         "desc": "Complete Onett's Quests. Anything the macro can't do is left for you. Needs 30 bees in your hive (Bees in Config).",
+         "kind": "checkbox"
+        },
+        {
+         "id": "spirit_bear_quest",
+         "title": "Spirit Bear",
+         "desc": "Complete Spirit Bear's Quests. Anything the macro can't do is left for you. Needs 35 bees in your hive (Bees in Config).",
+         "kind": "checkbox"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "planters",
+   "pages": []
+  },
+  {
+   "id": "tools",
+   "pages": [
+    {
+     "name": "Auto Clicker",
+     "groups": [
+      {
+       "title": "Auto Clicker",
+       "desc": "Repeatedly left-clicks at a configurable interval",
+       "settings": [
+        {
+         "id": "autoclicker_interval_ms",
+         "title": "Click Interval (ms)",
+         "desc": "Time between clicks in milliseconds. Lower values click faster.",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "autoclicker_start_delay_seconds",
+         "title": "Start Delay (seconds)",
+         "desc": "Wait time before the auto clicker begins. Default is 3 seconds.",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "autoclicker_start",
+         "title": "Start Auto Clicker",
+         "desc": "Begins clicking after the configured start delay.",
+         "kind": "button"
+        },
+        {
+         "id": "autoclicker_stop",
+         "title": "Stop Auto Clicker",
+         "desc": "Stops all automatic clicking.",
+         "kind": "button"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "config",
+   "pages": [
+    {
+     "name": "Bee Swarm",
+     "groups": [
+      {
+       "title": "Hive",
+       "desc": "",
+       "settings": [
+        {
+         "id": "preferred_hive_slot",
+         "title": "Preferred Hive Slot",
+         "desc": "The preferred hive to claim first. If taken, the macro takes the open slot closest to the red cannon (hive 1). 1 is closest to cannon and 6 is furthest.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "hive_number",
+         "title": "Hive Slot",
+         "desc": "The hive you own. Always Rejoin is off, so the macro won't claim one at startup. Set this to your hive slot. 1 is closest to the red cannon and 6 is furthest.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "hive_claim_method",
+         "title": "Hive Claim Method",
+         "desc": "Detect zooms out and finds open hives from spawn, then checks slots if it can't see any. Check walks from spawn to your preferred hive slot, then scans neighboring pads if it's taken.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "detect",
+           "label": "Detect"
+          },
+          {
+           "value": "check",
+           "label": "Check"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "hive_exclude_slot",
+         "title": "Exclude Hive Slot On Private-Server Rejoin",
+         "desc": "Skip these hive slots only when rejoining a private server. Your preferred hive slot is never excluded.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          }
+         ],
+         "multiple": true,
+         "scope": "general"
+        },
+        {
+         "id": "disable_tool_at_hive",
+         "title": "Disable Tool at Hive",
+         "desc": "Stops mouse clicking while converting at your hive, so your equipped tool is not used.",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "movespeed",
+         "title": "Movespeed",
+         "desc": "Your movespeed without any haste",
+         "kind": "textbox",
+         "input": "float",
+         "scope": "general"
+        },
+        {
+         "id": "bees",
+         "title": "Bees",
+         "desc": "The number of bees in your hive",
+         "kind": "textbox",
+         "input": "int",
+         "scope": "general"
+        },
+        {
+         "id": "haste_compensation",
+         "title": "Enable Haste Compensation",
+         "desc": "Adjust the macro's movements based on the amount of haste the player has. This is done by searching for haste and bear morph buffs on the screen",
+         "kind": "checkbox"
+        },
+        {
+         "id": "pine_tree_fast_return",
+         "title": "Fast Return Path",
+         "desc": "Use an alternate glider path when returning from Pine Tree field to the hive. Faster than the default walk path",
+         "kind": "checkbox"
+        },
+        {
+         "id": "walk_to_fields",
+         "title": "Walk to Fields",
+         "desc": "Walk from the hive to each field instead of using the cannon. Slower than the cannon, but it doesn't depend on finding the cannon. Mushroom always walks.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "fast_return_paths",
+         "title": "Faster Walk Home",
+         "desc": "Use shorter walks back to the hive from Clover, Coconut, Dandelion, Mountain Top, Mushroom, Pepper, Pine Tree (glider), Rose, Spider, Strawberry, Stump and Sunflower. Tested on Hive 3 only.",
+         "kind": "checkbox"
+        }
+       ]
+      },
+      {
+       "title": "Hotbar Items",
+       "desc": "",
+       "settings": [
+        {
+         "id": "sprinkler_type",
+         "title": "Sprinkler Type",
+         "desc": "The type of sprinkler that you use",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "basic",
+           "label": "Basic"
+          },
+          {
+           "value": "silver",
+           "label": "Silver"
+          },
+          {
+           "value": "golden",
+           "label": "Golden"
+          },
+          {
+           "value": "diamond",
+           "label": "Diamond"
+          },
+          {
+           "value": "saturator",
+           "label": "Saturator"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "spread_sprinklers",
+         "title": "Spread Out Sprinklers",
+         "desc": "Place Silver, Golden and Diamond sprinklers across the field when gathering. When off, they are all placed in one spot",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "sprinkler_slot",
+         "title": "Sprinkler Slot",
+         "desc": "The hotbar slot of the sprinkler",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "goo_slot",
+         "title": "Gumdrop Slot",
+         "desc": "The hotbar slot of your gumdrops, used for goo in fields, goo quests, and the glue dispenser",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "glitter_slot",
+         "title": "Glitter Slot",
+         "desc": "The hotbar slot of your Glitter, used by field booster extending. Set to 0 to find Glitter in the inventory. Auto Field Boost and TAD alts have their own Glitter slots.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 0,
+           "label": "0"
+          },
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          }
+         ],
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "Converting",
+       "desc": "",
+       "settings": [
+        {
+         "id": "convert_balloon",
+         "title": "Convert Balloon",
+         "desc": "How often the macro should convert the balloon",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "always",
+           "label": "Always"
+          },
+          {
+           "value": "every",
+           "label": "Every"
+          },
+          {
+           "value": "every gather",
+           "label": "Every Gather"
+          },
+          {
+           "value": "balloon blessing",
+           "label": "Balloon Blessing"
+          },
+          {
+           "value": "never",
+           "label": "Never"
+          }
+         ]
+        },
+        {
+         "id": "convert_balloon_min_blessing",
+         "title": "Min Blessing: x",
+         "desc": "Minimum Balloon Blessing stack for Balloon Blessing conversion mode",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "convert_balloon_always_after",
+         "title": "Always Convert After (m)",
+         "desc": "In Balloon Blessing mode, convert at the next hive visit after this many minutes, even below the minimum stack",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "convert_balloon_every",
+         "title": "Convert Balloon Every X Mins",
+         "desc": "Convert the balloon every X mins. Only applies if convert balloon is set to 'every'",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "convert_wait",
+         "title": "Wait X secs after converting",
+         "desc": "Wait for X seconds after converting before moving. Useful for converting the last amount of pollen",
+         "kind": "textbox",
+         "input": "int",
+         "scope": "general"
+        },
+        {
+         "id": "max_convert_time",
+         "title": "Max Convert Time (Mins)",
+         "desc": "If the macro has been converting for over X minutes, it will trigger the timeout behavior.",
+         "kind": "textbox",
+         "input": "int",
+         "scope": "general"
+        },
+        {
+         "id": "convert_timeout_behavior",
+         "title": "Timeout Behavior",
+         "desc": "Choose whether to move on to the next task or rejoin the game when the convert timeout is reached.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "move on",
+           "label": "Move On"
+          },
+          {
+           "value": "rejoin",
+           "label": "Rejoin"
+          }
+         ],
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "AI Models",
+       "desc": "",
+       "settings": [
+        {
+         "id": "use_sprinkler_model_for_drift_compensation",
+         "title": "Use Sprinkler Model For Field Drift Compensation",
+         "desc": "Use AI to detect your sprinkler for field drift compensation instead of the color-based method. If the model cannot run, the macro falls back automatically.",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "ai_gather_model",
+         "title": "AI Gather Model",
+         "desc": "Choose the token detection model used by AI Gathering. Light and Mini automatically fall back to Standard if they cannot load.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "standard",
+           "label": "Standard"
+          },
+          {
+           "value": "light",
+           "label": "Light (macOS 12+)"
+          },
+          {
+           "value": "mini",
+           "label": "Mini (macOS 12+)"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "blooms_ai_model",
+         "title": "BloomsAI Model",
+         "desc": "Choose the bloom and petal detector. Standard is most accurate; Light and Mini trade accuracy for faster inference.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "standard",
+           "label": "Standard"
+          },
+          {
+           "value": "light",
+           "label": "Light (Faster)"
+          },
+          {
+           "value": "mini",
+           "label": "Mini (Fastest)"
+          }
+         ],
+         "scope": "general"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Task Priorities",
+     "groups": [
+      {
+       "title": "Task Priority Order",
+       "desc": "Drag and drop tasks to set their priority order. Tasks at the top run sooner. Quests and planters are handled automatically — their order doesn't matter. Use the search box to quickly find tasks. Grayed out tasks are not in the task queue, but can still be rearranged.",
+       "settings": []
+      }
+     ]
+    },
+    {
+     "name": "Rejoin & Recovery",
+     "groups": [
+      {
+       "title": "Joining",
+       "desc": "",
+       "settings": [
+        {
+         "id": "always_rejoin",
+         "title": "Always Rejoin",
+         "desc": "Rejoin Bee Swarm whenever the macro starts. Disable this to keep the current Roblox session when it is already open.",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "private_server_link",
+         "title": "Private Server Link (Optional)",
+         "desc": "The link of a private server for the macro to join.\nIf left blank, the macro will join a public server instead",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "hive_hub_private_server",
+         "title": "Use Private Server for Hive Hub",
+         "desc": "When travelling to Hive Hub, join through the configured private server link using the Hive Hub game ID. If disabled, Hive Hub uses a public server.",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "manage-fallback-private-servers-button",
+         "title": "Fallback Private Servers",
+         "desc": "Configure up to three backup servers. Fuzzy tries each one after the primary server fails, before trying public servers.",
+         "kind": "button"
+        },
+        {
+         "id": "rejoin_attempts",
+         "title": "Rejoin Attempts Per Private Server",
+         "desc": "Number of attempts the macro makes on each private server link before moving on to the next one, then to a public server. Raise it if your connection can stay down for a while.",
+         "kind": "textbox",
+         "input": "int",
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "Scheduled Rejoin",
+       "desc": "",
+       "settings": [
+        {
+         "id": "rejoin_schedule_type",
+         "title": "Scheduled Rejoin Mode",
+         "desc": "Choose whether the macro rejoins after a set number of hours or once per day at a specific time.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "hours",
+           "label": "Every X Hours"
+          },
+          {
+           "value": "daily",
+           "label": "Daily Time"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "rejoin_every",
+         "title": "Rejoin Every X hours",
+         "desc": "How often the macro should rejoin when Scheduled Rejoin Mode is Every X Hours. Set it as 0 to disable interval rejoining.",
+         "kind": "textbox",
+         "input": "float",
+         "scope": "general"
+        },
+        {
+         "id": "rejoin_at_time",
+         "title": "Rejoin At Time",
+         "desc": "Daily time for scheduled rejoin when Scheduled Rejoin Mode is Daily Time. Use 24-hour HH:MM format, for example 00:00.",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "rejoin_timezone",
+         "title": "Rejoin Time Zone",
+         "desc": "Choose whether Rejoin At Time is interpreted as your local time or UTC.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "local",
+           "label": "Local"
+          },
+          {
+           "value": "utc",
+           "label": "UTC"
+          }
+         ],
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "Failsafes",
+       "desc": "",
+       "settings": [
+        {
+         "id": "max_cannon_attempts",
+         "title": "Max Cannon Attempts Before Rejoin",
+         "desc": "Number of attempts the macro will try to reach the cannon before rejoining.",
+         "kind": "textbox",
+         "input": "int",
+         "scope": "general"
+        },
+        {
+         "id": "cannon_hive_resync_attempts",
+         "title": "Cannon Misses Before Hive Slot Recheck",
+         "desc": "After this many missed cannon attempts, reset to the hive, recheck the hive slot number, and try the cannon again before rejoining. Set to 0 to disable.",
+         "kind": "textbox",
+         "input": "int",
+         "scope": "general"
+        },
+        {
+         "id": "inactive_honey_reset",
+         "title": "Inactive Honey Reset (Beta)",
+         "desc": "Reset and retry when the macro detects no active honey gain for an extended period while gathering or converting.",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "auto_stop_after",
+         "title": "Stop Macro After X Hours",
+         "desc": "Automatically stop the macro after this many hours from startup. Set to 0 to disable auto stop.",
+         "kind": "textbox",
+         "input": "float",
+         "scope": "general"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "App Settings",
+     "groups": [
+      {
+       "title": "Display",
+       "desc": "",
+       "settings": [
+        {
+         "id": "use_1080p_virtual_display",
+         "title": "Use 1080p virtual display",
+         "desc": "Runs Roblox with a 1920×1080 game area for consistent detection on Retina screens. Requires macOS 13 or later. Changes apply the next time you start the macro.",
+         "kind": "checkbox",
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "Detection Overlay",
+       "desc": "",
+       "settings": [
+        {
+         "id": "ai_detection_overlay",
+         "title": "Show AI detections over Roblox",
+         "desc": "While Fuzzy AI Gather or Blooms AI is gathering, draws the tokens, target and sprinkler it detects on top of the game. The macro's own screen capture doesn't see the overlay. Applies from the next gather.",
+         "kind": "checkbox",
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "Beesmas",
+       "desc": "",
+       "settings": [
+        {
+         "id": "beesmas_override",
+         "title": "Force Beesmas On",
+         "desc": "Treat Beesmas as running. Normally the macro checks online whether Beesmas is on each time it starts. Changes apply the next time you start the macro.",
+         "kind": "checkbox",
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "Appearance",
+       "desc": "",
+       "settings": [
+        {
+         "id": "top_nav",
+         "title": "Top Navigation",
+         "desc": "Show the tabs in a bar across the top instead of the sidebar. The window reloads when you change this.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "gui_theme",
+         "title": "GUI Theme",
+         "desc": "Colors for the macro and its reports",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "brown",
+           "label": "Fuzzy Theme"
+          },
+          {
+           "value": "cream",
+           "label": "Gifted Fuzzy Theme"
+          },
+          {
+           "value": "red",
+           "label": "Precise Theme"
+          },
+          {
+           "value": "blue",
+           "label": "Bouyant Theme"
+          },
+          {
+           "value": "commander",
+           "label": "Commander Theme"
+          },
+          {
+           "value": "purple",
+           "label": "Mythic Theme"
+          },
+          {
+           "value": "basic black",
+           "label": "Basic Bee Theme"
+          },
+          {
+           "value": "gummy",
+           "label": "Gummy Theme"
+          },
+          {
+           "value": "tadpole",
+           "label": "Tadpole Theme"
+          },
+          {
+           "value": "gifted tad",
+           "label": "Gifted Tad Theme"
+          },
+          {
+           "value": "spicy bee",
+           "label": "Spicy Bee Theme"
+          },
+          {
+           "value": "beesmas",
+           "label": "Beesmas Theme"
+          },
+          {
+           "value": "custom",
+           "label": "Custom Theme"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "gui_color_background",
+         "title": "Custom Background",
+         "desc": "The page background. Shows the colour of the theme in use; editing it switches to Custom Theme. Six hex digits, like #00FF00.",
+         "kind": "color"
+        },
+        {
+         "id": "gui_color_section",
+         "title": "Custom Sections",
+         "desc": "Cards and sections. Shows the colour of the theme in use; editing it switches to Custom Theme. Six hex digits, like #00FF00.",
+         "kind": "color"
+        },
+        {
+         "id": "gui_color_object",
+         "title": "Custom Buttons and Inputs",
+         "desc": "Inputs, dropdowns and hover highlights. Shows the colour of the theme in use; editing it switches to Custom Theme. Six hex digits, like #00FF00.",
+         "kind": "color"
+        },
+        {
+         "id": "gui_color_text",
+         "title": "Custom Text",
+         "desc": "Main text color. Shows the colour of the theme in use; editing it switches to Custom Theme. Six hex digits, like #00FF00.",
+         "kind": "color"
+        },
+        {
+         "id": "gui_color_accent",
+         "title": "Custom Accent",
+         "desc": "Buttons, tabs and highlights. Shows the colour of the theme in use; editing it switches to Custom Theme. Six hex digits, like #00FF00.",
+         "kind": "color"
+        },
+        {
+         "id": "gui_color_accent_text",
+         "title": "Custom Accent Text",
+         "desc": "Text on accent-colored buttons. Shows the colour of the theme in use; editing it switches to Custom Theme. Six hex digits, like #00FF00.",
+         "kind": "color"
+        },
+        {
+         "id": "hidden_patterns",
+         "title": "Hidden Patterns",
+         "desc": "Patterns selected here are hidden from the pattern selector in the Gather tab. A field that already uses a hidden pattern keeps showing it.",
+         "kind": "dropdown",
+         "options": [],
+         "multiple": true
+        }
+       ]
+      },
+      {
+       "title": "Keybinds",
+       "desc": "",
+       "settings": [
+        {
+         "id": "start_keybind",
+         "title": "Start Macro Keybind",
+         "desc": "Click to record. Clear removes the keybind; Backspace/Delete clears while recording.",
+         "kind": "keybind",
+         "scope": "general"
+        },
+        {
+         "id": "pause_keybind",
+         "title": "Pause/Resume Macro Keybind",
+         "desc": "Click to record. Clear removes the keybind; Backspace/Delete clears while recording.",
+         "kind": "keybind",
+         "scope": "general"
+        },
+        {
+         "id": "stop_keybind",
+         "title": "Stop Macro Keybind",
+         "desc": "Click to record. Clear removes the keybind; Backspace/Delete clears while recording.",
+         "kind": "keybind",
+         "scope": "general"
+        },
+        {
+         "kind": "heading",
+         "title": "Tool Keybinds",
+         "desc": "Optional hotkeys for starting tools while the macro is stopped."
+        },
+        {
+         "id": "hotbar_buff_start_keybind",
+         "title": "Start Hotbar Buff Keybind",
+         "desc": "Click to record. Clear removes the keybind; Backspace/Delete clears while recording.",
+         "kind": "keybind",
+         "scope": "general"
+        },
+        {
+         "id": "autoclicker_keybind",
+         "title": "Start Auto Clicker Keybind",
+         "desc": "Click to record. Clear removes the keybind; Backspace/Delete clears while recording.",
+         "kind": "keybind",
+         "scope": "general"
+        },
+        {
+         "id": "auto_gifted_basic_bee_start_keybind",
+         "title": "Start Auto Gifted Basic Bee Keybind",
+         "desc": "Click to record. Clear removes the keybind; Backspace/Delete clears while recording.",
+         "kind": "keybind",
+         "scope": "general"
+        },
+        {
+         "id": "mutation_rolling_start_keybind",
+         "title": "Start Mutation Rolling Keybind",
+         "desc": "Click to record. Clear removes the keybind; Backspace/Delete clears while recording.",
+         "kind": "keybind",
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "Updates",
+       "desc": "",
+       "settings": [
+        {
+         "id": "update_channel",
+         "title": "Update Channel",
+         "desc": "Stable: Only stable releases | Beta: Includes pre-release versions for testing",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "stable",
+           "label": "Stable Releases"
+          },
+          {
+           "value": "beta",
+           "label": "Beta Releases"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "beta_update_row",
+         "title": "Beta Testing",
+         "desc": "Enter a 7-character code from the Fuzzy Macro Discord server.",
+         "kind": "textbox_with_button",
+         "input": "string"
+        }
+       ]
+      },
+      {
+       "title": "Export Debug",
+       "desc": "Create a zip with your exported profile, recent logs, macOS + macro version and chip info.",
+       "settings": [
+        {
+         "id": "export_debug_button",
+         "title": "Export Debug Folder",
+         "desc": "Downloads a zip containing your profile export, recent logs, and system info.",
+         "kind": "button"
+        },
+        {
+         "id": "open_log_folder_button",
+         "title": "Open Log Folder",
+         "desc": "Opens the folder with errors.log, which records crashes with their stack trace. Send it to support if the macro crashes.",
+         "kind": "button"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Discord",
+     "groups": [
+      {
+       "title": "Setup",
+       "desc": "",
+       "settings": [
+        {
+         "id": "discord_delivery_mode",
+         "title": "Delivery Mode",
+         "desc": "Choose how Discord messages and commands are handled",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "both",
+           "label": "Use Both"
+          },
+          {
+           "value": "webhook",
+           "label": "Use Webhook"
+          },
+          {
+           "value": "discord_bot",
+           "label": "Use Discord Bot"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "discord_bot_token",
+         "title": "Discord Bot Token",
+         "desc": "Required for Discord bot commands and bot channel delivery",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "webhook_link",
+         "title": "Webhook URL",
+         "desc": "Default webhook used for Discord notifications.",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "discord_channel_id",
+         "title": "Channel ID",
+         "desc": "Default Discord channel ID used for bot-sent notifications.",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "discord_rich_presence",
+         "title": "Enable Discord Rich Presence",
+         "desc": "Show macro activity in your Discord status",
+         "kind": "checkbox",
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "Messages",
+       "desc": "",
+       "settings": [
+        {
+         "id": "send_screenshot",
+         "title": "Send Screenshots",
+         "desc": "Attach game screenshots to Discord notifications",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "only_send_hourly_report",
+         "title": "Only Send Reports",
+         "desc": "Disable regular status messages and only send hourly and session reports",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "live_gather_report",
+         "title": "Enable Live Gather Report",
+         "desc": "While gathering, edit one Discord message every 10 seconds with a honey/pollen screenshot and gather timer",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "webhook_time_format",
+         "title": "Webhook Time Format",
+         "desc": "Choose between 12-hour (AM/PM) or 24-hour format for webhook message timestamps",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 12,
+           "label": "12"
+          },
+          {
+           "value": 24,
+           "label": "24"
+          }
+         ],
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "Hourly / Session Reports",
+       "desc": "",
+       "settings": [
+        {
+         "id": "hourly_report_time_format",
+         "title": "Report Time Format",
+         "desc": "Choose between 12-hour (AM/PM) or 24-hour format for report time labels",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 12,
+           "label": "12"
+          },
+          {
+           "value": 24,
+           "label": "24"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "item_monitor",
+         "title": "Item Monitor",
+         "desc": "Track loot toast popups (+N Item) and send a separate Item Monitor report with hourly/session reports",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "hourly_report_uptime_buffs",
+         "title": "Buff Uptime Options",
+         "desc": "Choose buff keys to track for hourly/session reports. The first 16 selected keys are visible.",
+         "kind": "multicheck",
+         "options": [
+          {
+           "value": "boost",
+           "label": "Boost"
+          },
+          {
+           "value": "pine_tree_boost",
+           "label": "Pine Tree Boost"
+          },
+          {
+           "value": "bamboo_boost",
+           "label": "Bamboo Boost"
+          },
+          {
+           "value": "blue_flower_boost",
+           "label": "Blue Flower Boost"
+          },
+          {
+           "value": "haste",
+           "label": "Haste"
+          },
+          {
+           "value": "focus",
+           "label": "Focus"
+          },
+          {
+           "value": "bomb_combo",
+           "label": "Bomb Combo"
+          },
+          {
+           "value": "balloon_aura",
+           "label": "Balloon Aura"
+          },
+          {
+           "value": "inspire",
+           "label": "Inspire"
+          },
+          {
+           "value": "reindeerfetch",
+           "label": "Reindeer Fetch"
+          },
+          {
+           "value": "honey_mark",
+           "label": "Honey Mark"
+          },
+          {
+           "value": "pollen_mark",
+           "label": "Pollen Mark"
+          },
+          {
+           "value": "festive_mark",
+           "label": "Festive Mark"
+          },
+          {
+           "value": "popstar",
+           "label": "Pop Star"
+          },
+          {
+           "value": "scorching_star",
+           "label": "Scorching Star"
+          },
+          {
+           "value": "gummy_star",
+           "label": "Gummy Star"
+          },
+          {
+           "value": "melody",
+           "label": "Melody"
+          },
+          {
+           "value": "bear",
+           "label": "Bear Morph"
+          },
+          {
+           "value": "baby_love",
+           "label": "Baby Love"
+          },
+          {
+           "value": "jb_share",
+           "label": "Jelly Bean Share"
+          },
+          {
+           "value": "guiding",
+           "label": "Guiding Star"
+          },
+          {
+           "value": "mondo",
+           "label": "Mondo Chick"
+          },
+          {
+           "value": "blessing",
+           "label": "Balloon Blessing"
+          },
+          {
+           "value": "bloat",
+           "label": "Bloat"
+          },
+          {
+           "value": "tide_blessing",
+           "label": "Tide Blessing"
+          },
+          {
+           "value": "wealth_clock",
+           "label": "Wealth Clock"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "hourly_report_hourly_buffs",
+         "title": "Side Buff Options",
+         "desc": "Choose up to 5 buff keys to show in the report side Buffs card.",
+         "kind": "multicheck",
+         "options": [
+          {
+           "value": "tabby_love",
+           "label": "Tabby Love"
+          },
+          {
+           "value": "polar_power",
+           "label": "Polar Power"
+          },
+          {
+           "value": "wealth_clock",
+           "label": "Wealth Clock"
+          },
+          {
+           "value": "blessing",
+           "label": "Balloon Blessing"
+          },
+          {
+           "value": "bloat",
+           "label": "Bloat"
+          },
+          {
+           "value": "tide_blessing",
+           "label": "Tide Blessing"
+          },
+          {
+           "value": "mondo",
+           "label": "Mondo Chick"
+          }
+         ],
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "Discord Pings",
+       "desc": "",
+       "settings": [
+        {
+         "id": "discord_user_id",
+         "title": "Discord User ID",
+         "desc": "Used by the ping options below",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "ping_critical_errors",
+         "title": "Critical Errors",
+         "desc": "Ping when a critical error is sent",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "ping_disconnects",
+         "title": "Disconnects",
+         "desc": "Ping for reconnect and connection issue messages",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "ping_character_deaths",
+         "title": "Character Deaths",
+         "desc": "Ping when the character dies",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "ping_emergency_balloon",
+         "title": "Emergency Balloon",
+         "desc": "Ping when the balloon hasn't been converted by the emergency time. Pings once per balloon",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "emergency_balloon_mins",
+         "title": "Emergency Balloon Time (m)",
+         "desc": "Minutes since the last balloon conversion before the emergency ping is sent. Set it higher than the convert balloon settings",
+         "kind": "textbox",
+         "input": "int",
+         "scope": "general"
+        },
+        {
+         "id": "ping_hourly_reports",
+         "title": "Hourly/Session Reports",
+         "desc": "Ping when hourly or session reports are sent",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "ping_unusual_sprouts",
+         "title": "Unusual Sprouts",
+         "desc": "Ping when a Moon, Gummy, Festive, Epic, Legendary, or Supreme Sprout announcement is detected",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "ping_windy_bee",
+         "title": "Windy Bee Spawn",
+         "desc": "Ping when a Windy Bee spawn announcement is detected",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "ping_gummyball",
+         "title": "Gummyball Buff",
+         "desc": "Ping when the 8x or 9x Gummyball buff appears",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "ping_guiding_star",
+         "title": "Guiding Star",
+         "desc": "Ping when a Guiding Star field announcement is detected",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "ping_night",
+         "title": "Night Detected",
+         "desc": "Ping when night is detected (requires Stinger Hunt)",
+         "kind": "checkbox",
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "Stream",
+       "desc": "Stream your screen in real-time through a web link. Visit the gitbook for instructions on how to set it up",
+       "settings": [
+        {
+         "id": "enable_stream",
+         "title": "Enable Stream",
+         "desc": "Automatically start streaming",
+         "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "pin_stream_url",
+         "title": "Pin Stream URL in Discord",
+         "desc": "Automatically pin the stream URL message in Discord when streaming starts.\nRequires both Discord Bot and Webhook to be enabled",
+         "kind": "checkbox",
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "Notification Routes",
+       "desc": "Optional category-specific destinations. Paste a Discord webhook URL or a Discord channel ID.",
+       "settings": [
+        {
+         "id": "route_macro_status",
+         "title": "Macro",
+         "desc": "Start, stop, pause, resume, and profile messages",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "route_reports",
+         "title": "Reports",
+         "desc": "Hourly and final report images",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "route_gathering",
+         "title": "Gathering",
+         "desc": "Gathering start/end and live gather report messages",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "route_combat",
+         "title": "Combat",
+         "desc": "Mobs, Vicious Bee, and character death messages",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "route_activities",
+         "title": "Activities",
+         "desc": "Boosts, crafting, stickers, ant challenge, planters, quests, collectibles, and conversion messages",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "route_badges",
+         "title": "Badges",
+         "desc": "Badge scan, claim, and badge gather messages",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "route_system",
+         "title": "System",
+         "desc": "Critical errors, disconnects, stream messages, and other system-level notices",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        }
+       ]
+      },
+      {
+       "title": "Bot Command Permissions",
+       "desc": "Enter Discord user IDs allowed to use each category. Separate multiple IDs with commas. Leave a category blank to allow everyone.",
+       "settings": [
+        {
+         "id": "discord_permission_public_info_ids",
+         "title": "Public Info",
+         "desc": "Commands: /help, /ping. Leave blank to let anyone use these commands.",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "discord_permission_observation_ids",
+         "title": "Observation",
+         "desc": "Commands: /battery, /logs, /nectar, /screenshot, /status, /tasklist, /plantertimers, /cooldowns.",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "discord_permission_macro_control_ids",
+         "title": "Macro Control",
+         "desc": "Commands: /start, /stop, /pause, /resume, /rejoin, /skipserver.",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "discord_permission_task_interrupt_ids",
+         "title": "Task Interrupts",
+         "desc": "Commands: /amulet, /collectplanter, /planterreset, /reroll, /reset, /skip, /usehotbar.",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "discord_permission_configuration_ids",
+         "title": "Configuration",
+         "desc": "Commands that view or change macro configuration, fields, quests, collectibles, mobs, hive slot, shift lock, and macro mode.",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "discord_permission_system_action_ids",
+         "title": "System Actions",
+         "desc": "Commands: /close, /mute, /unmute.",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "discord_permission_profile_access_ids",
+         "title": "Profile Access",
+         "desc": "Commands: /privateserver, /swapprofile.",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "discord_permission_streaming_ids",
+         "title": "Streaming",
+         "desc": "Commands: /stream, /streamurl.",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        },
+        {
+         "id": "discord_permission_reports_ids",
+         "title": "Reports",
+         "desc": "Commands: /hourlyreport, /session, /vicstats.",
+         "kind": "textbox",
+         "input": "string",
+         "scope": "general"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "extras": {
+  "hotbar_items": [
+   {
+    "value": "sprinkler builder",
+    "label": "Sprinkler Builder",
+    "icon": "sprinkler_builder.png",
+    "every": null,
+    "unit": null
+   },
+   {
+    "value": "black balloon",
+    "label": "Black Balloon",
+    "icon": "black_balloon.png",
+    "every": 5,
+    "unit": "mins"
+   },
+   {
+    "value": "blue extract",
+    "label": "Blue Extract",
+    "icon": "blue_extract.png",
+    "every": 10,
+    "unit": "mins"
+   },
+   {
+    "value": "box-o-frogs",
+    "label": "Box-O-Frogs",
+    "icon": "box_o_frogs.png",
+    "every": 3,
+    "unit": "mins"
+   },
+   {
+    "value": "coconut",
+    "label": "Coconut",
+    "icon": null,
+    "every": 10,
+    "unit": "secs"
+   },
+   {
+    "value": "enzymes",
+    "label": "Enzymes",
+    "icon": "enzymes.png",
+    "every": 10,
+    "unit": "mins"
+   },
+   {
+    "value": "field dice",
+    "label": "Field Dice",
+    "icon": "field_dice.png",
+    "every": 15,
+    "unit": "mins"
+   },
+   {
+    "value": "glitter",
+    "label": "Glitter",
+    "icon": "glitter.png",
+    "every": 905,
+    "unit": "secs"
+   },
+   {
+    "value": "glue",
+    "label": "Glue",
+    "icon": "glue.png",
+    "every": 10,
+    "unit": "mins"
+   },
+   {
+    "value": "gumdrops",
+    "label": "Gumdrops",
+    "icon": "gumdrops.png",
+    "every": 2,
+    "unit": "secs"
+   },
+   {
+    "value": "jelly beans",
+    "label": "Jelly Beans",
+    "icon": null,
+    "every": 30,
+    "unit": "secs"
+   },
+   {
+    "value": "micro-converter",
+    "label": "Micro-Converter",
+    "icon": null,
+    "every": 5,
+    "unit": "secs"
+   },
+   {
+    "value": "oil",
+    "label": "Oil",
+    "icon": "oil.png",
+    "every": 10,
+    "unit": "mins"
+   },
+   {
+    "value": "pink balloon",
+    "label": "Pink Balloon",
+    "icon": "pink_balloon.png",
+    "every": 3,
+    "unit": "mins"
+   },
+   {
+    "value": "purple potion",
+    "label": "Purple Potion",
+    "icon": "purple_potion.png",
+    "every": 15,
+    "unit": "mins"
+   },
+   {
+    "value": "red balloon",
+    "label": "Red Balloon",
+    "icon": "red_balloon.png",
+    "every": 3,
+    "unit": "mins"
+   },
+   {
+    "value": "red extract",
+    "label": "Red Extract",
+    "icon": "red_extract.png",
+    "every": 10,
+    "unit": "mins"
+   },
+   {
+    "value": "snowflake",
+    "label": "Snowflake",
+    "icon": "snowflake.png",
+    "every": 3,
+    "unit": "secs"
+   },
+   {
+    "value": "stinger",
+    "label": "Stinger",
+    "icon": null,
+    "every": 30,
+    "unit": "secs"
+   },
+   {
+    "value": "super smoothie",
+    "label": "Super Smoothie",
+    "icon": "super_smoothie.png",
+    "every": 20,
+    "unit": "mins"
+   },
+   {
+    "value": "tropical drink",
+    "label": "Tropical Drink",
+    "icon": "tropical_drink.png",
+    "every": 10,
+    "unit": "mins"
+   },
+   {
+    "value": "whirligig",
+    "label": "Whirligig",
+    "icon": "whirligig.png",
+    "every": 3,
+    "unit": "mins"
+   },
+   {
+    "value": "white balloon",
+    "label": "White Balloon",
+    "icon": "white_balloon.png",
+    "every": 5,
+    "unit": "mins"
+   },
+   {
+    "value": "other",
+    "label": "Other",
+    "icon": "other_item.svg",
+    "every": null,
+    "unit": null
+   }
+  ],
+  "hotbar_use_when": [
+   {
+    "value": "never",
+    "label": "Never"
+   },
+   {
+    "value": "always",
+    "label": "Always"
+   },
+   {
+    "value": "gathering",
+    "label": "Gathering"
+   },
+   {
+    "value": "converting",
+    "label": "Converting"
+   },
+   {
+    "value": "attacking",
+    "label": "Attacking"
+   },
+   {
+    "value": "tap",
+    "label": "Tap"
+   },
+   {
+    "value": "tap_gather",
+    "label": "Tap + Gather"
+   }
+  ],
+  "hotbar_use_every": [
+   {
+    "value": "secs",
+    "label": "Secs"
+   },
+   {
+    "value": "mins",
+    "label": "Mins"
+   }
+  ],
+  "planters": [
+   {
+    "value": "paper",
+    "key": "paper",
+    "label": "Paper",
+    "icon": "paper_planter.png"
+   },
+   {
+    "value": "ticket",
+    "key": "ticket",
+    "label": "Ticket",
+    "icon": "ticket_planter.png"
+   },
+   {
+    "value": "festive",
+    "key": "festive",
+    "label": "Festive",
+    "icon": "festive_planter.png"
+   },
+   {
+    "value": "sticker",
+    "key": "sticker",
+    "label": "Sticker",
+    "icon": "sticker_planter.png"
+   },
+   {
+    "value": "plastic",
+    "key": "plastic",
+    "label": "Plastic",
+    "icon": "plastic_planter.png"
+   },
+   {
+    "value": "candy",
+    "key": "candy",
+    "label": "Candy",
+    "icon": "candy_planter.png"
+   },
+   {
+    "value": "red clay",
+    "key": "red_clay",
+    "label": "Red Clay",
+    "icon": "red_clay_planter.png"
+   },
+   {
+    "value": "blue clay",
+    "key": "blue_clay",
+    "label": "Blue Clay",
+    "icon": "blue_clay_planter.png"
+   },
+   {
+    "value": "tacky",
+    "key": "tacky",
+    "label": "Tacky",
+    "icon": "tacky_planter.png"
+   },
+   {
+    "value": "pesticide",
+    "key": "pesticide",
+    "label": "Pesticide",
+    "icon": "pesticide_planter.png"
+   },
+   {
+    "value": "heat-treated",
+    "key": "heat-treated",
+    "label": "Heat-treated",
+    "icon": "heat-treated_planter.png"
+   },
+   {
+    "value": "hydroponic",
+    "key": "hydroponic",
+    "label": "Hydroponic",
+    "icon": "hydroponic_planter.png"
+   },
+   {
+    "value": "petal",
+    "key": "petal",
+    "label": "Petal",
+    "icon": "petal_planter.png"
+   },
+   {
+    "value": "planter of plenty",
+    "key": "planter_of_plenty",
+    "label": "Planter Of Plenty",
+    "icon": "planter_of_plenty_planter.png"
+   }
+  ],
+  "nectars": [
+   {
+    "value": "comforting",
+    "key": "comforting",
+    "label": "Comforting",
+    "icon": "comforting.png"
+   },
+   {
+    "value": "motivating",
+    "key": "motivating",
+    "label": "Motivating",
+    "icon": "motivating.png"
+   },
+   {
+    "value": "satisfying",
+    "key": "satisfying",
+    "label": "Satisfying",
+    "icon": "satisfying.png"
+   },
+   {
+    "value": "refreshing",
+    "key": "refreshing",
+    "label": "Refreshing",
+    "icon": "refreshing.png"
+   },
+   {
+    "value": "invigorating",
+    "key": "invigorating",
+    "label": "Invigorating",
+    "icon": "invigorating.png"
+   }
+  ],
+  "planters_manual": [
+   {
+    "id": "manual_planters_collect_every",
+    "title": "Harvest Every X Hours",
+    "desc": "How often the macro should collect each cycle of planters. 2-3 is recommended",
+    "kind": "textbox",
+    "input": "float"
+   },
+   {
+    "id": "manual_planters_collect_full",
+    "title": "Harvest When Full",
+    "desc": "Collect the planters when they are fully grown. Overrides the 'Harvest Every X Hours' setting",
+    "kind": "checkbox"
+   },
+   {
+    "id": "planters_collect_loot",
+    "title": "Collect Planter Loot",
+    "desc": "Collect tokens dropped after harvesting planters. Disable this to harvest planters without sweeping up loot.",
+    "kind": "checkbox"
+   },
+   {
+    "id": "planters_fast_paths",
+    "title": "Fast Planter Paths",
+    "desc": "Walk straight from one planter field to the next after placing a planter. Disable this to reset and cannon to every field instead.",
+    "kind": "checkbox"
+   },
+   {
+    "id": "manual_planters_check",
+    "title": "Planter check",
+    "desc": "Check inventory after looting planters and make sure that the planter was in fact collected.",
+    "kind": "checkbox"
+   }
+  ],
+  "planters_auto": [
+   {
+    "id": "auto_planters_collect_every",
+    "title": "Harvest Every X Hours",
+    "desc": "The maximum amount of time for planters to grow before being harvested. 2-3 is recommended",
+    "kind": "textbox",
+    "input": "float"
+   },
+   {
+    "id": "auto_planters_collect_full",
+    "title": "Harvest When Full",
+    "desc": "Collect the planters when they are fully grown. Overrides the 'Harvest Every X Hours' setting",
+    "kind": "checkbox"
+   },
+   {
+    "id": "planters_collect_loot",
+    "title": "Collect Planter Loot",
+    "desc": "Collect tokens dropped after harvesting planters. Disable this to harvest planters without sweeping up loot.",
+    "kind": "checkbox"
+   },
+   {
+    "id": "planters_fast_paths",
+    "title": "Fast Planter Paths",
+    "desc": "Walk straight from one planter field to the next after placing a planter. Disable this to reset and cannon to every field instead.",
+    "kind": "checkbox"
+   },
+   {
+    "id": "auto_planters_check",
+    "title": "Planter check",
+    "desc": "Check inventory after looting planters and make sure that the planter was in fact collected.",
+    "kind": "checkbox"
+   },
+   {
+    "id": "planter_monthly_waxes",
+    "title": "Monthly Waxes",
+    "desc": "Plant the planter and field pairs that drop a Caustic or Swirled Wax when their cooldown is up. These go before the other planters and grow fully. Uses the planters and fields allowed below.",
+    "kind": "checkbox"
+   },
+   {
+    "id": "planter_bonus_loot",
+    "title": "Bonus Loot",
+    "desc": "Plant the pairs and field orders that drop other loot, like Glue, Oil, Blue Extract and Neonberries, when their cooldown is up. These go before the other planters and grow fully. Uses the planters and fields allowed below.",
+    "kind": "checkbox"
+   },
+   {
+    "id": "auto_planters_collect_auto",
+    "title": "Auto Harvest",
+    "desc": "Let the macro decide when to harvest planters for optimal nectar maintenance. Overrides the 'Harvest Every X Hours' setting",
+    "kind": "checkbox"
+   },
+   {
+    "id": "auto_max_planters",
+    "title": "Max Planters",
+    "desc": "Maximum number of planters that can be placed at any time",
+    "kind": "textbox",
+    "input": "int"
+   },
+   {
+    "id": "auto_degradation_weight",
+    "title": "Degradation Weight",
+    "desc": "When choosing a field, count its degradation this many times worse, so planters spread across more fields for more loot. Doesn't change how long planters grow",
+    "kind": "textbox",
+    "input": "float"
+   },
+   {
+    "id": "auto_upkeep_nectars",
+    "title": "Nectars to Upkeep",
+    "desc": "How many nectars from the top of the Nectar Priority list get planters (1-5). Lower it if you can't keep all 5 up",
+    "kind": "textbox",
+    "input": "int"
+   },
+   {
+    "id": "auto_planters_gather",
+    "title": "Gather in Planter Fields",
+    "desc": "When enabled, the macro will gather the planter's field immediately after placement so it collects while the planter grows.",
+    "kind": "checkbox"
+   }
+  ],
+  "field_nectars": {
+   "sunflower": "satisfying",
+   "dandelion": "comforting",
+   "mushroom": "motivating",
+   "blue flower": "refreshing",
+   "clover": "invigorating",
+   "strawberry": "refreshing",
+   "spider": "motivating",
+   "bamboo": "comforting",
+   "pineapple": "satisfying",
+   "stump": "motivating",
+   "cactus": "invigorating",
+   "pumpkin": "satisfying",
+   "pine tree": "comforting",
+   "rose": "motivating",
+   "mountain top": "invigorating",
+   "pepper": "invigorating",
+   "coconut": "refreshing"
+  }
+ }
+}

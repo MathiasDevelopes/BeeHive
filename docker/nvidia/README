@@ -1,0 +1,5 @@
+Registration files for NVIDIA's driver libraries, which the NVIDIA Container
+Toolkit mounts into the container but does not always register. They are
+only read when examples/compose.nvidia.yaml points the loaders here, so they
+change nothing on other machines. gbm/nvidia-drm_gbm.so is the link the
+driver itself ships, to libnvidia-allocator.

@@ -21,7 +21,7 @@ case "$action" in
     rm -rf "$WORK"; mkdir -p .work
     git clone --quiet "$repo" "$WORK"
     git_work checkout --quiet -b beehive "$commit"
-    git_work am --quiet "$PWD"/$PATCHES/*.patch
+    git_work am --keep-cr --quiet "$PWD"/$PATCHES/*.patch
     echo "ready: $WORK (branch beehive, $(git_work rev-list --count "$commit"..HEAD) patches on $commit)"
     ;;
   refresh)
@@ -33,7 +33,11 @@ case "$action" in
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
     git clone --quiet "$repo" "$tmp/src"
     git -C "$tmp/src" checkout --quiet "$commit"
-    for p in $PATCHES/*.patch; do git -C "$tmp/src" apply --check "$PWD/$p" && echo "ok  $(basename "$p")"; done
+    # in order, like the image build: a patch may build on the one before it
+    for p in $PATCHES/*.patch; do
+      git -C "$tmp/src" apply --whitespace=nowarn "$PWD/$p" || { echo "FAIL $(basename "$p")" >&2; exit 1; }
+      echo "ok  $(basename "$p")"
+    done
     ;;
   bump)
     new="${3:?usage: patches.sh <project> bump <commit sha>}"
@@ -42,8 +46,8 @@ case "$action" in
     git_work rebase --onto "$new" "$commit" beehive || { echo "resolve the conflicts in $WORK, run 'git rebase --continue' there, then '$0 $project refresh'"; exit 1; }
     sed -i "s/^commit=.*/commit=$new/" "$PATCHES/UPSTREAM"
     case "$project" in
-      fuzzy)   sed -i "s/^ARG FUZZY_COMMIT=.*/ARG FUZZY_COMMIT=$new/" docker/Dockerfile.fuzzy ;;
-      cordial) sed -i "s/^ARG CORDIAL_SRC_COMMIT=.*/ARG CORDIAL_SRC_COMMIT=$new/" docker/Dockerfile.cordial ;;
+      fuzzy)   sed -i "s/^ARG FUZZY_COMMIT=.*/ARG FUZZY_COMMIT=$new/" docker/Dockerfile ;;
+      cordial) sed -i "s/^ARG CORDIAL_SRC_COMMIT=.*/ARG CORDIAL_SRC_COMMIT=$new/" docker/Dockerfile ;;
     esac
     "$0" "$project" refresh
     ;;

@@ -1,0 +1,107 @@
+# Working on BeeHive
+
+## How it fits together
+
+One container. One Python process, the **hub**, owns everything and is the only
+thing with a port. Each account is a few child processes the hub starts and
+restarts (`procs.Managed`):
+
+```
+browser ──:8080──▶ hub (hub/beehive)
+                    ├ web.py      dashboard, API, live screen relay, login
+                    ├ hub.py      accounts (/data/hub/accounts.json), live snapshot over SSE
+                    ├ roblox.py   runs beehive-fetch: Roblox build store shared by all accounts
+                    └ account.py  one per account:
+                         desktop  sway, headless (GPU render node when /dev/dri is passed in)
+                         roblox   Cordial: the launcher (sign-in) or --play (in the game)
+                         macro    Fuzzy Macro, headless: macro.sock (hub → macro), hub.sock (macro → hub)
+                         screen   wayvnc, only while someone watches
+```
+
+There is no X server. While playing, Roblox fills the desktop with no title
+bar, and the macro (patches/fuzzy, `platformLinux.py` and
+`controls/linuxInput.py`):
+
+* **sees** the game through `beehive-capture` (fetch/src/bin), one per
+  account: it keeps one wlr-screencopy connection and one shared-memory
+  buffer open and sends raw BGRA pixels over a Unix socket
+  (`BEEHIVE_CAPTURE_SOCKET`), one connection per macro thread. Measured on a
+  headless sway on the CPU, a 1080p frame takes 17 ms and ~10 ms of CPU in
+  all, where starting grim per picture took 36 ms and ~33 ms of CPU; small
+  regions (the macro polls single pixels) went from ~8 to ~3 ms of CPU. If
+  the service is missing, the macro falls back to grim;
+* **acts** through Cordial's control socket (`CORDIAL_DEV_CONTROL`, in the
+  account's run directory): Cordial passes moves, clicks, keys and scrolls
+  straight to the game's own input entry points. Camera turns use `rel`, a
+  verb patches/cordial adds, because Roblox reads them as deltas.
+
+An account's phase comes from what is on disk plus one switch, the macro:
+no build → `waiting`, no saved session → `sign_in`, macro off → `ready`
+(Roblox is not running), macro on → `playing`. Signing in and playing happen
+in the same desktop session.
+
+The hub owns every process; the macro decides when the game should run, and
+asks. Fuzzy has no web UI here: it runs headless and answers JSON lines on
+`macro.sock` (status, start, stop, pause, resume, settings, set, set_field,
+switch_profile, logs). The dashboard's Macro tab is built on those. The other
+way, Fuzzy asks the hub over `hub.sock` (with its per-start token) to start,
+stop or rejoin the game; a stop from the macro holds the game closed until it
+asks again. `Account.activity()` is the one answer to "what is this account
+doing", and the UI only displays it.
+
+Join links are checked by `normalize_join_link` (roblox.com game, private
+server and share links). While the game runs, the hub sends the link to
+Cordial's control socket as `join <url>` (a verb patches/cordial adds), which
+hands it to the running game like a clicked link; if the game hasn't joined
+within 90 seconds, the hub restarts Roblox on that link.
+
+All internal communication is local: Unix sockets and loopback only. The
+browser never reaches a process other than the hub.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `hub/beehive/` | the hub (aiohttp, async throughout) |
+| `hub/web/` | the dashboard: Preact + htm, no build step |
+| `hub/config/cordial/` | FastFlag profiles |
+| `fetch/` | `beehive-fetch`, Rust, on Cordial's own `cordial-update` crate |
+| `patches/fuzzy/`, `patches/cordial/` | our changes to upstream, as `git format-patch` files |
+| `docker/Dockerfile` | the one image |
+| `tests/` | unit tests, no Docker or display needed |
+
+## Commands
+
+```bash
+just test                 # compile + unit tests (run before every commit)
+just build                # the image. Behind a TLS proxy: BEEHIVE_BUILD_CA=... BEEHIVE_BUILD_NETWORK=host
+just up / down / logs
+just patch-setup fuzzy    # .work/fuzzy = upstream@pin + our patches as commits
+just patch-refresh fuzzy  # write those commits back to patches/fuzzy/
+just patch-check fuzzy    # do the patches still apply to the pinned commit?
+just cordial-bump <version> <sha256> <commit>
+just macro-layout         # the Macro tab's layout, from .work/fuzzy (needs node)
+```
+
+## The Macro tab
+
+The dashboard's Macro tab shows Fuzzy Macro's settings in Fuzzy's own grouping:
+categories, their pages, and the groups on each page.
+`scripts/macro-layout.mjs` reads that grouping from Fuzzy's pages
+(`src/webapp/htmlImports/tabs/*.html`) and writes it to
+`hub/web/static/macro/layout.json`, which is committed. When the Fuzzy pin
+moves, run `just patch-setup fuzzy` and `just macro-layout`, and commit the
+layout with the bump.
+
+The macro still decides what exists. A setting appears only when the macro's
+defaults have it, and every change goes through the macro's own checks. The
+item pictures (hotbar, planters, nectars) are Fuzzy's, copied into the image
+at build time.
+
+## Bumping Cordial
+
+When Roblox updates past what Cordial supports, accounts roll back to the
+build they ran before and the dashboard says an update is needed. Once Cordial
+has a release that loads the new Roblox, `just cordial-bump` moves the image,
+`fetch/Cargo.toml` and `patches/cordial` to it together. A new image clears the
+automatic rollbacks, so accounts try the newest Roblox again.

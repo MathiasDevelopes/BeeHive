@@ -1,41 +1,32 @@
-# beehive — `just` lists everything.
+# BeeHive developer tasks. Users only need `docker compose up -d`.
 set dotenv-load := true
 
-registry := env_var_or_default("REGISTRY", "beehive")
-tag := env_var_or_default("TAG", "dev")
+image := env_var_or_default("BEEHIVE_IMAGE", "beehive:dev")
 
 # list recipes
 default:
     @just --list --unsorted
 
-# build all images (cordial -> worker, control). Behind a TLS-intercepting proxy, set BEEHIVE_BUILD_CA=/path/ca.pem
-build *targets:
-    REGISTRY={{registry}} TAG={{tag}} BUILD_CA="${BEEHIVE_BUILD_CA:-}" BUILD_NETWORK="${BEEHIVE_BUILD_NETWORK:-default}" \
-      docker buildx bake -f docker-bake.hcl --load {{targets}}
+# build the image. Behind a TLS-intercepting proxy: BEEHIVE_BUILD_CA=/path/ca.pem [BEEHIVE_BUILD_NETWORK=host]
+build:
+    docker buildx build -f docker/Dockerfile -t {{image}} --load \
+      --network "${BEEHIVE_BUILD_NETWORK:-default}" \
+      $([ -n "${BEEHIVE_BUILD_CA:-}" ] && echo "--secret id=build_ca,src=${BEEHIVE_BUILD_CA}") .
 
-# create the agent token and the admin password hash (needs the control image)
-secrets *args:
-    REGISTRY={{registry}} TAG={{tag}} scripts/secrets.sh {{args}}
-
-# start the hive
+# run the image you built (http://127.0.0.1:8080; the setup code is in `just logs`)
 up:
-    docker compose up -d
-    @echo "control plane: http://${CONTROL_BIND:-127.0.0.1}:${CONTROL_PORT:-8080}"
+    BEEHIVE_IMAGE={{image}} docker compose up -d
 
-# stop the hive (volumes, so sign-ins and settings, are kept)
 down:
     docker compose down
 
-# follow logs of one service, or all
-logs service="":
-    docker compose logs -f --tail=200 {{service}}
+logs:
+    docker compose logs -f --tail=200 beehive
 
-ps:
-    docker compose ps
-
-# put a worker in setup mode (download Roblox, sign in over the Screen tab) or back in run mode
-mode worker mode:
-    docker compose exec {{worker}} /opt/agent/venv/bin/python -c "import json,urllib.request;t=open('/run/secrets/agent_token').read().strip();r=urllib.request.Request('http://127.0.0.1:7000/api/mode',data=json.dumps({'mode':'{{mode}}'}).encode(),headers={'Authorization':'Bearer '+t,'Content-Type':'application/json'});print(urllib.request.urlopen(r).read().decode())"
+# compile and run the unit tests (no Docker or display needed)
+test:
+    python3 -m compileall -q hub
+    python3 -m unittest discover -s tests -v
 
 # patches: clone upstream + apply our patches into .work/<project> for editing (fuzzy or cordial)
 patch-setup project:
@@ -53,13 +44,14 @@ patch-check project:
 patch-bump project sha:
     scripts/patches.sh {{project}} bump {{sha}}
 
-# fast checks without Docker: compile everything, run the unit tests
-test:
-    python3 -m compileall -q worker/agent control
-    python3 -m unittest discover -s tests -v
-
 # move to another Cordial release: just cordial-bump 0.34.3 <sha256 of the .deb> <commit of the v0.34.3 tag>
 cordial-bump version sha256 commit:
-    sed -i "s/^ARG CORDIAL_VERSION=.*/ARG CORDIAL_VERSION={{version}}/; s/^ARG CORDIAL_DEB_SHA256=.*/ARG CORDIAL_DEB_SHA256={{sha256}}/" docker/Dockerfile.cordial
+    sed -i "s/^ARG CORDIAL_VERSION=.*/ARG CORDIAL_VERSION={{version}}/; s/^ARG CORDIAL_DEB_SHA256=.*/ARG CORDIAL_DEB_SHA256={{sha256}}/" docker/Dockerfile
+    sed -i 's/rev = "[0-9a-f]\{40\}"/rev = "{{commit}}"/' fetch/Cargo.toml
+    (cd fetch && cargo update -p cordial-update)
     scripts/patches.sh cordial bump {{commit}}
     @echo "now: just build  (it checks the hash, Cordial's Sigstore signature, and that our patches still apply)"
+
+# the Macro tab's layout, read from Fuzzy's own pages. Run after `just patch-setup fuzzy` whenever the Fuzzy pin moves
+macro-layout:
+    node scripts/macro-layout.mjs .work/fuzzy > hub/web/static/macro/layout.json
