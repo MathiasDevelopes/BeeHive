@@ -1,0 +1,231 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: beehive <beehive@localhost>
+Date: Wed, 2 Dec 2026 18:00:02 +0000
+Subject: [PATCH] beehive: headless control over a Unix socket, pinned updates
+
+FUZZY_HEADLESS=1 opens no browser page and serves no web app: BeeHive's
+dashboard is the UI. The hub drives the macro over BEEHIVE_MACRO_SOCKET, a
+0600 Unix socket speaking one JSON object per line (status, logs, start,
+stop, pause, resume, settings, set, set_field, switch_profile). Settings
+changes go through settingsManager's validated profile store, as the web
+app's did. FUZZY_DISABLE_SELF_UPDATE=1 turns off the in-app updater, since
+the image pins the macro.
+---
+ src/gui.py | 153 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 153 insertions(+)
+
+diff --git a/src/gui.py b/src/gui.py
+index db244b12..f4038f77 100644
+--- a/src/gui.py
++++ b/src/gui.py
+@@ -27,6 +27,9 @@ from modules.submacros.mutationRoller import MutationRollerRunner
+ import modules.controls.keyboard as keyboardModule
+ import modules.logging.log as logModule
+ 
++# BeeHive runs the macro with no browser page: its dashboard drives it over a socket (see launch).
++HEADLESS = os.environ.get("FUZZY_HEADLESS") == "1"
++
+ # eel parses every matching file for eel.expose() at launch. Only these two scripts expose
+ # functions to Python, so list them here when another script starts calling eel.expose().
+ eel.init('webapp', allowed_extensions=['script.js', 'home.js'])
+@@ -1416,6 +1419,13 @@ def syncToolSession(session_id):
+ 
+ @eel.expose
+ def update():
++    if os.environ.get("FUZZY_DISABLE_SELF_UPDATE") == "1":
++        #beehive: the image pins Fuzzy and its patches; update by rebuilding the image
++        try:
++            eel.updateButtonReset()()
++        except Exception:
++            pass
++        return
+     def send_update_progress(percent, message):
+         try:
+             eel.updateProgress(percent, message)()
+@@ -1442,6 +1452,13 @@ def update():
+ 
+ @eel.expose
+ def updateFromHash(commit_hash):
++    if os.environ.get("FUZZY_DISABLE_SELF_UPDATE") == "1":
++        #beehive: the image pins Fuzzy and its patches; update by rebuilding the image
++        try:
++            eel.updateButtonReset()()
++        except Exception:
++            pass
++        return
+     def send_update_progress(percent, message):
+         try:
+             eel.updateProgress(percent, message)()
+@@ -1465,6 +1482,8 @@ def updateFromHash(commit_hash):
+ @eel.expose
+ def checkForUpdates():
+     """Check for updates silently and return update information"""
++    if os.environ.get("FUZZY_DISABLE_SELF_UPDATE") == "1":
++        return None
+     try:
+         # Get the update channel preference
+         update_channel = settingsManager.loadAllSettings().get("update_channel", "stable")
+@@ -1494,6 +1513,8 @@ def getAutoUpdateCheckDisabled():
+         return False
+ 
+ def log(time = "", msg = "", color = ""):
++    if HEADLESS:  # no page to show it; BeeHive reads the recent logs instead
++        return
+     eel.log(time, msg, color)
+ 
+ eel.expose(settingsManager.loadFields)
+@@ -1516,6 +1537,8 @@ eel.expose(settingsManager.exportProfile)
+ eel.expose(settingsManager.importProfileContent)
+ 
+ def updateGUI():
++    if HEADLESS:
++        return
+     # Load settings, ensure Brown Bear keys exist, then load into frontend
+     settings = settingsManager.loadAllSettings()
+ 
+@@ -1548,6 +1571,8 @@ def updateGUI():
+         pass
+ 
+ def toggleStartStop():
++    if HEADLESS:
++        return
+     eel.toggleStartStop()
+ 
+ # Global variable to store run state
+@@ -1589,8 +1614,136 @@ def clearRecentLogs():
+         # Fallback to re-initializing if clear fails
+         _recent_logs = []
+ 
++# ---- BeeHive: headless control over a Unix socket ----
++# In BeeHive nobody opens Fuzzy's own web app; BeeHive's dashboard is the UI.
++# The hub drives the macro over BEEHIVE_MACRO_SOCKET: one JSON object per line
++# in ({"cmd": ..., "args": {...}}), one per line out. The socket sits in the
++# account's 0700 run directory and is 0600, so file permissions are the access
++# control and no port is opened.
++
++_RUN_STATE_NAMES = {0: "stopping", 1: "starting", 2: "running", 3: "stopped", 4: "disconnected", 6: "paused"}
++
++
++def _bridgeRunState():
++    try:
++        value = int(run.value) if run is not None else None
++    except Exception:
++        value = None
++    return value, _RUN_STATE_NAMES.get(value, "unknown")
++
++
++def _bridgeStatus(args):
++    value, name = _bridgeRunState()
++    try:
++        status = _tool_status.value if _tool_status is not None else None
++    except Exception:
++        status = None
++    return {"run_state": value, "run_state_name": name, "status": status,
++            "profile": settingsManager.getCurrentProfile(), "version": settingsManager.getMacroVersion()}
++
++
++def _bridgeLogs(args):
++    limit = max(1, min(500, int(args.get("limit", 100))))
++    try:
++        return {"logs": list(_recent_logs)[-limit:]}
++    except Exception:
++        return {"logs": []}
++
++
++def _bridgeRunCommand(fn, needs=None):
++    def command(args):
++        if needs is not None and _bridgeRunState()[0] != needs:
++            return {"ok": False, "error": "the macro is not " + _RUN_STATE_NAMES[needs]}
++        result = fn()
++        return result if isinstance(result, dict) else {"ok": result is not False}
++    return command
++
++
++def _bridgeSettings(args):
++    """Everything the dashboard's Macro tab shows, in one reply."""
++    from modules.misc.settings_defaults import DEFAULT_FIELDS
++    return {
++        "profile": settingsManager.getCurrentProfile(),
++        "profiles": settingsManager.listProfiles(),
++        "settings": settingsManager.loadAllSettings(),
++        "profile_defaults": settingsManager.getDefaultProfileSettings(),
++        "general_defaults": settingsManager.getDefaultGeneralSettings(),
++        "fields": settingsManager.loadFields(),
++        "field_names": sorted(DEFAULT_FIELDS),
++        "patterns": [p["name"] for p in getPatterns()],
++    }
++
++
++def _bridgeSet(args):
++    scope = args.get("scope")
++    if scope not in ("profile", "general"):
++        return {"ok": False, "error": "scope is profile or general"}
++    return settingsManager.applyMacroProfileChange(scope, str(args.get("key", "")), args.get("value"))
++
++
++def _bridgeSetField(args):
++    settingsManager.saveField(str(args.get("field", "")), dict(args.get("settings") or {}))
++    return {"ok": True}
++
++
++def _bridgeSwitchProfile(args):
++    switched, message = settingsManager.switchProfile(str(args.get("name", "")))
++    return {"ok": bool(switched), "message": message}
++
++
++_BRIDGE_COMMANDS = {
++    "status": _bridgeStatus,
++    "logs": _bridgeLogs,
++    "start": _bridgeRunCommand(start),
++    "stop": _bridgeRunCommand(stop),
++    "pause": _bridgeRunCommand(pause, needs=2),
++    "resume": _bridgeRunCommand(resume, needs=6),
++    "settings": _bridgeSettings,
++    "set": _bridgeSet,
++    "set_field": _bridgeSetField,
++    "switch_profile": _bridgeSwitchProfile,
++}
++
++
++def _bridgeAnswer(line):
++    try:
++        request = json.loads(line)
++        command = _BRIDGE_COMMANDS[request["cmd"]]
++        reply = command(request.get("args") or {})
++    except (ValueError, KeyError, TypeError) as e:
++        return {"ok": False, "error": f"bad request: {e}"}
++    except Exception as e:  # a failing command must not take the bridge down
++        return {"ok": False, "error": str(e)}
++    return {"ok": True, **reply}
++
++
++def _launchHeadless():
++    import socketserver
++
++    class Handler(socketserver.StreamRequestHandler):
++        def handle(self):
++            for line in self.rfile:
++                reply = json.dumps(_bridgeAnswer(line), default=str) + "\n"
++                self.wfile.write(reply.encode())
++
++    path = os.environ["BEEHIVE_MACRO_SOCKET"]
++    if os.path.exists(path):
++        os.unlink(path)
++    old = os.umask(0o177)  # created 0600, never readable by anyone else
++    try:
++        server = socketserver.ThreadingUnixStreamServer(path, Handler)
++    finally:
++        os.umask(old)
++    server.daemon_threads = True
++    threading.Thread(target=server.serve_forever, name="beehive-bridge", daemon=True).start()
++    print(f"Fuzzy Macro is controlled by BeeHive over {path}")
++
+ def launch():
+ 
++    if HEADLESS:
++        _launchHeadless()
++        return
++
+     import socket
+     def get_free_port(start_port=8000, max_tries=100):
+         port = start_port

@@ -1,0 +1,33 @@
+[package]
+name = "beehive-fetch"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+description = "Download, verify and file the Roblox Android build into Cordial's store, with no GUI"
+
+[[bin]]
+name = "beehive-fetch"
+path = "src/main.rs"
+
+[[bin]]
+name = "beehive-seat"
+path = "src/bin/beehive-seat.rs"
+
+[[bin]]
+name = "beehive-capture"
+path = "src/bin/beehive-capture.rs"
+
+[dependencies]
+# Cordial's own updater, at the commit our Cordial image is built from (tag v0.34.2).
+# Keep this rev equal to CORDIAL_SRC_COMMIT in the Dockerfile.
+cordial-update = { git = "https://github.com/luohoa97/cordial.git", rev = "521f327460e8edbd49de2cb755f2b0e58eede1e3" }
+serde_json = "1"
+# beehive-seat: a virtual keyboard and pointer for the headless desktop
+wayland-client = "0.31"
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+xkbcommon = { version = "0.8", default-features = false }
+
+[profile.release]
+strip = "debuginfo"

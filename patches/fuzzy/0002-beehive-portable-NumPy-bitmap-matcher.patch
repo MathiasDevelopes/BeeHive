@@ -12,7 +12,7 @@ documented API in NumPy and use it where no build loads.
  create mode 100644 src/modules/bitmap_matcher/portable.py
 
 diff --git a/src/modules/bitmap_matcher/__init__.py b/src/modules/bitmap_matcher/__init__.py
-index 8187012..a9c63d5 100644
+index 81870125..a9c63d52 100644
 --- a/src/modules/bitmap_matcher/__init__.py
 +++ b/src/modules/bitmap_matcher/__init__.py
 @@ -49,13 +49,10 @@ try:
@@ -37,7 +37,7 @@ index 8187012..a9c63d5 100644
 +        globals()[name] = getattr(_portable, name)
 diff --git a/src/modules/bitmap_matcher/portable.py b/src/modules/bitmap_matcher/portable.py
 new file mode 100644
-index 0000000..8a3b326
+index 00000000..8a3b3267
 --- /dev/null
 +++ b/src/modules/bitmap_matcher/portable.py
 @@ -0,0 +1,133 @@

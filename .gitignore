@@ -1,7 +1,8 @@
 .env
-secrets/*
-!secrets/.gitkeep
 .work/
 __pycache__/
 *.pyc
-control/web/static/vendor/
+hub/web/static/vendor/
+hub/web/static/novnc/
+fetch/target/
+hub/web/static/macro/icons/

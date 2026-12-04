@@ -6,11 +6,11 @@ Subject: [PATCH] beehive: RapidOCR text reading on Linux
 easyocr pulls in torch (gigabytes). On Linux read text with RapidOCR on ONNX
 Runtime instead; FUZZY_OCR_ENGINE=easyocr keeps the old engine.
 ---
- src/modules/screen/ocr.py | 34 ++++++++++++++++++++++++++++++++--
- 1 file changed, 32 insertions(+), 2 deletions(-)
+ src/modules/screen/ocr.py | 36 ++++++++++++++++++++++++++++++++++--
+ 1 file changed, 34 insertions(+), 2 deletions(-)
 
 diff --git a/src/modules/screen/ocr.py b/src/modules/screen/ocr.py
-index ac6515f..4f05acc 100644
+index ac6515f9..b4265a39 100644
 --- a/src/modules/screen/ocr.py
 +++ b/src/modules/screen/ocr.py
 @@ -1,6 +1,8 @@
@@ -31,7 +31,7 @@ index ac6515f..4f05acc 100644
      if _engineLoaded:
          return
      with _engineLoadLock:
-@@ -42,6 +44,17 @@ def loadOcrEngine():
+@@ -42,6 +44,19 @@ def loadOcrEngine():
              except:
                  pass
  
@@ -40,7 +40,9 @@ index ac6515f..4f05acc 100644
 +        if lib is None and os.environ.get("FUZZY_OCR_ENGINE", "rapidocr" if _sys.platform.startswith("linux") else "") == "rapidocr":
 +            try:
 +                from rapidocr_onnxruntime import RapidOCR
-+                rapidReader = RapidOCR()
++                # ONNX Runtime takes every core by default; BeeHive runs several macros side by side
++                threads = int(os.environ.get("FUZZY_OCR_THREADS", "0") or 0)
++                rapidReader = RapidOCR(intra_op_num_threads=threads, inter_op_num_threads=1) if threads > 0 else RapidOCR()
 +                lib = "rapidocr"
 +                print("Text reading: RapidOCR (ONNX Runtime)")
 +            except ImportError as e:
@@ -49,7 +51,7 @@ index ac6515f..4f05acc 100644
          if lib is None:
              try:
                  import skimage.io
-@@ -76,7 +89,10 @@ def loadOcrEngine():
+@@ -76,7 +91,10 @@ def loadOcrEngine():
          ocrLib = lib
          # Vision's language preference API (supportedRecognitionLanguages) needs macOS 12
          useLangPref = mac_version >= (12, 0)
@@ -61,7 +63,7 @@ index ac6515f..4f05acc 100644
              visionLevel = "accurate" if accurateVisionWorks() else "fast"
              print(f"Text reading: Vision {visionLevel} mode")
              _ocrDispatch = lockedOcrMac
-@@ -142,6 +158,20 @@ def ocrEasy(img):
+@@ -142,6 +160,20 @@ def ocrEasy(img):
      result = easyocrReader.readtext(img)
      return [[(x[0]), (x[1], x[2])] for x in result]
  

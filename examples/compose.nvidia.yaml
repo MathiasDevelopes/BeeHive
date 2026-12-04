@@ -1,0 +1,32 @@
+# Roblox on an NVIDIA card:
+# Adds the GPU to compose.yaml; it does not work on its own. In .env:
+#   COMPOSE_FILE=compose.yaml:examples/compose.nvidia.yaml
+#   RENDER_GID=<output of: getent group render | cut -d: -f3>
+#
+# Host needs: the NVIDIA Container Toolkit registered with Docker
+# (nvidia-ctk runtime configure --runtime=docker), the nvidia-drm module with
+# modeset=1 (kernel cmdline nvidia-drm.modeset=1), and a recent driver (555+).
+# Each account's desktop then renders on the card's render node, and Roblox
+# uses Vulkan on it.
+services:
+  beehive:
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:?set RENDER_GID in .env to the output of: getent group render | cut -d: -f3}"
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: all
+      GBM_BACKEND: nvidia-drm
+      __GLX_VENDOR_LIBRARY_NAME: nvidia
+      # the toolkit mounts the driver but not always its registration files; the image has them
+      __EGL_VENDOR_LIBRARY_DIRS: /usr/share/beehive/nvidia:/usr/share/glvnd/egl_vendor.d
+      VK_ADD_DRIVER_FILES: /usr/share/beehive/nvidia/nvidia_icd.json
+      GBM_BACKENDS_PATH: /usr/share/beehive/nvidia/gbm:/usr/lib/x86_64-linux-gnu/gbm
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu, graphics, compute, utility, display]

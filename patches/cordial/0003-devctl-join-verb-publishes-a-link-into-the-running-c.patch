@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 14:07:01 +0000
+Subject: [PATCH] devctl: join verb publishes a link into the running client
+
+A macro that has to change servers otherwise restarts the whole client to
+hand it a new link. join <url> validates the link like --join-url does and
+publishes it on the live engine handle, with private-server codes carried.
+Acting on it from inside a game is INFERRED: not yet checked signed in.
+---
+ crates/cordial-runtime/src/deeplink.rs | 19 +++++++++++++++++++
+ crates/cordial-runtime/src/devctl.rs   | 22 ++++++++++++++++++++++
+ 2 files changed, 41 insertions(+)
+
+diff --git a/crates/cordial-runtime/src/deeplink.rs b/crates/cordial-runtime/src/deeplink.rs
+index 3ddcbdf..cd02863 100644
+--- a/crates/cordial-runtime/src/deeplink.rs
++++ b/crates/cordial-runtime/src/deeplink.rs
+@@ -1084,6 +1084,25 @@ pub fn arm_live(lib: linker::Library) {
+     *LIVE_LIB.lock().expect("no other thread panics holding this") = Some(lib);
+ }
+ 
++/// Publish a join link into a client that is already running (devctl `join`).
++///
++/// The same publish a cold-start link gets once the app is ready, on the same
++/// engine handle a live Join click uses. Whether the engine acts on it from
++/// inside a game, rather than only from Home, is INFERRED: not yet checked
++/// with a signed-in account.
++pub fn publish_live(raw: &str) -> Result<(), String> {
++    let url = validate(raw)?;
++    let Some(lib) = *LIVE_LIB.lock().expect("no other thread panics holding this") else {
++        return Err("no engine library armed yet for a live publish".to_string());
++    };
++    println!("[deeplink] live join: {}", url.describe());
++    if publish_url(lib, &url, "live join") {
++        Ok(())
++    } else {
++        Err("MessageBus.publishRaw is not exported by this build".to_string())
++    }
++}
++
+ /// Whether `s` is safe to format directly into a `roblox://` query value.
+ ///
+ /// The same rule [`ticket_shaped`] applies to a ticket, applied here to every
+diff --git a/crates/cordial-runtime/src/devctl.rs b/crates/cordial-runtime/src/devctl.rs
+index a68104c..5023645 100644
+--- a/crates/cordial-runtime/src/devctl.rs
++++ b/crates/cordial-runtime/src/devctl.rs
+@@ -55,6 +55,11 @@ pub enum Cmd {
+     /// right button is held, and `move` can only ever report the difference
+     /// of two positions, which runs out at the edge of the canvas.
+     MoveBy { x: f32, y: f32, dx: f32, dy: f32 },
++    /// `join <url>`: publish a join link into the running client, the way a
++    /// cold-start link is published, so a client already on Home or in a game
++    /// can be sent somewhere else without a restart. Unlike `joinplace` it
++    /// needs no app bridge and carries a private server's code.
++    Join(String),
+     /// `padconnect <id> [type]`: announce a synthetic standard-layout pad.
+     PadConnect { id: i32, gamepad_type: Option<i32> },
+     /// `padaxis <id> <android-axis> <x> <y> <z>`: one raw
+@@ -363,6 +368,18 @@ fn handle(line: &str) -> String {
+             },
+             None => "err joinplace <placeId>".into(),
+         },
++        "join" => {
++            let rest = line.splitn(2, char::is_whitespace).nth(1).unwrap_or("").trim();
++            // Validated here as well as on the pump, so a bad link is refused
++            // on this reply line instead of only in the log.
++            match crate::deeplink::validate(rest) {
++                Ok(_) => {
++                    push(Cmd::Join(rest.to_string()));
++                    "ok queued".into()
++                }
++                Err(e) => format!("err join: {e}"),
++            }
++        }
+         "rel" => match (num(it.next()), num(it.next()), num(it.next()), num(it.next())) {
+             (Some(x), Some(y), Some(dx), Some(dy)) => {
+                 push(Cmd::MoveBy { x, y, dx, dy });
+@@ -773,6 +790,11 @@ pub fn apply_queued(handle: i64) {
+             // still sends exactly what it always sent.
+             Cmd::Move { x, y } => crate::android::input::script_move(handle, x, y, now_ms()),
+             Cmd::MoveBy { x, y, dx, dy } => crate::android::input::pass_mouse_move_delta(x, y, dx, dy),
++            Cmd::Join(url) => {
++                if let Err(e) = crate::deeplink::publish_live(&url) {
++                    println!("[devctl] join: {e}");
++                }
++            }
+             Cmd::PadConnect { id, gamepad_type } => {
+                 crate::android::gamepad::synthetic_connect(id, gamepad_type)
+             }
