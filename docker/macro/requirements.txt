@@ -1,7 +1,7 @@
-# One environment for the hub and the macro (Python 3.12).
-# The macro part mirrors Fuzzy Macro's install_dependencies.* upstream, minus the
-# macOS/Windows-only packages and the X11 input/capture stack (on Linux the macro
-# sends input through Cordial and reads frames with grim), plus the OCR stack.
+# The macro's Python environment (Python 3.12). The hub is Rust and needs none of it.
+# It mirrors Fuzzy Macro's install_dependencies.* upstream, minus the macOS/Windows-only
+# packages and the X11 input/capture stack (on Linux the macro sends input through
+# Cordial and reads frames through beehive-capture), plus the OCR stack.
 numpy==1.26.4
 opencv-python-headless==4.10.0.84
 pillow==11.3.0
@@ -13,6 +13,7 @@ psutil==6.1.1
 fuzzywuzzy==0.18.0
 python-Levenshtein==0.26.1
 discord.py==2.4.0
+# discord.py's own dependency, pinned here so the build is the same every time
 aiohttp==3.11.18
 discord-webhook==1.3.1
 pypresence==4.3.0
@@ -21,5 +22,3 @@ pyclipper==1.3.0.post6
 shapely==2.0.6
 PyYAML==6.0.2
 six==1.17.0
-# the hub
-argon2-cffi==23.1.0

@@ -4,11 +4,12 @@
 #
 # BeeHive: one image, one container, every account.
 #
-#   hub        Python (aiohttp): dashboard, accounts, Roblox builds   /opt/beehive
+#   hub        beehive (hub/, Rust): dashboard, accounts, Roblox builds  /usr/local/bin/beehive
 #   Roblox     Cordial (the Android client, native), from its verified release
 #              .deb, with cordial-run rebuilt from the same tag + patches/cordial
 #   builds     beehive-fetch (fetch/): Cordial's own updater, no GUI
-#   macro      Fuzzy Macro at a pinned commit + patches/fuzzy           /opt/fuzzy/app
+#   macro      Fuzzy Macro at a pinned commit + patches/fuzzy, in its own
+#              Python environment (docker/macro/requirements*.txt)      /opt/fuzzy/app
 #   desktop    sway (headless Wayland) per account, wayvnc for the live screen
 #
 # Nothing here is Roblox code: the hub downloads the Roblox build into /data
@@ -65,7 +66,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
       /deb/cordial.deb
 
-# ---- Rust: patched cordial-run, and beehive-fetch ---------------------------
+# ---- Rust: patched cordial-run, our helpers (fetch/) and the hub (hub/) ------
 FROM ${RUST_IMAGE} AS rust
 ARG CORDIAL_SRC_REPO
 ARG CORDIAL_SRC_COMMIT
@@ -109,6 +110,16 @@ RUN --mount=type=secret,id=build_ca,required=false \
  && install -D -m 0755 target/release/beehive-fetch /out/beehive-fetch \
  && install -D -m 0755 target/release/beehive-seat /out/beehive-seat \
  && install -D -m 0755 target/release/beehive-capture /out/beehive-capture
+# the hub
+COPY hub/Cargo.toml hub/Cargo.lock /src/hub/
+COPY hub/src/ /src/hub/src/
+WORKDIR /src/hub
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/hub/target \
+    . /usr/local/lib/beehive/netenv.sh \
+ && cargo build --release --locked \
+ && install -D -m 0755 target/release/beehive /out/beehive
 
 # ---- the macro's source: upstream at a pinned commit, with our patches ------
 FROM ${PYTHON_IMAGE} AS fuzzy-src
@@ -134,7 +145,7 @@ RUN for p in /src/patches/*.patch; do \
  && rm -f *.bat *.command \
  && echo "${FUZZY_COMMIT}+$(cat /src/patches/*.patch | sha256sum | cut -c1-12)" > .beehive-build
 
-# ---- one Python environment (built with compilers, copied without them) -----
+# ---- the macro's Python environment (built with compilers, copied without them)
 FROM ${PYTHON_IMAGE} AS venv
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
@@ -144,14 +155,14 @@ RUN --mount=type=secret,id=build_ca,required=false \
     . /usr/local/lib/beehive/netenv.sh \
  && rm -f /etc/apt/apt.conf.d/docker-clean \
  && apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev linux-libc-dev
-COPY hub/requirements.txt hub/requirements-nodeps.txt /tmp/
+COPY docker/macro/requirements.txt docker/macro/requirements-nodeps.txt /tmp/
 RUN --mount=type=secret,id=build_ca,required=false \
     --mount=type=cache,target=/root/.cache/pip \
     . /usr/local/lib/beehive/netenv.sh \
  && python -m venv /opt/beehive/venv \
  && /opt/beehive/venv/bin/pip install --no-compile --prefer-binary -r /tmp/requirements.txt \
  && /opt/beehive/venv/bin/pip install --no-compile --no-deps -r /tmp/requirements-nodeps.txt \
- && /opt/beehive/venv/bin/python -c "import aiohttp, argon2, cv2, numpy, eel, rapidocr_onnxruntime, onnxruntime; print('venv ok')" \
+ && /opt/beehive/venv/bin/python -c "import aiohttp, cv2, numpy, eel, rapidocr_onnxruntime, onnxruntime; print('venv ok')" \
  && find /opt -name '__pycache__' -prune -exec rm -rf {} +
 # Trim what nothing runs here: pip (the image is read-only), the libraries' own
 # test suites, and the debug info in modules compiled above. The bundled *.libs
@@ -160,7 +171,7 @@ RUN site=/opt/beehive/venv/lib/python3.12/site-packages \
  && /opt/beehive/venv/bin/pip uninstall -y -q pip \
  && find "$site" -type d -name tests -prune -exec rm -rf {} + \
  && find "$site" -name '*.so*' -type f -not -path '*.libs/*' -exec strip --strip-debug {} + \
- && /opt/beehive/venv/bin/python -c "import aiohttp, argon2, cv2, numpy, eel, gevent, rapidocr_onnxruntime, onnxruntime, shapely, pyclipper; print('venv ok')" \
+ && /opt/beehive/venv/bin/python -c "import aiohttp, cv2, numpy, eel, gevent, rapidocr_onnxruntime, onnxruntime, shapely, pyclipper; print('venv ok')" \
  && find /opt -name '__pycache__' -prune -exec rm -rf {} +
 
 # ---- wayvnc for the live screen, without H.264 ------------------------------
@@ -251,10 +262,10 @@ COPY --from=rust /out/cordial-run /usr/bin/cordial-run
 COPY --from=rust /out/beehive-fetch /usr/local/bin/beehive-fetch
 COPY --from=rust /out/beehive-seat /usr/local/bin/beehive-seat
 COPY --from=rust /out/beehive-capture /usr/local/bin/beehive-capture
+COPY --from=rust /out/beehive /usr/local/bin/beehive
 COPY --from=vnc /out/root/ /
 COPY --from=venv /opt/beehive/venv /opt/beehive/venv
 COPY --from=fuzzy-src /src/fuzzy /opt/fuzzy/app
-COPY hub/beehive /opt/beehive/beehive
 COPY hub/web /opt/beehive/web
 # the macro's own item pictures (hotbar, planters, nectars) for its settings page, with its licence
 COPY --from=fuzzy-src /src/fuzzy/src/webapp/assets/icons /opt/beehive/web/static/macro/icons
@@ -283,7 +294,6 @@ ENV HOME=/data/home \
     GSK_RENDERER=cairo \
     GTK_A11Y=none \
     NO_AT_BRIDGE=1 \
-    PYTHONPATH=/opt/beehive \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     BEEHIVE_CORDIAL_VERSION=${CORDIAL_VERSION}
@@ -293,6 +303,6 @@ WORKDIR /data
 VOLUME ["/data"]
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD ["/opt/beehive/venv/bin/python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status == 200 else 1)"]
+  CMD ["/usr/local/bin/beehive", "healthcheck"]
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["/opt/beehive/venv/bin/python", "-m", "beehive"]
+CMD ["/usr/local/bin/beehive"]

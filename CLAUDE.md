@@ -1,7 +1,7 @@
 # BeeHive — rules for working in this repo
 
 BeeHive runs Bee Swarm Simulator macros for several Roblox accounts in **one
-container**: one Python **hub** process owns the dashboard, the accounts and
+container**: one Rust **hub** process owns the dashboard, the accounts and
 the Roblox build; each account is a headless sway desktop with Cordial and a
 patched Fuzzy Macro. Read `docs/development.md` for the architecture.
 
@@ -9,25 +9,27 @@ patched Fuzzy Macro. Read `docs/development.md` for the architecture.
 
 **Advanced concepts, simple code.** Supervision trees, a single shared poller
 fanned out over SSE, capability-scoped tokens, pinned and verified supply
-chain: yes. Clever code: no. Prefer a plain function over a class and a class
-over a framework. If a reader needs more than one pass to follow it, rewrite
+chain: yes. Clever code: no. Prefer a plain function over a type, a type over
+a trait, and a trait over a framework or a macro of our own. If a reader needs more than one pass to follow it, rewrite
 it.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `hub/beehive/` | the hub: web, accounts, Roblox builds, supervision |
+| `hub/src/` | the hub (Rust): web, accounts, Roblox builds, supervision; unit tests sit next to the code |
 | `hub/web/` | UI: Preact + htm, no build step |
-| `fetch/` | `beehive-fetch` (Rust, on Cordial's `cordial-update`) |
+| `hub/config/cordial/` | FastFlag profiles |
+| `fetch/` | the small Rust helpers: `beehive-fetch` (on Cordial's `cordial-update`), `beehive-seat`, `beehive-capture` |
 | `patches/fuzzy/`, `patches/cordial/` | our changes to Fuzzy Macro and to Cordial's runtime, as `git format-patch` files |
 | `docker/Dockerfile` | the one image |
-| `tests/` | unit tests, no Docker or display needed |
+| `docker/macro/` | the macro's Python packages (Fuzzy is the only Python in the image) |
+| `scripts/` | patch workflow; `macro-layout.mjs` (JS, because it runs Fuzzy's own page scripts) |
 
 ## Commands
 
 ```bash
-just test          # compile + unit tests (run before every commit)
+just test          # fmt check, clippy, unit tests (run before every commit)
 just build         # the image. Behind a TLS proxy: BEEHIVE_BUILD_CA=... BEEHIVE_BUILD_NETWORK=host
 just up / down / logs
 just patch-setup fuzzy   # .work/fuzzy = upstream@pin + our patches as commits
@@ -39,7 +41,7 @@ just patch-check fuzzy   # patches still apply to the pinned commit?
 
 ### Security (non-negotiable)
 - The hub's port is the only one, bound to loopback by default. Everything else listens on loopback or a Unix socket.
-- Every new route goes through the `security` middleware in `web.py`. State changes need same-origin + `X-Beehive: 1`.
+- Every new route goes through the `security` middleware in `web.rs`. State changes need same-origin + `X-Beehive: 1`.
 - Credentials stop at the hub: nothing from the browser is passed on to a process (the live screen relays VNC bytes only). Never add a proxy to an internal web page.
 - Fuzzy only gets its account's per-start socket token. Internal communication is IPC (Unix sockets), not new ports.
 - The user should not need to know the tools behind BeeHive: the UI talks about accounts, the game and the macro (name the macro), and errors say what to do.
@@ -64,10 +66,12 @@ just patch-check fuzzy   # patches still apply to the pinned commit?
 - There is no X server. On Linux the macro sends input through Cordial's control socket (`modules/controls/linuxInput.py`, imported as `pag`) and reads frames with grim (`platformLinux.grab`). Never add pyautogui, pynput, mss or Xlib back.
 
 ### Hub
-- `aiohttp` only, async throughout. A blocking call (PIL, file copies) goes to `run_in_executor`.
-- Child processes go through `procs.Managed` (restart with back-off, bounded logs, process groups). Set `halt_reason` when restarting can't help.
-- The live snapshot is built by **one** loop in `hub.py`, only while someone listens. Don't add per-request polling.
-- Config is environment variables, read once in `config.py`, documented in `.env.example`.
+- Tokio (one thread) and axum, async throughout. A blocking call (image encoding, password hashing, file copies, big file reads) goes through `util::blocking`.
+- Never hold a `Mutex` guard across an `.await`, and never lock an account's state twice in one expression. Take what you need into locals first.
+- Child processes go through `procs::Managed` (restart with back-off, bounded logs, process groups, `kill_on_drop`). Give it a `LineWatch` that returns a `Halt` when restarting can't help.
+- The live snapshot is built by **one** loop in `hub.rs`, only while someone listens (a `watch` channel; each tab gets the newest). Don't add per-request polling.
+- Config is environment variables, read once in `config.rs`, documented in `.env.example`. Child processes get their environment from `Config`, never from `std::env` directly.
+- No `unsafe`, no `unwrap()` on anything from outside (files, sockets, requests); errors the user sees say what to do.
 
 ### UI
 - Preact + htm from `/static/vendor/preact-htm.js` (vendored at build). No bundler, no other framework.
@@ -75,6 +79,6 @@ just patch-check fuzzy   # patches still apply to the pinned commit?
 - Reuse the CSS tokens in `app.css` (`--honey`, `--panel`, ...). It must work in dark and light themes and at phone width.
 
 ### Tests and commits
-- `just test` passes before every commit. New behaviour in the hub gets a unit test in `tests/`.
+- `just test` passes before every commit. New behaviour in the hub gets a unit test next to it (`#[cfg(test)]`). Tests drive real processes and sockets through stand-ins (`testing.rs`): a shell script on the test PATH, a Unix socket that answers.
 - Things only a live Roblox session can show are listed under "Status" in `README.md`. Keep that list honest.
 - Commit messages: imperative subject, a body that says why.
