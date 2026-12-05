@@ -15,6 +15,7 @@ use tokio::sync::{Notify, watch};
 
 use crate::account::{Account, Record};
 use crate::config::Config;
+use crate::macros::MacroKind;
 use crate::procs::Events;
 use crate::roblox::Builds;
 use crate::stats::Stats;
@@ -192,7 +193,14 @@ impl Hub {
             }
             let slot = (0..MAX_ACCOUNTS).find(|i| accounts.iter().all(|a| a.slot != *i)).expect("a free slot");
             drop(accounts);
-            self.new_account(Record { name, slot, enabled: true, macro_on: false, auto_pinned: false })
+            self.new_account(Record {
+                name,
+                slot,
+                enabled: true,
+                macro_on: false,
+                auto_pinned: false,
+                macro_kind: MacroKind::Fuzzy,
+            })
         };
         self.insert(account.clone());
         self.save();

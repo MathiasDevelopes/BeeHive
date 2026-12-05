@@ -8,8 +8,13 @@
 #   Roblox     Cordial (the Android client, native), from its verified release
 #              .deb, with cordial-run rebuilt from the same tag + patches/cordial
 #   builds     beehive-fetch (fetch/): Cordial's own updater, no GUI
-#   macro      Fuzzy Macro at a pinned commit + patches/fuzzy, in its own
+#   macros     one per account, chosen in the dashboard:
+#              Fuzzy Macro at a pinned commit + patches/fuzzy, in its own
 #              Python environment (docker/macro/requirements*.txt)      /opt/fuzzy/app
+#              Natro Macro at a pinned commit + patches/natro, with our bridge
+#              (docker/natro/beehive-natro.c)                           /opt/natro
+#   Wine       for Natro only: WineHQ's release by tag + patches/wine, built with
+#              only the modules Natro needs (docker/natro/wine-modules.txt), no display /opt/wine
 #   desktop    sway (headless Wayland) per account, wayvnc for the live screen
 #
 # Nothing here is Roblox code: the hub downloads the Roblox build into /data
@@ -31,6 +36,12 @@ ARG CORDIAL_SRC_REPO=https://github.com/luohoa97/cordial.git
 ARG CORDIAL_SRC_COMMIT=521f327460e8edbd49de2cb755f2b0e58eede1e3
 ARG FUZZY_REPO=https://github.com/Fuzzy-Team/Fuzzy-Macro.git
 ARG FUZZY_COMMIT=b84e55450a847a236a82701b2772abe84777e2ad
+ARG NATRO_REPO=https://github.com/NatroTeam/NatroMacro.git
+ARG NATRO_COMMIT=094f9c7b97e27f05e23f04beebecb7396bff5fd9
+# Wine from WineHQ's own git, by release tag, checked against the tag's commit before anything is built.
+ARG WINE_REPO=https://gitlab.winehq.org/wine/wine.git
+ARG WINE_TAG=wine-11.23
+ARG WINE_COMMIT=6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987
 # noVNC v1.6.0, for the live screen
 ARG NOVNC_REPO=https://github.com/novnc/noVNC.git
 ARG NOVNC_COMMIT=95aaf779f7e16c5c427c68ac56976c6ae1c080f5
@@ -145,6 +156,81 @@ RUN for p in /src/patches/*.patch; do \
  && rm -f *.bat *.command \
  && echo "${FUZZY_COMMIT}+$(cat /src/patches/*.patch | sha256sum | cut -c1-12)" > .beehive-build
 
+# ---- Wine: only what Natro needs (no display, GL, Vulkan, sound, media; see wine-modules.txt)
+FROM ${PYTHON_IMAGE} AS wine
+ARG WINE_REPO
+ARG WINE_TAG
+ARG WINE_COMMIT
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    . /usr/local/lib/beehive/netenv.sh \
+ && rm -f /etc/apt/apt.conf.d/docker-clean \
+ && apt-get update && apt-get install -y --no-install-recommends \
+      git ca-certificates gcc libc6-dev make flex bison pkg-config \
+      gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 libfreetype-dev libgnutls28-dev
+ADD --keep-git-dir=true ${WINE_REPO}#${WINE_TAG} /src/wine
+COPY patches/wine/ /src/patches/
+COPY docker/natro/wine-modules.txt /src/wine-modules.txt
+WORKDIR /src/wine
+RUN commit=$(git rev-parse HEAD^{commit}) \
+ && { [ "$commit" = "${WINE_COMMIT}" ] || { echo "${WINE_TAG} is $commit, not the pinned ${WINE_COMMIT}" >&2; exit 1; }; } \
+ && rm -rf .git \
+ && for p in /src/patches/*.patch; do \
+      echo "applying $(basename "$p")"; \
+      git apply --whitespace=nowarn "$p" || { echo "patch $(basename "$p") does not apply to ${WINE_COMMIT}" >&2; exit 1; }; \
+    done
+WORKDIR /src/build
+# Only the ~150 modules in wine-modules.txt are built; every other dll, program and library is
+# disabled. New WoW64: 32-bit Windows programs (Natro is 32-bit AutoHotkey) need no 32-bit Linux libraries.
+# No debug info (it is stripped anyway) and a quiet make: a CI runner ran out of breath on both.
+RUN keep=$(grep -v '^#' /src/wine-modules.txt | tr -s ' ' '\n' | grep . | sort -u) \
+ && disable=$(for d in ../wine/dlls/* ../wine/programs/* ../wine/libs/*; do \
+      n=$(basename "$d"); \
+      case "$n" in *16|*.vxd|c++|c++abi) continue ;; esac; \
+      grep -qxF "$n" <<<"$keep" || echo "--disable-$n"; \
+    done) \
+ && ../wine/configure --prefix=/opt/wine CFLAGS=-O2 CROSSCFLAGS=-O2 --enable-archs=i386,x86_64 --disable-tests --disable-win16 \
+      --without-x --without-wayland --without-vulkan --without-opengl --without-pulse --without-alsa \
+      --without-oss --without-gstreamer --without-cups --without-sane --without-v4l2 --without-usb \
+      --without-pcap --without-dbus --without-sdl --without-capi --without-krb5 --without-netapi \
+      --without-gphoto --without-udev --without-xinerama \
+      $disable \
+ && make -s -j"$(nproc)" \
+ && make install-lib DESTDIR=/out \
+ && find /out -type f \( -name '*.so' -o -name '*.dll' -o -name '*.exe' -o -name '*.drv' -o -name '*.sys' \) \
+      -exec strip --strip-debug {} + 2>/dev/null; \
+    rm -rf /out/opt/wine/share/man /out/opt/wine/include
+
+# ---- Natro Macro at its pin + patches/natro, and our bridge (beehive-natro.exe) -
+FROM ${PYTHON_IMAGE} AS natro
+ARG NATRO_REPO
+ARG NATRO_COMMIT
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    . /usr/local/lib/beehive/netenv.sh \
+ && rm -f /etc/apt/apt.conf.d/docker-clean \
+ && apt-get update && apt-get install -y --no-install-recommends git ca-certificates gcc-mingw-w64-i686
+# with .git: Natro checks .ahk files out as CRLF (.gitattributes), and git apply needs that to match our LF patches
+ADD --keep-git-dir=true ${NATRO_REPO}#${NATRO_COMMIT} /src/natro
+COPY patches/natro/ /src/natro-patches/
+COPY docker/natro/beehive-natro.c /src/bridge/
+WORKDIR /src/natro
+RUN for p in /src/natro-patches/*.patch; do \
+      echo "applying $(basename "$p")"; \
+      git apply --whitespace=nowarn "$p" || { echo "patch $(basename "$p") does not apply to ${NATRO_COMMIT}" >&2; exit 1; }; \
+    done \
+ && rm -rf .git START.bat submacros/update.bat \
+ && echo "${NATRO_COMMIT}+$(cat /src/natro-patches/*.patch | sha256sum | cut -c1-12)" > .beehive-build \
+ # one program, two names: the hub links it into each account's Wine as beehive-natro.exe and RobloxPlayerBeta.exe
+ && mkdir -p /out/bin \
+ && i686-w64-mingw32-gcc -municode -mwindows -O2 -s -Wall -o /out/bin/beehive-natro.exe /src/bridge/beehive-natro.c -luser32
+
 # ---- the macro's Python environment (built with compilers, copied without them)
 FROM ${PYTHON_IMAGE} AS venv
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -256,6 +342,8 @@ RUN --mount=type=secret,id=build_ca,required=false \
       # dbus-user-session, pulls in systemd; dbus-x11 satisfies the same dependency without it.
       dbus-x11 \
       fonts-dejavu-core ca-certificates tini procps \
+      # Wine's own libraries (Natro): fonts and TLS
+      libfreetype6 \
  && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/locale/*
 
 COPY --from=rust /out/cordial-run /usr/bin/cordial-run
@@ -266,6 +354,9 @@ COPY --from=rust /out/beehive /usr/local/bin/beehive
 COPY --from=vnc /out/root/ /
 COPY --from=venv /opt/beehive/venv /opt/beehive/venv
 COPY --from=fuzzy-src /src/fuzzy /opt/fuzzy/app
+COPY --from=wine /out/opt/wine /opt/wine
+COPY --from=natro /src/natro /opt/natro/app
+COPY --from=natro /out/bin/ /opt/natro/bin/
 COPY hub/web /opt/beehive/web
 # the macro's own item pictures (hotbar, planters, nectars) for its settings page, with its licence
 COPY --from=fuzzy-src /src/fuzzy/src/webapp/assets/icons /opt/beehive/web/static/macro/icons
@@ -277,7 +368,7 @@ COPY hub/config/cordial/ /etc/beehive/cordial/
 COPY docker/nvidia/ /usr/share/beehive/nvidia/
 RUN mkdir -p /usr/share/beehive/nvidia/gbm \
  && ln -s /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.1 /usr/share/beehive/nvidia/gbm/nvidia-drm_gbm.so
-RUN chmod -R a+rX,go-w /opt/beehive /opt/fuzzy /etc/beehive \
+RUN chmod -R a+rX,go-w /opt/beehive /opt/fuzzy /opt/natro /opt/wine /etc/beehive \
  && groupadd --gid 10001 bee \
  && useradd --uid 10001 --gid bee --home-dir /data/home --no-create-home --shell /usr/sbin/nologin bee \
  && install -d -o bee -g bee -m 0700 /data

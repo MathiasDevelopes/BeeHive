@@ -20,7 +20,7 @@ jobs:
       - name: hub
         working-directory: hub
         run: cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
-      - run: scripts/patches.sh fuzzy check && scripts/patches.sh cordial check
+      - run: scripts/patches.sh fuzzy check && scripts/patches.sh cordial check && scripts/patches.sh natro check
 
   image:
     needs: test

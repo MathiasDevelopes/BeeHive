@@ -1,6 +1,7 @@
-//! The macro's side of the hub: a 0600 Unix socket (hub.sock) in the account's run
-//! directory. Only the macro gets the per-start token it must send. It asks the hub
-//! to start, stop or move the game, and passes on messages for the dashboard.
+//! The macro's side of the hub. Fuzzy talks to a 0600 Unix socket (hub.sock) in the
+//! account's run directory; only Fuzzy gets the per-start token it must send. It asks
+//! the hub to start, stop or move the game, and passes on messages for the dashboard.
+//! Natro asks the same through its bridge's output (`natro.rs`, `natro_lines`).
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -18,6 +19,7 @@ use tokio::task::AbortHandle;
 
 use crate::account::Account;
 use crate::cordial::normalize_join_link;
+use crate::natro::Heard;
 use crate::util::same_secret;
 
 type Shared = Weak<Account>;
@@ -35,6 +37,26 @@ pub async fn serve(account: &Arc<Account>) -> std::io::Result<AbortHandle> {
         }
     });
     Ok(task.abort_handle())
+}
+
+/// Act on what Natro's bridge says, as on Fuzzy's requests to hub.sock. Ends when the handle is aborted.
+pub fn natro_lines(account: &Arc<Account>) -> Option<AbortHandle> {
+    let mut lines = account.natro.take_lines()?;
+    let account = Arc::downgrade(account);
+    let task = tokio::spawn(async move {
+        while let Some(line) = lines.recv().await {
+            let Some(account) = account.upgrade() else { return };
+            match account.natro.heard(&line) {
+                Heard::Join(link) => match normalize_join_link(&link) {
+                    Ok((link, _)) => account.join(&link, "macro").await,
+                    Err(error) => account.events.add("roblox.join_refused", json!({"error": error})),
+                },
+                Heard::GameStopped => account.hold_game().await,
+                Heard::Nothing => {}
+            }
+        }
+    });
+    Some(task.abort_handle())
 }
 
 pub fn router(account: Shared) -> Router {

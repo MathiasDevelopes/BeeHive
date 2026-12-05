@@ -11,10 +11,12 @@ browser ──:8080──▶ hub (hub/beehive)
                     ├ web.rs      dashboard, API, live screen relay, login (auth.rs)
                     ├ hub.rs      accounts (/data/hub/accounts.json), live snapshot over SSE
                     ├ roblox.rs   runs beehive-fetch: Roblox build store shared by all accounts
-                    └ account.rs  one per account (cordial.rs, fuzzy.rs, ipc.rs):
+                    └ account.rs  one per account (cordial.rs, fuzzy.rs, natro.rs, ipc.rs):
                          desktop  sway, headless (GPU render node when /dev/dri is passed in)
                          roblox   Cordial: the launcher (sign-in) or --play (in the game)
-                         macro    Fuzzy Macro, headless: macro.sock (hub → macro), hub.sock (macro → hub)
+                         macro    one of (macros.rs), chosen per account while the macro is off:
+                                  Fuzzy Macro, headless: macro.sock (hub → macro), hub.sock (macro → hub)
+                                  Natro Macro in our Wine: beehive-natro.exe's stdin and stdout
                          screen   wayvnc, only while someone watches
 ```
 
@@ -58,6 +60,34 @@ within 90 seconds, the hub restarts Roblox on that link.
 All internal communication is local: Unix sockets and loopback only. The
 browser never reaches a process other than the hub.
 
+### Natro Macro
+
+Natro is AutoHotkey for Windows. It runs unchanged but for two small patches
+(`patches/natro`: no update check; tell the hub its status and run state) in a
+Wine we build with only the ~150 modules it needs (`docker/natro/wine-modules.txt`)
+and run with no display driver at all. Two Wine patches (`patches/wine`) make
+that work: in `win32u`, reads of the screen DC come from the account's
+`beehive-capture` (the last picture serves reads inside it for 30 ms, as a GPU
+desktop paces captures to its refresh) and `SendInput` goes to Cordial's
+control socket, the same two sockets Fuzzy uses; and `GetDurationFormatEx`,
+which Wine lacks and Natro needs.
+
+The hub starts one Windows program per account, `beehive-natro.exe`
+(`docker/natro/beehive-natro.c`). It starts Natro, passes `start`, `pause`
+and `stop` from its stdin to Natro's own remote-control message, and prints
+what Natro says and does on stdout. Under its second name,
+`RobloxPlayerBeta.exe`, it is the "Roblox" window Natro looks for and the
+`roblox://` handler Natro opens to (re)join: it hands the link to the bridge,
+which prints `game join <link>`; when Natro closes that window, `game stop`.
+`ipc::natro_lines` treats those exactly like Fuzzy's join and stop requests.
+
+Natro runs only while the account plays. Each account has its own prefix and
+Natro copy under `/data/accounts/<name>/natro` and so its own wineserver;
+stopping the macro runs `wineserver -k` for that prefix. Natro's settings are
+`settings/nm_config.ini`, which it reads when it starts: the dashboard writes
+it while Natro is not running, from the settings in
+`hub/web/static/macro/natro.json` (hand-made, with Natro's defaults).
+
 ## Layout
 
 | Path | What |
@@ -66,8 +96,9 @@ browser never reaches a process other than the hub.
 | `hub/web/` | the dashboard: Preact + htm, no build step |
 | `hub/config/cordial/` | FastFlag profiles |
 | `fetch/` | the Rust helpers: `beehive-fetch` (on Cordial's own `cordial-update` crate), `beehive-seat`, `beehive-capture` |
-| `patches/fuzzy/`, `patches/cordial/` | our changes to upstream, as `git format-patch` files |
+| `patches/fuzzy/`, `patches/cordial/`, `patches/natro/`, `patches/wine/` | our changes to upstream, as `git format-patch` files |
 | `docker/Dockerfile` | the one image |
+| `docker/natro/` | Natro's bridge (`beehive-natro.c`) and the list of Wine modules we build |
 | `docker/macro/` | the macro's Python packages |
 | `scripts/` | the patch workflow, and `macro-layout.mjs` for the Macro tab |
 
@@ -80,6 +111,9 @@ browser never reaches a process other than the hub.
   rewrite. The hub talks to it over Unix sockets (JSON lines on `macro.sock`,
   HTTP on `hub.sock`), never by importing it, so each macro is its own process
   that can crash and restart alone.
+* **C**: our patches to Wine, and `beehive-natro.exe`, which has to be a Windows
+  program because it stands in for one.
+* **AutoHotkey**: only Natro Macro, upstream code we patch as little as Fuzzy.
 * **JavaScript**: the dashboard (Preact + htm in the browser), and
   `scripts/macro-layout.mjs`, which runs Fuzzy's own page scripts to read how it
   groups its settings.
@@ -90,7 +124,7 @@ browser never reaches a process other than the hub.
 just test                 # fmt check, clippy, unit tests (run before every commit)
 just build                # the image. Behind a TLS proxy: BEEHIVE_BUILD_CA=... BEEHIVE_BUILD_NETWORK=host
 just up / down / logs
-just patch-setup fuzzy    # .work/fuzzy = upstream@pin + our patches as commits
+just patch-setup fuzzy    # .work/fuzzy = upstream@pin + our patches as commits (also cordial, natro, wine)
 just patch-refresh fuzzy  # write those commits back to patches/fuzzy/
 just patch-check fuzzy    # do the patches still apply to the pinned commit?
 just cordial-bump <version> <sha256> <commit>
@@ -99,7 +133,7 @@ just macro-layout         # the Macro tab's layout, from .work/fuzzy (needs node
 
 ## The Macro tab
 
-The dashboard's Macro tab shows Fuzzy Macro's settings in Fuzzy's own grouping:
+For Fuzzy, the dashboard's Macro tab shows its settings in Fuzzy's own grouping:
 categories, their pages, and the groups on each page.
 `scripts/macro-layout.mjs` reads that grouping from Fuzzy's pages
 (`src/webapp/htmlImports/tabs/*.html`) and writes it to
@@ -111,6 +145,10 @@ The macro still decides what exists. A setting appears only when the macro's
 defaults have it, and every change goes through the macro's own checks. The
 item pictures (hotbar, planters, nectars) are Fuzzy's, copied into the image
 at build time.
+
+For Natro, the tab shows `hub/web/static/macro/natro.json`: the settings
+people change most, with the same controls. When the Natro pin moves, check
+its defaults (`nm_importConfig` in `submacros/natro_macro.ahk`) against it.
 
 ## Bumping Cordial
 

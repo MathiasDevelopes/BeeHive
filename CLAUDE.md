@@ -2,8 +2,8 @@
 
 BeeHive runs Bee Swarm Simulator macros for several Roblox accounts in **one
 container**: one Rust **hub** process owns the dashboard, the accounts and
-the Roblox build; each account is a headless sway desktop with Cordial and a
-patched Fuzzy Macro. Read `docs/development.md` for the architecture.
+the Roblox build; each account is a headless sway desktop with Cordial and one
+macro: a patched Fuzzy Macro, or Natro Macro in our minimal, display-less Wine. Read `docs/development.md` for the architecture.
 
 ## The one principle
 
@@ -22,6 +22,8 @@ it.
 | `hub/config/cordial/` | FastFlag profiles |
 | `fetch/` | the small Rust helpers: `beehive-fetch` (on Cordial's `cordial-update`), `beehive-seat`, `beehive-capture` |
 | `patches/fuzzy/`, `patches/cordial/` | our changes to Fuzzy Macro and to Cordial's runtime, as `git format-patch` files |
+| `patches/natro/`, `patches/wine/` | our changes to Natro Macro and to Wine (screen reads and input to our sockets), same format |
+| `docker/natro/` | `beehive-natro.c` (the hub's end inside Wine, and the stand-in Roblox window) and the Wine modules we build |
 | `docker/Dockerfile` | the one image |
 | `docker/macro/` | the macro's Python packages (Fuzzy is the only Python in the image) |
 | `scripts/` | patch workflow; `macro-layout.mjs` (JS, because it runs Fuzzy's own page scripts) |
@@ -63,6 +65,9 @@ just patch-check fuzzy   # patches still apply to the pinned commit?
 - Never edit Fuzzy in the image build or the hub. Change `.work/fuzzy`, commit there, `just patch-refresh fuzzy`.
 - Keep the four patches thematic (platform, matcher, OCR, headless/API). Fix a patch with a `fixup!` commit + autosquash, not a fifth patch.
 - On Linux, game logic follows the Windows client: use `WINDOWS_UI` from `modules/platformLinux.py`, not `sys.platform`.
+- One macro per account, switched only while the macro is off. Each macro keeps its own folder under the account; never let one macro's reset touch the other's.
+- Natro talks to the hub only through beehive-natro.exe's stdin/stdout (`natro.rs`, `ipc::natro_lines`); its join links go through `normalize_join_link` like Fuzzy's. Its settings file is written only while Natro is not running.
+- Wine: build only the modules in `docker/natro/wine-modules.txt`. A module Natro turns out to need is added there, with a comment saying what breaks without it.
 - There is no X server. On Linux the macro sends input through Cordial's control socket (`modules/controls/linuxInput.py`, imported as `pag`) and reads frames with grim (`platformLinux.grab`). Never add pyautogui, pynput, mss or Xlib back.
 
 ### Hub

@@ -1,0 +1,96 @@
+# Natro Macro in BeeHive: why it works this way, and what was measured
+
+Natro Macro is the second macro an account can play with (the first is Fuzzy
+Macro). How the pieces fit is in `development.md` ("Natro Macro"); this page
+keeps the reasons and the numbers.
+
+## Idea
+
+Natro Macro (AutoHotkey v2, GPL-3.0) expects Windows: a window called "Roblox"
+from `RobloxPlayerBeta.exe`, a screen to read with GDI, and SendInput. Our game is
+a Linux process on a Wayland desktop. So we fake the Windows side and share
+everything else:
+
+```
+Natro (AutoHotkey32.exe; patched only to skip its update check and report to the hub)
+  │  reads the screen: BitBlt/StretchBlt/GetPixel on GetDC(0)   ─┐
+  │  sends input: SendInput / keybd_event / mouse_event          │ patched win32u.so
+  │  finds the game: WinExist("Roblox ahk_exe RobloxPlayerBeta.exe")
+  ▼                                                              ▼
+Wine 11.23, Graphics=null (no X, no Wayland)        beehive-capture socket  (the same one Fuzzy uses)
+  ├ RobloxPlayerBeta.exe  (beehive-natro.c: an empty  Cordial control socket (the same one Fuzzy uses)
+  │   "Roblox" window; tells the bridge the link it was started with)
+  └ beehive-natro.exe     (beehive-natro.c: the hub's end, stdin/stdout)
+```
+
+Wine never draws or connects to a display. Screen reads and input go straight
+from Wine's Unix side (win32u.so) to the sockets Fuzzy already uses, so Natro
+sees and drives the game exactly as Fuzzy does, with no new service.
+
+## Pieces
+
+| What | Where | Size |
+|---|---|---|
+| Screen reads from beehive-capture, SendInput to Cordial, screen size = game size. Off unless `BEEHIVE_CAPTURE_SOCKET` / `BEEHIVE_DEVCTL_SOCKET` / `BEEHIVE_RESOLUTION` are set | `patches/wine/0001` (`dlls/win32u/beehive.c` + 4 hooks) | ~300 lines |
+| `GetDurationFormatEx`, missing in Wine; Natro formats every timer with it and stops without it | `patches/wine/0002` (kernelbase) | ~90 lines, upstreamable |
+| No release check at start (BeeHive never runs downloaded code) | `patches/natro/0001` | 3 lines |
+| The fake game window and the hub's end | `docker/natro/beehive-natro.c` (one PE, two names) | ~250 lines |
+| Status line and run state to the hub | `patches/natro/0002` (`nm_BeeHive`) | ~20 lines |
+| The hub's side: process, prefix, settings file, bridge lines | `hub/src/natro.rs`, `ipc::natro_lines` | |
+| The Wine modules we build | `docker/natro/wine-modules.txt` | ~150 of ~860 |
+
+Prefix setup (once per account, by the hub on the first Start): `wineboot -i`, then
+`HKCU\Software\Wine\Drivers Graphics=null` and
+`HKLM\Software\Classes\roblox\shell\open\command = "C:\beehive\RobloxPlayerBeta.exe" "%1"`
+(Natro reads `HKCR\roblox`, which Wine serves from HKLM). Natro then reports
+"Web Version" and starts.
+
+## Measured (4 vCPU cloud container, stand-ins for the game unless said)
+
+* Seeing: built-in `PixelGetColor`, `PixelSearch`, `ImageSearch`, and Natro's
+  `Gdip_BitmapFromScreen` + `Gdip_ImageSearch` all return the right pixels and
+  positions. 1080p grab ~20 ms (the Python fake is the slow part), single pixel ~0.1 ms.
+* Acting: `Send "{w down}"`, scan codes, extended keys (PgUp, arrows), MouseMove,
+  left/right click and wheel arrive at Cordial as `key down 17`, `key down 104`,
+  `move x y`, `down x y 1`, `scroll x y -1`. F13+ (Natro's internal signals) stay in Wine.
+* Natro through the bridge: starts, `start` / `pause` / `stop` from stdin work
+  (Natro's own remote-control message 0x5550), Stop reloads the script and the
+  bridge follows the new process, Natro's reconnect opens `roblox://placeID=...`,
+  which reaches the hub as `game join roblox://placeID=1537690962`. Natro's main
+  loop then presses Esc/R/Enter and PgDn at the fake game.
+* Cost per account: ~190 MB PSS (Wine services ~110 MB of RSS, Natro's four
+  scripts ~165 MB RSS); ~15 % of one core while paused, half of it wineserver
+  (AutoHotkey polls windows and keys, and each poll is a wineserver round trip).
+  Fuzzy: 360-780 MB RSS. Roblox itself is ~1.2 cores either way.
+* Wine: only the ~150 modules in `docker/natro/wine-modules.txt` are built (Natro
+  loads 90; the rest is what prefix setup and the build need), every other one of
+  ~860 is disabled in configure. Both architectures (Natro runs one script as 64-bit).
+
+  | | all of Wine | minimal |
+  |---|---|---|
+  | build, 4 cores | ~35 min | ~6 min |
+  | installed, stripped | 527 MB | 147 MB |
+  | fresh prefix per account | 504 MB | 128 MB |
+  | on top of the image | ~840 MB | ~320 MB |
+* Natro's pictures against the live game: its GUI-offset check (the first thing
+  Start needs) finds the pollen bar in a screenshot from a live account on an
+  NVIDIA desktop (offset 22).
+* Screen reads on a GPU desktop: each capture waits for the next refresh, so 100
+  single pixels took 1.7 s on the live account. Serving reads from the last
+  picture for 30 ms (and taking a 128 px tile for a read of a few pixels):
+  3 ms against a capture service paced like a GPU (17 ms per picture).
+
+## Not known until a live game
+
+1. Natro's movement timing with input going through Cordial (one short socket
+   connection per event, as Fuzzy does).
+2. CPU while gathering.
+3. Whether Natro's other checks (hive claim, field and planter pictures) match
+   Cordial's client as its GUI offset does.
+
+## Left for later
+
+* Per-account prefixes could link `system32`/`syswow64` to a read-only template
+  in the image instead of 128 MB copies (to verify that Wine accepts it).
+* The Macro tab shows the Natro settings people change most; the rest keep
+  Natro's defaults.
