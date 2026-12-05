@@ -1,0 +1,2520 @@
+{
+ "categories": [
+  {
+   "id": "gather",
+   "label": "Gather",
+   "icon": "c-gather",
+   "about": "Up to three fields, gathered in turn.",
+   "pages": [
+    {
+     "name": "Fields",
+     "groups": [
+      {
+       "title": "Field 1",
+       "desc": "Gathered first.",
+       "settings": [
+        {
+         "id": "FieldName1",
+         "title": "Field",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Bamboo",
+           "label": "Bamboo"
+          },
+          {
+           "value": "Blue Flower",
+           "label": "Blue Flower"
+          },
+          {
+           "value": "Cactus",
+           "label": "Cactus"
+          },
+          {
+           "value": "Clover",
+           "label": "Clover"
+          },
+          {
+           "value": "Coconut",
+           "label": "Coconut"
+          },
+          {
+           "value": "Dandelion",
+           "label": "Dandelion"
+          },
+          {
+           "value": "Mountain Top",
+           "label": "Mountain Top"
+          },
+          {
+           "value": "Mushroom",
+           "label": "Mushroom"
+          },
+          {
+           "value": "Pepper",
+           "label": "Pepper"
+          },
+          {
+           "value": "Pine Tree",
+           "label": "Pine Tree"
+          },
+          {
+           "value": "Pineapple",
+           "label": "Pineapple"
+          },
+          {
+           "value": "Pumpkin",
+           "label": "Pumpkin"
+          },
+          {
+           "value": "Rose",
+           "label": "Rose"
+          },
+          {
+           "value": "Spider",
+           "label": "Spider"
+          },
+          {
+           "value": "Strawberry",
+           "label": "Strawberry"
+          },
+          {
+           "value": "Stump",
+           "label": "Stump"
+          },
+          {
+           "value": "Sunflower",
+           "label": "Sunflower"
+          }
+         ],
+         "default": "Sunflower"
+        },
+        {
+         "id": "FieldPattern1",
+         "title": "Pattern",
+         "desc": "The path your player walks in the field.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Auryn",
+           "label": "Auryn"
+          },
+          {
+           "value": "CornerXSnake",
+           "label": "CornerXSnake"
+          },
+          {
+           "value": "Diamonds",
+           "label": "Diamonds"
+          },
+          {
+           "value": "Fork",
+           "label": "Fork"
+          },
+          {
+           "value": "Lines",
+           "label": "Lines"
+          },
+          {
+           "value": "Slimline",
+           "label": "Slimline"
+          },
+          {
+           "value": "Snake",
+           "label": "Snake"
+          },
+          {
+           "value": "Squares",
+           "label": "Squares"
+          },
+          {
+           "value": "Stationary",
+           "label": "Stationary"
+          },
+          {
+           "value": "SuperCat",
+           "label": "SuperCat"
+          },
+          {
+           "value": "XSnake",
+           "label": "XSnake"
+          },
+          {
+           "value": "e_lol",
+           "label": "e_lol"
+          }
+         ],
+         "default": "Squares"
+        },
+        {
+         "id": "FieldPatternSize1",
+         "title": "Pattern size",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "XS",
+           "label": "XS"
+          },
+          {
+           "value": "S",
+           "label": "S"
+          },
+          {
+           "value": "M",
+           "label": "M"
+          },
+          {
+           "value": "L",
+           "label": "L"
+          },
+          {
+           "value": "XL",
+           "label": "XL"
+          }
+         ],
+         "default": "M"
+        },
+        {
+         "id": "FieldPatternReps1",
+         "title": "Repeats",
+         "desc": "How often the pattern runs before the macro looks around.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          },
+          {
+           "value": 8,
+           "label": "8"
+          },
+          {
+           "value": 9,
+           "label": "9"
+          }
+         ],
+         "default": 3
+        },
+        {
+         "id": "FieldUntilMins1",
+         "title": "Gather for (minutes)",
+         "desc": "",
+         "kind": "textbox",
+         "input": "int",
+         "default": 20
+        },
+        {
+         "id": "FieldUntilPack1",
+         "title": "Or until the bag is (%)",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 5,
+           "label": "5%"
+          },
+          {
+           "value": 10,
+           "label": "10%"
+          },
+          {
+           "value": 15,
+           "label": "15%"
+          },
+          {
+           "value": 20,
+           "label": "20%"
+          },
+          {
+           "value": 25,
+           "label": "25%"
+          },
+          {
+           "value": 30,
+           "label": "30%"
+          },
+          {
+           "value": 35,
+           "label": "35%"
+          },
+          {
+           "value": 40,
+           "label": "40%"
+          },
+          {
+           "value": 45,
+           "label": "45%"
+          },
+          {
+           "value": 50,
+           "label": "50%"
+          },
+          {
+           "value": 55,
+           "label": "55%"
+          },
+          {
+           "value": 60,
+           "label": "60%"
+          },
+          {
+           "value": 65,
+           "label": "65%"
+          },
+          {
+           "value": 70,
+           "label": "70%"
+          },
+          {
+           "value": 75,
+           "label": "75%"
+          },
+          {
+           "value": 80,
+           "label": "80%"
+          },
+          {
+           "value": 85,
+           "label": "85%"
+          },
+          {
+           "value": 90,
+           "label": "90%"
+          },
+          {
+           "value": 95,
+           "label": "95%"
+          },
+          {
+           "value": 100,
+           "label": "100%"
+          }
+         ],
+         "default": 95
+        },
+        {
+         "id": "FieldReturnType1",
+         "title": "Back to the hive",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Walk",
+           "label": "Walk"
+          },
+          {
+           "value": "Reset",
+           "label": "Reset"
+          }
+         ],
+         "default": "Walk"
+        },
+        {
+         "id": "FieldSprinklerLoc1",
+         "title": "Sprinkler",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Center",
+           "label": "Center"
+          },
+          {
+           "value": "Upper Left",
+           "label": "Upper Left"
+          },
+          {
+           "value": "Upper",
+           "label": "Upper"
+          },
+          {
+           "value": "Upper Right",
+           "label": "Upper Right"
+          },
+          {
+           "value": "Right",
+           "label": "Right"
+          },
+          {
+           "value": "Lower Right",
+           "label": "Lower Right"
+          },
+          {
+           "value": "Lower",
+           "label": "Lower"
+          },
+          {
+           "value": "Lower Left",
+           "label": "Lower Left"
+          },
+          {
+           "value": "Left",
+           "label": "Left"
+          }
+         ],
+         "default": "Center"
+        },
+        {
+         "id": "FieldSprinklerDist1",
+         "title": "Sprinkler distance",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          },
+          {
+           "value": 8,
+           "label": "8"
+          },
+          {
+           "value": 9,
+           "label": "9"
+          },
+          {
+           "value": 10,
+           "label": "10"
+          }
+         ],
+         "default": 10
+        },
+        {
+         "id": "FieldRotateDirection1",
+         "title": "Turn the camera",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "None",
+           "label": "None"
+          },
+          {
+           "value": "Left",
+           "label": "Left"
+          },
+          {
+           "value": "Right",
+           "label": "Right"
+          }
+         ],
+         "default": "None"
+        },
+        {
+         "id": "FieldRotateTimes1",
+         "title": "Turns",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          }
+         ],
+         "default": 1
+        },
+        {
+         "id": "FieldDriftCheck1",
+         "title": "Drift check",
+         "desc": "Walks back to the sprinkler when the player drifts.",
+         "kind": "checkbox",
+         "default": 1
+        },
+        {
+         "id": "FieldPatternShift1",
+         "title": "Shift lock",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "FieldPatternInvertFB1",
+         "title": "Invert forward and back",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "FieldPatternInvertLR1",
+         "title": "Invert left and right",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        }
+       ]
+      },
+      {
+       "title": "Field 2",
+       "desc": "None skips this slot.",
+       "settings": [
+        {
+         "id": "FieldName2",
+         "title": "Field",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "None",
+           "label": "None"
+          },
+          {
+           "value": "Bamboo",
+           "label": "Bamboo"
+          },
+          {
+           "value": "Blue Flower",
+           "label": "Blue Flower"
+          },
+          {
+           "value": "Cactus",
+           "label": "Cactus"
+          },
+          {
+           "value": "Clover",
+           "label": "Clover"
+          },
+          {
+           "value": "Coconut",
+           "label": "Coconut"
+          },
+          {
+           "value": "Dandelion",
+           "label": "Dandelion"
+          },
+          {
+           "value": "Mountain Top",
+           "label": "Mountain Top"
+          },
+          {
+           "value": "Mushroom",
+           "label": "Mushroom"
+          },
+          {
+           "value": "Pepper",
+           "label": "Pepper"
+          },
+          {
+           "value": "Pine Tree",
+           "label": "Pine Tree"
+          },
+          {
+           "value": "Pineapple",
+           "label": "Pineapple"
+          },
+          {
+           "value": "Pumpkin",
+           "label": "Pumpkin"
+          },
+          {
+           "value": "Rose",
+           "label": "Rose"
+          },
+          {
+           "value": "Spider",
+           "label": "Spider"
+          },
+          {
+           "value": "Strawberry",
+           "label": "Strawberry"
+          },
+          {
+           "value": "Stump",
+           "label": "Stump"
+          },
+          {
+           "value": "Sunflower",
+           "label": "Sunflower"
+          }
+         ],
+         "default": "None"
+        },
+        {
+         "id": "FieldPattern2",
+         "title": "Pattern",
+         "desc": "The path your player walks in the field.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Auryn",
+           "label": "Auryn"
+          },
+          {
+           "value": "CornerXSnake",
+           "label": "CornerXSnake"
+          },
+          {
+           "value": "Diamonds",
+           "label": "Diamonds"
+          },
+          {
+           "value": "Fork",
+           "label": "Fork"
+          },
+          {
+           "value": "Lines",
+           "label": "Lines"
+          },
+          {
+           "value": "Slimline",
+           "label": "Slimline"
+          },
+          {
+           "value": "Snake",
+           "label": "Snake"
+          },
+          {
+           "value": "Squares",
+           "label": "Squares"
+          },
+          {
+           "value": "Stationary",
+           "label": "Stationary"
+          },
+          {
+           "value": "SuperCat",
+           "label": "SuperCat"
+          },
+          {
+           "value": "XSnake",
+           "label": "XSnake"
+          },
+          {
+           "value": "e_lol",
+           "label": "e_lol"
+          }
+         ],
+         "default": "Lines"
+        },
+        {
+         "id": "FieldPatternSize2",
+         "title": "Pattern size",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "XS",
+           "label": "XS"
+          },
+          {
+           "value": "S",
+           "label": "S"
+          },
+          {
+           "value": "M",
+           "label": "M"
+          },
+          {
+           "value": "L",
+           "label": "L"
+          },
+          {
+           "value": "XL",
+           "label": "XL"
+          }
+         ],
+         "default": "M"
+        },
+        {
+         "id": "FieldPatternReps2",
+         "title": "Repeats",
+         "desc": "How often the pattern runs before the macro looks around.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          },
+          {
+           "value": 8,
+           "label": "8"
+          },
+          {
+           "value": 9,
+           "label": "9"
+          }
+         ],
+         "default": 3
+        },
+        {
+         "id": "FieldUntilMins2",
+         "title": "Gather for (minutes)",
+         "desc": "",
+         "kind": "textbox",
+         "input": "int",
+         "default": 15
+        },
+        {
+         "id": "FieldUntilPack2",
+         "title": "Or until the bag is (%)",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 5,
+           "label": "5%"
+          },
+          {
+           "value": 10,
+           "label": "10%"
+          },
+          {
+           "value": 15,
+           "label": "15%"
+          },
+          {
+           "value": 20,
+           "label": "20%"
+          },
+          {
+           "value": 25,
+           "label": "25%"
+          },
+          {
+           "value": 30,
+           "label": "30%"
+          },
+          {
+           "value": 35,
+           "label": "35%"
+          },
+          {
+           "value": 40,
+           "label": "40%"
+          },
+          {
+           "value": 45,
+           "label": "45%"
+          },
+          {
+           "value": 50,
+           "label": "50%"
+          },
+          {
+           "value": 55,
+           "label": "55%"
+          },
+          {
+           "value": 60,
+           "label": "60%"
+          },
+          {
+           "value": 65,
+           "label": "65%"
+          },
+          {
+           "value": 70,
+           "label": "70%"
+          },
+          {
+           "value": 75,
+           "label": "75%"
+          },
+          {
+           "value": 80,
+           "label": "80%"
+          },
+          {
+           "value": 85,
+           "label": "85%"
+          },
+          {
+           "value": 90,
+           "label": "90%"
+          },
+          {
+           "value": 95,
+           "label": "95%"
+          },
+          {
+           "value": 100,
+           "label": "100%"
+          }
+         ],
+         "default": 95
+        },
+        {
+         "id": "FieldReturnType2",
+         "title": "Back to the hive",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Walk",
+           "label": "Walk"
+          },
+          {
+           "value": "Reset",
+           "label": "Reset"
+          }
+         ],
+         "default": "Walk"
+        },
+        {
+         "id": "FieldSprinklerLoc2",
+         "title": "Sprinkler",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Center",
+           "label": "Center"
+          },
+          {
+           "value": "Upper Left",
+           "label": "Upper Left"
+          },
+          {
+           "value": "Upper",
+           "label": "Upper"
+          },
+          {
+           "value": "Upper Right",
+           "label": "Upper Right"
+          },
+          {
+           "value": "Right",
+           "label": "Right"
+          },
+          {
+           "value": "Lower Right",
+           "label": "Lower Right"
+          },
+          {
+           "value": "Lower",
+           "label": "Lower"
+          },
+          {
+           "value": "Lower Left",
+           "label": "Lower Left"
+          },
+          {
+           "value": "Left",
+           "label": "Left"
+          }
+         ],
+         "default": "Center"
+        },
+        {
+         "id": "FieldSprinklerDist2",
+         "title": "Sprinkler distance",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          },
+          {
+           "value": 8,
+           "label": "8"
+          },
+          {
+           "value": 9,
+           "label": "9"
+          },
+          {
+           "value": 10,
+           "label": "10"
+          }
+         ],
+         "default": 10
+        },
+        {
+         "id": "FieldRotateDirection2",
+         "title": "Turn the camera",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "None",
+           "label": "None"
+          },
+          {
+           "value": "Left",
+           "label": "Left"
+          },
+          {
+           "value": "Right",
+           "label": "Right"
+          }
+         ],
+         "default": "None"
+        },
+        {
+         "id": "FieldRotateTimes2",
+         "title": "Turns",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          }
+         ],
+         "default": 1
+        },
+        {
+         "id": "FieldDriftCheck2",
+         "title": "Drift check",
+         "desc": "Walks back to the sprinkler when the player drifts.",
+         "kind": "checkbox",
+         "default": 1
+        },
+        {
+         "id": "FieldPatternShift2",
+         "title": "Shift lock",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "FieldPatternInvertFB2",
+         "title": "Invert forward and back",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "FieldPatternInvertLR2",
+         "title": "Invert left and right",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        }
+       ]
+      },
+      {
+       "title": "Field 3",
+       "desc": "None skips this slot.",
+       "settings": [
+        {
+         "id": "FieldName3",
+         "title": "Field",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "None",
+           "label": "None"
+          },
+          {
+           "value": "Bamboo",
+           "label": "Bamboo"
+          },
+          {
+           "value": "Blue Flower",
+           "label": "Blue Flower"
+          },
+          {
+           "value": "Cactus",
+           "label": "Cactus"
+          },
+          {
+           "value": "Clover",
+           "label": "Clover"
+          },
+          {
+           "value": "Coconut",
+           "label": "Coconut"
+          },
+          {
+           "value": "Dandelion",
+           "label": "Dandelion"
+          },
+          {
+           "value": "Mountain Top",
+           "label": "Mountain Top"
+          },
+          {
+           "value": "Mushroom",
+           "label": "Mushroom"
+          },
+          {
+           "value": "Pepper",
+           "label": "Pepper"
+          },
+          {
+           "value": "Pine Tree",
+           "label": "Pine Tree"
+          },
+          {
+           "value": "Pineapple",
+           "label": "Pineapple"
+          },
+          {
+           "value": "Pumpkin",
+           "label": "Pumpkin"
+          },
+          {
+           "value": "Rose",
+           "label": "Rose"
+          },
+          {
+           "value": "Spider",
+           "label": "Spider"
+          },
+          {
+           "value": "Strawberry",
+           "label": "Strawberry"
+          },
+          {
+           "value": "Stump",
+           "label": "Stump"
+          },
+          {
+           "value": "Sunflower",
+           "label": "Sunflower"
+          }
+         ],
+         "default": "None"
+        },
+        {
+         "id": "FieldPattern3",
+         "title": "Pattern",
+         "desc": "The path your player walks in the field.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Auryn",
+           "label": "Auryn"
+          },
+          {
+           "value": "CornerXSnake",
+           "label": "CornerXSnake"
+          },
+          {
+           "value": "Diamonds",
+           "label": "Diamonds"
+          },
+          {
+           "value": "Fork",
+           "label": "Fork"
+          },
+          {
+           "value": "Lines",
+           "label": "Lines"
+          },
+          {
+           "value": "Slimline",
+           "label": "Slimline"
+          },
+          {
+           "value": "Snake",
+           "label": "Snake"
+          },
+          {
+           "value": "Squares",
+           "label": "Squares"
+          },
+          {
+           "value": "Stationary",
+           "label": "Stationary"
+          },
+          {
+           "value": "SuperCat",
+           "label": "SuperCat"
+          },
+          {
+           "value": "XSnake",
+           "label": "XSnake"
+          },
+          {
+           "value": "e_lol",
+           "label": "e_lol"
+          }
+         ],
+         "default": "Lines"
+        },
+        {
+         "id": "FieldPatternSize3",
+         "title": "Pattern size",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "XS",
+           "label": "XS"
+          },
+          {
+           "value": "S",
+           "label": "S"
+          },
+          {
+           "value": "M",
+           "label": "M"
+          },
+          {
+           "value": "L",
+           "label": "L"
+          },
+          {
+           "value": "XL",
+           "label": "XL"
+          }
+         ],
+         "default": "M"
+        },
+        {
+         "id": "FieldPatternReps3",
+         "title": "Repeats",
+         "desc": "How often the pattern runs before the macro looks around.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          },
+          {
+           "value": 8,
+           "label": "8"
+          },
+          {
+           "value": 9,
+           "label": "9"
+          }
+         ],
+         "default": 3
+        },
+        {
+         "id": "FieldUntilMins3",
+         "title": "Gather for (minutes)",
+         "desc": "",
+         "kind": "textbox",
+         "input": "int",
+         "default": 15
+        },
+        {
+         "id": "FieldUntilPack3",
+         "title": "Or until the bag is (%)",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 5,
+           "label": "5%"
+          },
+          {
+           "value": 10,
+           "label": "10%"
+          },
+          {
+           "value": 15,
+           "label": "15%"
+          },
+          {
+           "value": 20,
+           "label": "20%"
+          },
+          {
+           "value": 25,
+           "label": "25%"
+          },
+          {
+           "value": 30,
+           "label": "30%"
+          },
+          {
+           "value": 35,
+           "label": "35%"
+          },
+          {
+           "value": 40,
+           "label": "40%"
+          },
+          {
+           "value": 45,
+           "label": "45%"
+          },
+          {
+           "value": 50,
+           "label": "50%"
+          },
+          {
+           "value": 55,
+           "label": "55%"
+          },
+          {
+           "value": 60,
+           "label": "60%"
+          },
+          {
+           "value": 65,
+           "label": "65%"
+          },
+          {
+           "value": 70,
+           "label": "70%"
+          },
+          {
+           "value": 75,
+           "label": "75%"
+          },
+          {
+           "value": 80,
+           "label": "80%"
+          },
+          {
+           "value": 85,
+           "label": "85%"
+          },
+          {
+           "value": 90,
+           "label": "90%"
+          },
+          {
+           "value": 95,
+           "label": "95%"
+          },
+          {
+           "value": 100,
+           "label": "100%"
+          }
+         ],
+         "default": 95
+        },
+        {
+         "id": "FieldReturnType3",
+         "title": "Back to the hive",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Walk",
+           "label": "Walk"
+          },
+          {
+           "value": "Reset",
+           "label": "Reset"
+          }
+         ],
+         "default": "Walk"
+        },
+        {
+         "id": "FieldSprinklerLoc3",
+         "title": "Sprinkler",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Center",
+           "label": "Center"
+          },
+          {
+           "value": "Upper Left",
+           "label": "Upper Left"
+          },
+          {
+           "value": "Upper",
+           "label": "Upper"
+          },
+          {
+           "value": "Upper Right",
+           "label": "Upper Right"
+          },
+          {
+           "value": "Right",
+           "label": "Right"
+          },
+          {
+           "value": "Lower Right",
+           "label": "Lower Right"
+          },
+          {
+           "value": "Lower",
+           "label": "Lower"
+          },
+          {
+           "value": "Lower Left",
+           "label": "Lower Left"
+          },
+          {
+           "value": "Left",
+           "label": "Left"
+          }
+         ],
+         "default": "Center"
+        },
+        {
+         "id": "FieldSprinklerDist3",
+         "title": "Sprinkler distance",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          },
+          {
+           "value": 7,
+           "label": "7"
+          },
+          {
+           "value": 8,
+           "label": "8"
+          },
+          {
+           "value": 9,
+           "label": "9"
+          },
+          {
+           "value": 10,
+           "label": "10"
+          }
+         ],
+         "default": 10
+        },
+        {
+         "id": "FieldRotateDirection3",
+         "title": "Turn the camera",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "None",
+           "label": "None"
+          },
+          {
+           "value": "Left",
+           "label": "Left"
+          },
+          {
+           "value": "Right",
+           "label": "Right"
+          }
+         ],
+         "default": "None"
+        },
+        {
+         "id": "FieldRotateTimes3",
+         "title": "Turns",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          }
+         ],
+         "default": 1
+        },
+        {
+         "id": "FieldDriftCheck3",
+         "title": "Drift check",
+         "desc": "Walks back to the sprinkler when the player drifts.",
+         "kind": "checkbox",
+         "default": 1
+        },
+        {
+         "id": "FieldPatternShift3",
+         "title": "Shift lock",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "FieldPatternInvertFB3",
+         "title": "Invert forward and back",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "FieldPatternInvertLR3",
+         "title": "Invert left and right",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "collect",
+   "label": "Collect",
+   "icon": "c-collect",
+   "about": "Dispensers and activities.",
+   "pages": [
+    {
+     "name": "Collect",
+     "groups": [
+      {
+       "title": "Dispensers",
+       "desc": "",
+       "settings": [
+        {
+         "id": "ClockCheck",
+         "title": "Wealth Clock",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 1
+        },
+        {
+         "id": "HoneyDisCheck",
+         "title": "Honey Dispenser",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "TreatDisCheck",
+         "title": "Treat Dispenser",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "BlueberryDisCheck",
+         "title": "Blueberry Dispenser",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "StrawberryDisCheck",
+         "title": "Strawberry Dispenser",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "CoconutDisCheck",
+         "title": "Coconut Dispenser",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "RoyalJellyDisCheck",
+         "title": "Royal Jelly Dispenser",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "GlueDisCheck",
+         "title": "Glue Dispenser",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "AntPassCheck",
+         "title": "Ant Pass Dispenser",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "RoboPassCheck",
+         "title": "Robo Pass Dispenser",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "HoneystormCheck",
+         "title": "Honeystorm",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "StickerPrinterCheck",
+         "title": "Sticker Printer",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        }
+       ]
+      },
+      {
+       "title": "Memory Match",
+       "desc": "",
+       "settings": [
+        {
+         "id": "NormalMemoryMatchCheck",
+         "title": "Memory Match",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "MegaMemoryMatchCheck",
+         "title": "Mega Memory Match",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "ExtremeMemoryMatchCheck",
+         "title": "Extreme Memory Match",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "NightMemoryMatchCheck",
+         "title": "Night Memory Match",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "WinterMemoryMatchCheck",
+         "title": "Winter Memory Match",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "kill",
+   "label": "Kill",
+   "icon": "c-kill",
+   "about": "Mobs and bosses.",
+   "pages": [
+    {
+     "name": "Kill",
+     "groups": [
+      {
+       "title": "Bug runs",
+       "desc": "",
+       "settings": [
+        {
+         "id": "BugrunInterruptCheck",
+         "title": "Interrupt gathering for bug runs",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "BugrunLadybugsCheck",
+         "title": "Ladybugs",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "BugrunRhinoBeetlesCheck",
+         "title": "Rhino Beetles",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "BugrunSpiderCheck",
+         "title": "Spider",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "BugrunMantisCheck",
+         "title": "Mantis",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "BugrunScorpionsCheck",
+         "title": "Scorpions",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "BugrunWerewolfCheck",
+         "title": "Werewolf",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        }
+       ]
+      },
+      {
+       "title": "Bosses",
+       "desc": "",
+       "settings": [
+        {
+         "id": "StingerCheck",
+         "title": "Vicious Bee (Stinger hunt)",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "TunnelBearCheck",
+         "title": "Tunnel Bear",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "KingBeetleCheck",
+         "title": "King Beetle",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "StumpSnailCheck",
+         "title": "Stump Snail",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "CommandoCheck",
+         "title": "Commando Chick",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "CocoCrabCheck",
+         "title": "Coco Crab",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "MondoBuffCheck",
+         "title": "Mondo Chick",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "boost",
+   "label": "Boost",
+   "icon": "c-boost",
+   "about": "Field boosters and hotbar items.",
+   "pages": [
+    {
+     "name": "Boost",
+     "groups": [
+      {
+       "title": "Field boosters",
+       "desc": "",
+       "settings": [
+        {
+         "id": "FieldBooster1",
+         "title": "Booster 1",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "None",
+           "label": "None"
+          },
+          {
+           "value": "Blue",
+           "label": "Blue"
+          },
+          {
+           "value": "Red",
+           "label": "Red"
+          },
+          {
+           "value": "Mountain",
+           "label": "Mountain"
+          }
+         ],
+         "default": "None"
+        },
+        {
+         "id": "FieldBooster2",
+         "title": "Booster 2",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "None",
+           "label": "None"
+          },
+          {
+           "value": "Blue",
+           "label": "Blue"
+          },
+          {
+           "value": "Red",
+           "label": "Red"
+          },
+          {
+           "value": "Mountain",
+           "label": "Mountain"
+          }
+         ],
+         "default": "None"
+        },
+        {
+         "id": "FieldBooster3",
+         "title": "Booster 3",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "None",
+           "label": "None"
+          },
+          {
+           "value": "Blue",
+           "label": "Blue"
+          },
+          {
+           "value": "Red",
+           "label": "Red"
+          },
+          {
+           "value": "Mountain",
+           "label": "Mountain"
+          }
+         ],
+         "default": "None"
+        },
+        {
+         "id": "FieldBoosterMins",
+         "title": "Minutes between boosters",
+         "desc": "",
+         "kind": "textbox",
+         "input": "int",
+         "default": 15
+        }
+       ]
+      },
+      {
+       "title": "Hotbar",
+       "desc": "When each hotbar slot is used, and at most how often.",
+       "settings": [
+        {
+         "id": "HotbarWhile2",
+         "title": "Slot 2: use",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Never",
+           "label": "Never"
+          },
+          {
+           "value": "Always",
+           "label": "Always"
+          },
+          {
+           "value": "At Hive",
+           "label": "At Hive"
+          },
+          {
+           "value": "Gathering",
+           "label": "Gathering"
+          },
+          {
+           "value": "Attacking",
+           "label": "Attacking"
+          },
+          {
+           "value": "Microconverter",
+           "label": "Microconverter"
+          },
+          {
+           "value": "Whirligig",
+           "label": "Whirligig"
+          },
+          {
+           "value": "Enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "GatherStart",
+           "label": "GatherStart"
+          },
+          {
+           "value": "Snowflake",
+           "label": "Snowflake"
+          }
+         ],
+         "default": "Never"
+        },
+        {
+         "id": "HotbarTime2",
+         "title": "Slot 2: every (seconds)",
+         "desc": "",
+         "kind": "textbox",
+         "input": "int",
+         "default": 900
+        },
+        {
+         "id": "HotbarWhile3",
+         "title": "Slot 3: use",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Never",
+           "label": "Never"
+          },
+          {
+           "value": "Always",
+           "label": "Always"
+          },
+          {
+           "value": "At Hive",
+           "label": "At Hive"
+          },
+          {
+           "value": "Gathering",
+           "label": "Gathering"
+          },
+          {
+           "value": "Attacking",
+           "label": "Attacking"
+          },
+          {
+           "value": "Microconverter",
+           "label": "Microconverter"
+          },
+          {
+           "value": "Whirligig",
+           "label": "Whirligig"
+          },
+          {
+           "value": "Enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "GatherStart",
+           "label": "GatherStart"
+          },
+          {
+           "value": "Snowflake",
+           "label": "Snowflake"
+          }
+         ],
+         "default": "Never"
+        },
+        {
+         "id": "HotbarTime3",
+         "title": "Slot 3: every (seconds)",
+         "desc": "",
+         "kind": "textbox",
+         "input": "int",
+         "default": 900
+        },
+        {
+         "id": "HotbarWhile4",
+         "title": "Slot 4: use",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Never",
+           "label": "Never"
+          },
+          {
+           "value": "Always",
+           "label": "Always"
+          },
+          {
+           "value": "At Hive",
+           "label": "At Hive"
+          },
+          {
+           "value": "Gathering",
+           "label": "Gathering"
+          },
+          {
+           "value": "Attacking",
+           "label": "Attacking"
+          },
+          {
+           "value": "Microconverter",
+           "label": "Microconverter"
+          },
+          {
+           "value": "Whirligig",
+           "label": "Whirligig"
+          },
+          {
+           "value": "Enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "GatherStart",
+           "label": "GatherStart"
+          },
+          {
+           "value": "Snowflake",
+           "label": "Snowflake"
+          }
+         ],
+         "default": "Never"
+        },
+        {
+         "id": "HotbarTime4",
+         "title": "Slot 4: every (seconds)",
+         "desc": "",
+         "kind": "textbox",
+         "input": "int",
+         "default": 900
+        },
+        {
+         "id": "HotbarWhile5",
+         "title": "Slot 5: use",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Never",
+           "label": "Never"
+          },
+          {
+           "value": "Always",
+           "label": "Always"
+          },
+          {
+           "value": "At Hive",
+           "label": "At Hive"
+          },
+          {
+           "value": "Gathering",
+           "label": "Gathering"
+          },
+          {
+           "value": "Attacking",
+           "label": "Attacking"
+          },
+          {
+           "value": "Microconverter",
+           "label": "Microconverter"
+          },
+          {
+           "value": "Whirligig",
+           "label": "Whirligig"
+          },
+          {
+           "value": "Enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "GatherStart",
+           "label": "GatherStart"
+          },
+          {
+           "value": "Snowflake",
+           "label": "Snowflake"
+          }
+         ],
+         "default": "Never"
+        },
+        {
+         "id": "HotbarTime5",
+         "title": "Slot 5: every (seconds)",
+         "desc": "",
+         "kind": "textbox",
+         "input": "int",
+         "default": 900
+        },
+        {
+         "id": "HotbarWhile6",
+         "title": "Slot 6: use",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Never",
+           "label": "Never"
+          },
+          {
+           "value": "Always",
+           "label": "Always"
+          },
+          {
+           "value": "At Hive",
+           "label": "At Hive"
+          },
+          {
+           "value": "Gathering",
+           "label": "Gathering"
+          },
+          {
+           "value": "Attacking",
+           "label": "Attacking"
+          },
+          {
+           "value": "Microconverter",
+           "label": "Microconverter"
+          },
+          {
+           "value": "Whirligig",
+           "label": "Whirligig"
+          },
+          {
+           "value": "Enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "GatherStart",
+           "label": "GatherStart"
+          },
+          {
+           "value": "Snowflake",
+           "label": "Snowflake"
+          }
+         ],
+         "default": "Never"
+        },
+        {
+         "id": "HotbarTime6",
+         "title": "Slot 6: every (seconds)",
+         "desc": "",
+         "kind": "textbox",
+         "input": "int",
+         "default": 900
+        },
+        {
+         "id": "HotbarWhile7",
+         "title": "Slot 7: use",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Never",
+           "label": "Never"
+          },
+          {
+           "value": "Always",
+           "label": "Always"
+          },
+          {
+           "value": "At Hive",
+           "label": "At Hive"
+          },
+          {
+           "value": "Gathering",
+           "label": "Gathering"
+          },
+          {
+           "value": "Attacking",
+           "label": "Attacking"
+          },
+          {
+           "value": "Microconverter",
+           "label": "Microconverter"
+          },
+          {
+           "value": "Whirligig",
+           "label": "Whirligig"
+          },
+          {
+           "value": "Enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "GatherStart",
+           "label": "GatherStart"
+          },
+          {
+           "value": "Snowflake",
+           "label": "Snowflake"
+          }
+         ],
+         "default": "Never"
+        },
+        {
+         "id": "HotbarTime7",
+         "title": "Slot 7: every (seconds)",
+         "desc": "",
+         "kind": "textbox",
+         "input": "int",
+         "default": 900
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "quests",
+   "label": "Quests",
+   "icon": "c-quest",
+   "about": "Which quest givers to work for.",
+   "pages": [
+    {
+     "name": "Quests",
+     "groups": [
+      {
+       "title": "Quest givers",
+       "desc": "",
+       "settings": [
+        {
+         "id": "PolarQuestCheck",
+         "title": "Polar Bear",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "HoneyQuestCheck",
+         "title": "Honey Bee",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "BlackQuestCheck",
+         "title": "Black Bear",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "BrownQuestCheck",
+         "title": "Brown Bear",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "BuckoQuestCheck",
+         "title": "Bucko Bee",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        },
+        {
+         "id": "RileyQuestCheck",
+         "title": "Riley Bee",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 0
+        }
+       ]
+      },
+      {
+       "title": "Quest settings",
+       "desc": "",
+       "settings": [
+        {
+         "id": "QuestGatherMins",
+         "title": "Gather for quests (minutes)",
+         "desc": "",
+         "kind": "textbox",
+         "input": "int",
+         "default": 5
+        },
+        {
+         "id": "QuestGatherReturnBy",
+         "title": "Back to the hive",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Walk",
+           "label": "Walk"
+          },
+          {
+           "value": "Reset",
+           "label": "Reset"
+          }
+         ],
+         "default": "Walk"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "config",
+   "label": "Game",
+   "icon": "c-game",
+   "about": "Hive, converting, movement and servers.",
+   "pages": [
+    {
+     "name": "Game",
+     "groups": [
+      {
+       "title": "Hive",
+       "desc": "",
+       "settings": [
+        {
+         "id": "HiveSlot",
+         "title": "Hive slot",
+         "desc": "Which hive to claim, counted from the cannon.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
+          },
+          {
+           "value": 6,
+           "label": "6"
+          }
+         ],
+         "default": 6
+        },
+        {
+         "id": "HiveBees",
+         "title": "Bees in the hive",
+         "desc": "",
+         "kind": "textbox",
+         "input": "int",
+         "default": 50
+        },
+        {
+         "id": "ConvertBalloon",
+         "title": "Convert the balloon",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Never",
+           "label": "Never"
+          },
+          {
+           "value": "Every",
+           "label": "Every"
+          },
+          {
+           "value": "Always",
+           "label": "Always"
+          },
+          {
+           "value": "Gather",
+           "label": "Gather"
+          }
+         ],
+         "default": "Gather"
+        },
+        {
+         "id": "ConvertMins",
+         "title": "Every (minutes)",
+         "desc": "",
+         "kind": "textbox",
+         "input": "int",
+         "default": 30
+        }
+       ]
+      },
+      {
+       "title": "Movement",
+       "desc": "",
+       "settings": [
+        {
+         "id": "MoveSpeedNum",
+         "title": "Move speed",
+         "desc": "Your player's movement speed, as the game shows it.",
+         "kind": "textbox",
+         "input": "float",
+         "default": 28
+        },
+        {
+         "id": "MoveMethod",
+         "title": "Travel by",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "Walk",
+           "label": "Walk"
+          },
+          {
+           "value": "Cannon",
+           "label": "Cannon"
+          }
+         ],
+         "default": "Cannon"
+        },
+        {
+         "id": "SprinklerType",
+         "title": "Sprinkler",
+         "desc": "",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "None",
+           "label": "None"
+          },
+          {
+           "value": "Basic",
+           "label": "Basic"
+          },
+          {
+           "value": "Silver",
+           "label": "Silver"
+          },
+          {
+           "value": "Golden",
+           "label": "Golden"
+          },
+          {
+           "value": "Diamond",
+           "label": "Diamond"
+          },
+          {
+           "value": "Supreme",
+           "label": "Supreme"
+          }
+         ],
+         "default": "Supreme"
+        }
+       ]
+      },
+      {
+       "title": "Servers",
+       "desc": "Where Natro joins and rejoins. Leave empty for public servers.",
+       "settings": [
+        {
+         "id": "PrivServer",
+         "title": "Private server link",
+         "desc": "",
+         "kind": "textbox",
+         "default": ""
+        },
+        {
+         "id": "FallbackServer1",
+         "title": "Fallback server 1",
+         "desc": "",
+         "kind": "textbox",
+         "default": ""
+        },
+        {
+         "id": "FallbackServer2",
+         "title": "Fallback server 2",
+         "desc": "",
+         "kind": "textbox",
+         "default": ""
+        },
+        {
+         "id": "FallbackServer3",
+         "title": "Fallback server 3",
+         "desc": "",
+         "kind": "textbox",
+         "default": ""
+        },
+        {
+         "id": "PublicFallback",
+         "title": "Public server when these fail",
+         "desc": "",
+         "kind": "checkbox",
+         "default": 1
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
