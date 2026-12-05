@@ -15,13 +15,13 @@ size, so screen coordinates are the same on both sides.
 Without the variables nothing changes.
 ---
  dlls/win32u/Makefile.in      |   1 +
- dlls/win32u/beehive.c        | 314 +++++++++++++++++++++++++++++++++++
+ dlls/win32u/beehive.c        | 336 +++++++++++++++++++++++++++++++++++
  dlls/win32u/bitblt.c         |   4 +
  dlls/win32u/input.c          |   1 +
  dlls/win32u/painting.c       |   5 +-
  dlls/win32u/sysparams.c      |  14 ++
  dlls/win32u/win32u_private.h |   7 +
- 7 files changed, 344 insertions(+), 2 deletions(-)
+ 7 files changed, 366 insertions(+), 2 deletions(-)
  create mode 100644 dlls/win32u/beehive.c
 
 diff --git a/dlls/win32u/Makefile.in b/dlls/win32u/Makefile.in
@@ -38,10 +38,10 @@ index 454fb25..8a43441 100644
  	brush.c \
 diff --git a/dlls/win32u/beehive.c b/dlls/win32u/beehive.c
 new file mode 100644
-index 0000000..6d5050b
+index 0000000..624b785
 --- /dev/null
 +++ b/dlls/win32u/beehive.c
-@@ -0,0 +1,314 @@
+@@ -0,0 +1,336 @@
 +/*
 + * BeeHive bridge: a Windows macro sees and drives a game that is not a Wine window.
 + *
@@ -51,7 +51,8 @@ index 0000000..6d5050b
 + *  BEEHIVE_CAPTURE_SOCKET  reads of the screen (BitBlt/StretchBlt/GetPixel from
 + *                          GetDC(0)) come from beehive-capture:
 + *                            -> "x y w h\n"
-+ *                            <- "ok dx dy w h stride format yinvert\n" + stride*h bytes (BGRA)
++ *                            <- "ok dx dy w h stride format yinvert\n" + stride*h bytes
++ *                          (format: a wl_shm format; 32-bit BGRX/RGBX and 24-bit BGR/RGB are handled)
 + *  BEEHIVE_DEVCTL_SOCKET   SendInput (and keybd_event/mouse_event) is also sent to
 + *                          Cordial's control socket, one short connection per event:
 + *                            move x y | down x y b | up x y b | scroll x y n | rel x y dx dy | key down|up code
@@ -157,14 +158,27 @@ index 0000000..6d5050b
 +static pthread_mutex_t capture_lock = PTHREAD_MUTEX_INITIALIZER;
 +static int capture_fd = -1;
 +
-+/* Fills a top-down BGRA buffer of w*h pixels with the screen at x,y; off-screen parts stay black. */
++/* The pixel layouts the desktop may send (the same table as Fuzzy's platformLinux):
++ * bytes per pixel and where blue, green and red are. */
++static const struct { UINT format; int bpp, b, g, r; } layouts[] =
++{
++    { 0,          4, 0, 1, 2 }, /* ARGB8888: B G R A in memory */
++    { 1,          4, 0, 1, 2 }, /* XRGB8888 */
++    { 0x34324241, 4, 2, 1, 0 }, /* ABGR8888 'AB24': R G B A */
++    { 0x34324258, 4, 2, 1, 0 }, /* XBGR8888 'XB24' */
++    { 0x34324752, 3, 0, 1, 2 }, /* RGB888 'RG24': B G R */
++    { 0x34324742, 3, 2, 1, 0 }, /* BGR888 'BG24': R G B (NVIDIA) */
++};
++
++/* Fills a top-down BGRX buffer of w*h pixels with the screen at x,y; off-screen parts stay black. */
 +static BOOL capture( int x, int y, int w, int h, UINT *pixels )
 +{
 +    const char *path = getenv( "BEEHIVE_CAPTURE_SOCKET" );
-+    int dx, dy, cw, ch, stride, format, yinvert, attempt, row;
++    int dx, dy, cw, ch, stride, yinvert, attempt, row, col;
++    unsigned int format, i;
 +    char line[128];
 +    BOOL ok = FALSE;
-+    char *rows = NULL;
++    unsigned char *rows;
 +
 +    if (!path || !*path || w <= 0 || h <= 0) return FALSE;
 +    memset( pixels, 0, (size_t)w * h * 4 );
@@ -176,26 +190,34 @@ index 0000000..6d5050b
 +        snprintf( line, sizeof(line), "%d %d %d %d\n", x, y, w, h );
 +        if (write_all( capture_fd, line, strlen( line ) ) && read_line( capture_fd, line, sizeof(line) ))
 +        {
-+            if (sscanf( line, "ok %d %d %d %d %d %d %d", &dx, &dy, &cw, &ch, &stride, &format, &yinvert ) != 7)
++            if (sscanf( line, "ok %d %d %d %d %d %u %d", &dx, &dy, &cw, &ch, &stride, &format, &yinvert ) != 7)
 +            {
 +                WARN( "capture %d,%d %dx%d: %s\n", x, y, w, h, debugstr_a(line) );
 +                break; /* an answer, but not pixels: asking again won't help */
 +            }
-+            if (cw < 0 || ch < 0 || dx < 0 || dy < 0 || dx + cw > w || dy + ch > h || stride < cw * 4) break;
-+            if (!(rows = malloc( (size_t)stride * ch ))) break;
-+            if (read_all( capture_fd, rows, (size_t)stride * ch ))
++            /* read the pixels whatever they are, so the next answer starts at its line */
++            if (cw < 0 || ch < 0 || stride < 0 || !(rows = malloc( (size_t)stride * ch + 1 ))) goto broken;
++            if (!read_all( capture_fd, rows, (size_t)stride * ch )) { free( rows ); goto broken; }
++            for (i = 0; i < ARRAY_SIZE(layouts); i++) if (layouts[i].format == format) break;
++            if (i == ARRAY_SIZE(layouts) || dx < 0 || dy < 0 || dx + cw > w || dy + ch > h ||
++                stride < cw * layouts[i].bpp)
 +            {
-+                for (row = 0; row < ch; row++)
-+                {
-+                    const char *src = rows + (size_t)stride * (yinvert ? ch - 1 - row : row);
-+                    memcpy( pixels + (size_t)(dy + row) * w + dx, src, (size_t)cw * 4 );
-+                }
-+                ok = TRUE;
++                ERR( "capture: pixel format %#x, %dx%d stride %d is not handled\n", format, cw, ch, stride );
++                free( rows );
++                break;
++            }
++            for (row = 0; row < ch; row++)
++            {
++                const unsigned char *src = rows + (size_t)stride * (yinvert ? ch - 1 - row : row);
++                UINT *dst = pixels + (size_t)(dy + row) * w + dx;
++                for (col = 0; col < cw; col++, src += layouts[i].bpp)
++                    dst[col] = (src[layouts[i].r] << 16) | (src[layouts[i].g] << 8) | src[layouts[i].b];
 +            }
 +            free( rows );
-+            rows = NULL;
-+            if (ok) break;
++            ok = TRUE;
++            break;
 +        }
++    broken:
 +        /* the service restarted or the connection broke: reconnect once */
 +        close( capture_fd );
 +        capture_fd = -1;
