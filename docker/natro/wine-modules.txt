@@ -1,0 +1,37 @@
+# The Wine modules BeeHive builds for Natro; configure disables every other one in
+# dlls/, programs/ and libs/ (docker/natro/Dockerfile). Each comes from
+# WINEDEBUG=+loaddll over prefix setup, `natro-test check` and a Natro run, plus
+# what Natro calls in code paths those don't reach (CloseRoblox's WMI process list, the
+# skin DLL's imports), and what the kept ones need to build. 16-bit modules are all off.
+# A module missing at run time shows with WINEDEBUG=warn+module as
+# "Failed to load module" (AutoHotkey then shows an error, or a call returns nothing).
+
+# core and new WoW64 (32-bit programs on a 64-bit Wine)
+ntdll kernel32 kernelbase win32u user32 gdi32 advapi32 sechost ucrtbase msvcrt apisetschema
+wow64 wow64cpu wow64win ntoskrnl.exe
+# windows, controls, themes, COM: AutoHotkey and Natro's GUI (built, never shown)
+comctl32 comdlg32 uxtheme dwmapi imm32 msimg32 shcore shell32 shlwapi propsys
+combase ole32 oleaut32 coml2 rpcrt4 actxprxy version psapi userenv
+# Gdip_*: the GDI+ calls behind every image search; PNG/BMP through windowscodecs
+gdiplus windowscodecs
+# web requests (Discord, beesmas.txt), COM objects Natro creates, process list for CloseRoblox
+winhttp wininet urlmon iertutil msxml3 mlang jsproxy wbemprox wbemdisp wmiutils
+secur32 schannel crypt32 bcrypt ncrypt rsaenh cryptbase msv1_0 dnsapi
+ws2_32 wsock32 iphlpapi nsi netapi32 netutils mpr
+# misc calls AutoHotkey makes; winspool.drv and compstui are imported by Natro's USkin.dll
+winmm msacm32 dbghelp imagehlp setupapi cfgmgr32 winspool.drv compstui
+# the Wine session: setup, services, desktop, drives
+wineboot services explorer plugplay winedevice rpcss svchost lsass rundll32 reg conhost start
+# what wineboot needs to set a prefix up: COM registration (atl100: without it nothing is
+# registered, and GDI+ can't decode the PNGs Natro searches for), the event log service,
+# device setup (newdev: wineboot aborts without it, before services are registered),
+# advpack (urlmon registers itself through it and crashes the setup without it)
+atl100 wevtsvc newdev advpack
+mountmgr.sys nsiproxy.sys ndis.sys
+# libs/: the small static libraries the kept modules link against (the big ones,
+# ffmpeg, vkd3d, fluidsynth, faudio, icu, sqlite3, are what we drop)
+adsiid capstone compiler-rt dmoguids dxerr8 dxerr9 dxguid gsm jpeg jxr lcms2 ldap mfuuid
+mpg123 musl png strmbase strmiids strsafe symcrypt tiff unwind uuid wbemuuid winecrt0
+wmcodecdspuuid xml2 xslt zlib
+# type libraries msxml3 builds against
+stdole2.tlb

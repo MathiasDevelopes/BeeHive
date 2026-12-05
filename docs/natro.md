@@ -7,7 +7,7 @@ is wired into the hub or the image yet, and nothing has run against a live game.
 ## Try it on your machine (test image)
 
 ```bash
-just natro-build                                  # beehive:dev, then beehive:natro on top (Wine compiles: 20-60 min)
+just natro-build                                  # beehive:dev, then beehive:natro on top (Wine: ~6 min on 4 cores)
 BEEHIVE_IMAGE=beehive:natro just up
 ```
 
@@ -60,6 +60,7 @@ sees and drives the game exactly as Fuzzy does, with no new service.
 | No release check at start (BeeHive never runs downloaded code) | `patches/natro/0001` | 3 lines |
 | The fake game window and the hub's end | `docker/natro/beehive-natro.c` (one PE, two names) | ~250 lines |
 | Spike tests: fake capture + fake Cordial, AutoHotkey checks, hub stand-in | `docker/natro/test/` | |
+| The Wine modules we build | `docker/natro/wine-modules.txt` | ~150 of ~860 |
 
 Prefix setup (once per account): `wineboot -i`, then
 `HKCU\Software\Wine\Drivers Graphics=null` and
@@ -84,9 +85,16 @@ Prefix setup (once per account): `wineboot -i`, then
   scripts ~165 MB RSS); ~15 % of one core while paused, half of it wineserver
   (AutoHotkey polls windows and keys, and each poll is a wineserver round trip).
   Fuzzy: 360-780 MB RSS. Roblox itself is ~1.2 cores either way.
-* Wine 11.23 headless, both architectures (Natro runs one script as 64-bit):
-  527 MB installed after stripping, before dropping DLLs we never load.
-  A fresh prefix is 504 MB, almost all copies of Wine's DLLs.
+* Wine: only the ~150 modules in `docker/natro/wine-modules.txt` are built (Natro
+  loads 90; the rest is what prefix setup and the build need), every other one of
+  ~860 is disabled in configure. Both architectures (Natro runs one script as 64-bit).
+
+  | | all of Wine | minimal |
+  |---|---|---|
+  | build, 4 cores | ~35 min | ~6 min |
+  | installed, stripped | 527 MB | 147 MB |
+  | fresh prefix per account | 504 MB | 128 MB |
+  | test image on top of its base | ~840 MB | ~320 MB |
 
 ## Not known until a live game
 
@@ -119,5 +127,5 @@ Prefix setup (once per account): `wineboot -i`, then
   people change (fields, patterns, sizes, boosts).
 * **Image:** Wine as one more pinned, patched source build (WineHQ's git by release tag, checked against its commit,
   `patches/wine`), Natro by commit with `patches/natro`, beehive-natro.exe built
-  with mingw in the same stage. Per-account prefixes link `system32`/`syswow64`
-  to a read-only template prefix in the image instead of 500 MB copies (to verify).
+  with mingw in the same stage. Per-account prefixes could link `system32`/`syswow64`
+  to a read-only template prefix in the image instead of 128 MB copies (to verify).

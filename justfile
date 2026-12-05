@@ -13,7 +13,7 @@ build:
       --network "${BEEHIVE_BUILD_NETWORK:-default}" \
       $([ -n "${BEEHIVE_BUILD_CA:-}" ] && echo "--secret id=build_ca,src=${BEEHIVE_BUILD_CA}") .
 
-# test image with Natro Macro on top of the one `just build` made (docs/natro.md); compiling Wine takes 20-60 min
+# test image with Natro Macro on top of the one `just build` made (docs/natro.md); Wine takes ~6 min on 4 cores
 natro-build: build
     docker buildx build -f docker/natro/Dockerfile -t beehive:natro --load \
       --build-arg BASE_IMAGE={{image}} \

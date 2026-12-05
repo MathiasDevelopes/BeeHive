@@ -18,7 +18,7 @@ ARG WINE_COMMIT=6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987
 ARG NATRO_REPO=https://github.com/NatroTeam/NatroMacro.git
 ARG NATRO_COMMIT=094f9c7b97e27f05e23f04beebecb7396bff5fd9
 
-# ---- Wine: only what a headless Windows program needs (no X, Wayland, GL, Vulkan, sound)
+# ---- Wine: only what Natro needs (no display, GL, Vulkan, sound, media; see wine-modules.txt)
 FROM ${BUILD_IMAGE} AS wine
 ARG WINE_REPO
 ARG WINE_TAG
@@ -35,6 +35,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
       gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 libfreetype-dev libgnutls28-dev
 ADD --keep-git-dir=true ${WINE_REPO}#${WINE_TAG} /src/wine
 COPY patches/wine/ /src/patches/
+COPY docker/natro/wine-modules.txt /src/wine-modules.txt
 WORKDIR /src/wine
 RUN commit=$(git rev-parse HEAD^{commit}) \
  && { [ "$commit" = "${WINE_COMMIT}" ] || { echo "${WINE_TAG} is $commit, not the pinned ${WINE_COMMIT}" >&2; exit 1; }; } \
@@ -44,12 +45,20 @@ RUN commit=$(git rev-parse HEAD^{commit}) \
       git apply --whitespace=nowarn "$p" || { echo "patch $(basename "$p") does not apply to ${WINE_COMMIT}" >&2; exit 1; }; \
     done
 WORKDIR /src/build
-# new WoW64: 32-bit Windows programs (Natro is 32-bit AutoHotkey) without 32-bit Linux libraries
-RUN ../wine/configure --prefix=/opt/wine --enable-archs=i386,x86_64 --disable-tests \
+# Only the ~150 modules in wine-modules.txt are built; every other dll, program and library is
+# disabled. New WoW64: 32-bit Windows programs (Natro is 32-bit AutoHotkey) need no 32-bit Linux libraries.
+RUN keep=$(grep -v '^#' /src/wine-modules.txt | tr -s ' ' '\n' | grep . | sort -u) \
+ && disable=$(for d in ../wine/dlls/* ../wine/programs/* ../wine/libs/*; do \
+      n=$(basename "$d"); \
+      case "$n" in *16|*.vxd|c++|c++abi) continue ;; esac; \
+      grep -qxF "$n" <<<"$keep" || echo "--disable-$n"; \
+    done) \
+ && ../wine/configure --prefix=/opt/wine --enable-archs=i386,x86_64 --disable-tests --disable-win16 \
       --without-x --without-wayland --without-vulkan --without-opengl --without-pulse --without-alsa \
       --without-oss --without-gstreamer --without-cups --without-sane --without-v4l2 --without-usb \
       --without-pcap --without-dbus --without-sdl --without-capi --without-krb5 --without-netapi \
-      --without-gphoto --without-udev --without-unwind --without-xinerama \
+      --without-gphoto --without-udev --without-xinerama \
+      $disable \
  && make -j"$(nproc)" \
  && make install-lib DESTDIR=/out \
  && find /out -type f \( -name '*.so' -o -name '*.dll' -o -name '*.exe' -o -name '*.drv' -o -name '*.sys' \) \

@@ -15,7 +15,7 @@ action="${1:-}"; account="${2:-}"
 
 run_dir="${BEEHIVE_RUN_DIR:-/tmp/beehive}/$account"
 home="/data/natro-test/$account"
-export WINEPREFIX="$home/prefix" WINEDEBUG="${WINEDEBUG:--all}" WINEDLLOVERRIDES="mscoree,mshtml="
+export WINEPREFIX="$home/prefix" WINEDEBUG="${WINEDEBUG:--all}" WINEDLLOVERRIDES="mscoree,mshtml=;winemenubuilder.exe=d"
 export BEEHIVE_CAPTURE_SOCKET="$run_dir/xdg/capture.sock"
 export BEEHIVE_DEVCTL_SOCKET="$run_dir/devctl.sock"
 export BEEHIVE_RESOLUTION="${BEEHIVE_RESOLUTION:-1920x1080}"
