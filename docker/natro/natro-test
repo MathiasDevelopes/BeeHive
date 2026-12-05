@@ -1,0 +1,78 @@
+#!/bin/bash
+# Try Natro Macro on one account of a running BeeHive (test image only).
+#
+#   natro-test check <account>   look only: does Natro find the game's UI? (no input is sent)
+#   natro-test run <account>     run Natro on that account; type start, pause or stop, Ctrl-C to end
+#   natro-test reset <account>   delete this account's Natro test folder (Wine and Natro's settings)
+#
+# The account must be in the game (macro on), with Fuzzy stopped in the Macro tab,
+# so that only one macro drives it. Run inside the container:
+#   docker compose exec -it beehive natro-test check <account>
+set -euo pipefail
+
+action="${1:-}"; account="${2:-}"
+[[ "$action" =~ ^(check|run|reset)$ && "$account" =~ ^[A-Za-z0-9_.-]+$ ]] || { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+
+run_dir="${BEEHIVE_RUN_DIR:-/tmp/beehive}/$account"
+home="/data/natro-test/$account"
+export WINEPREFIX="$home/prefix" WINEDEBUG="${WINEDEBUG:--all}" WINEDLLOVERRIDES="mscoree,mshtml="
+export BEEHIVE_CAPTURE_SOCKET="$run_dir/xdg/capture.sock"
+export BEEHIVE_DEVCTL_SOCKET="$run_dir/devctl.sock"
+export BEEHIVE_RESOLUTION="${BEEHIVE_RESOLUTION:-1920x1080}"
+wine=/opt/wine/bin/wine
+wineserver=/opt/wine/bin/wineserver
+
+if [ "$action" = reset ]; then
+    [ -d "$home" ] || { echo "nothing to reset for $account"; exit 0; }
+    "$wineserver" -k 2>/dev/null || true
+    rm -rf -- "$home"
+    echo "removed $home"
+    exit 0
+fi
+
+[ -S "$BEEHIVE_DEVCTL_SOCKET" ] && [ -S "$BEEHIVE_CAPTURE_SOCKET" ] || {
+    echo "$account is not in the game. Turn its macro on in the dashboard, wait until it plays, stop Fuzzy in the Macro tab, then try again." >&2
+    exit 1
+}
+
+# One Wine session per account, ended when we are.
+trap '"$wineserver" -k 2>/dev/null || true' EXIT
+
+if [ ! -f "$WINEPREFIX/system.reg" ]; then
+    echo "setting up Wine for $account (once, ~30 s)"
+    mkdir -p "$home"
+    "$wine" wineboot -i >/dev/null 2>&1
+    # no display at all: Natro's screen and input go to the game through BeeHive's sockets
+    "$wine" reg add 'HKCU\Software\Wine\Drivers' /v Graphics /d null /f >/dev/null
+    # what Natro starts to (re)join: our stand-in, which hands the link on
+    "$wine" reg add 'HKLM\Software\Classes\roblox' /ve /d 'URL:Roblox Protocol' /f >/dev/null
+    "$wine" reg add 'HKLM\Software\Classes\roblox' /v 'URL Protocol' /d '' /f >/dev/null
+    "$wine" reg add 'HKLM\Software\Classes\roblox\shell\open\command' /ve /d '"C:\beehive\RobloxPlayerBeta.exe" "%1"' /f >/dev/null
+    mkdir -p "$WINEPREFIX/drive_c/beehive"
+    cp /opt/natro/bin/beehive-natro.exe /opt/natro/bin/RobloxPlayerBeta.exe "$WINEPREFIX/drive_c/beehive/"
+    "$wineserver" -w
+fi
+# Natro writes its settings next to its code, so the account gets its own copy
+[ -d "$home/natro" ] || cp -r /opt/natro/app "$home/natro"
+
+winpath() { echo "Z:${1//\//\\}"; }
+
+case "$action" in
+  check)
+    out="$home/check"; mkdir -p "$out"
+    "$wine" "$home/natro/submacros/AutoHotkey32.exe" "$(winpath /opt/natro/bin/check.ahk)" \
+        "$(winpath "$home/natro")" "$(winpath "$out")" || true
+    cat "$out/report.txt" 2>/dev/null || echo "the check wrote no report (try again with WINEDEBUG=err+all)"
+    echo
+    echo "What Natro sees: $out/natro-sees.png"
+    echo "Copy it out with: docker compose cp beehive:$out/natro-sees.png ."
+    ;;
+  run)
+    log="$home/natro/settings/debug_log.txt"
+    echo "starting Natro on $account. Commands: start, pause, stop. Ctrl-C ends Natro."
+    echo "Natro's own window isn't shown; set it up in $home/natro/settings/nm_config.ini or with the defaults."
+    mkdir -p "$(dirname "$log")"; touch "$log"
+    tail -n 0 -F "$log" 2>/dev/null | sed -u 's/^/natro: /' &
+    "$wine" 'C:\beehive\beehive-natro.exe' "$(winpath "$home/natro")" | sed -u 's/^/bridge: /'
+    ;;
+esac

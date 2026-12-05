@@ -1,8 +1,32 @@
 # Natro Macro as a second macro (spike)
 
-Status: spike, 2026-12-05. Natro runs headless under a patched Wine 11.23 in the
+Status: spike + test image, 2026-12-05. Natro runs headless under a patched Wine 11.23 in the
 cloud container, against stand-ins for beehive-capture and Cordial. Nothing here
 is wired into the hub or the image yet, and nothing has run against a live game.
+
+## Try it on your machine (test image)
+
+```bash
+just natro-build                                  # beehive:dev, then beehive:natro on top (Wine compiles: 20-60 min)
+BEEHIVE_IMAGE=beehive:natro just up
+```
+
+In the dashboard, turn the account's macro on and wait until it plays, then
+stop Fuzzy in the Macro tab so only one macro drives the game. Then:
+
+```bash
+docker compose exec -it beehive natro-test check <account>   # looks only, sends no input
+docker compose cp beehive:/data/natro-test/<account>/check/natro-sees.png .
+docker compose exec -it beehive natro-test run <account>     # Natro plays; type start, pause, stop; Ctrl-C ends it
+docker compose exec beehive natro-test reset <account>       # forget Wine and Natro's settings for that account
+```
+
+`check` prints whether Natro's screen reads work, how fast they are, and whether
+Natro finds the pollen bar at the top of the game (the first thing its Start
+needs). `natro-sees.png` is the whole screen as Natro reads it. `run` shows
+Natro's status lines; it uses Natro's default settings unless you edit
+`/data/natro-test/<account>/natro/settings/nm_config.ini`. While testing, the
+hub does not react to Natro's reconnects: rejoin from the dashboard.
 
 ## Idea
 
