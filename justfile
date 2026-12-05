@@ -13,13 +13,6 @@ build:
       --network "${BEEHIVE_BUILD_NETWORK:-default}" \
       $([ -n "${BEEHIVE_BUILD_CA:-}" ] && echo "--secret id=build_ca,src=${BEEHIVE_BUILD_CA}") .
 
-# test image with Natro Macro on top of the one `just build` made (docs/natro.md); Wine takes ~6 min on 4 cores
-natro-build: build
-    docker buildx build -f docker/natro/Dockerfile -t beehive:natro --load \
-      --build-arg BASE_IMAGE={{image}} \
-      --network "${BEEHIVE_BUILD_NETWORK:-default}" \
-      $([ -n "${BEEHIVE_BUILD_CA:-}" ] && echo "--secret id=build_ca,src=${BEEHIVE_BUILD_CA}") .
-
 # run the image you built (http://127.0.0.1:8080; the setup code is in `just logs`)
 up:
     BEEHIVE_IMAGE={{image}} docker compose up -d
