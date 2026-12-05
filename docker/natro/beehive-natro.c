@@ -4,7 +4,9 @@
  *   - starts Natro (AutoHotkey32.exe natro_macro.ahk) and exits when it does (its Stop reloads
  *     the script as a new process: that one is followed, not counted as an exit);
  *   - stdin, one command per line: start | pause | stop  (Natro's own remote-control messages);
- *   - stdout, one event per line: ready | game join <roblox:// link> | game stop | reload | exit <code> | error <text>.
+ *   - stdout, one event per line: ready | state <starting|running|paused|stopped> | status <text> |
+ *     game join <roblox:// link> | game stop | reload | exit <code> | error <text>.
+ *     Natro sends its status line and run state to our window (patches/natro: nm_BeeHive).
  *
  * As RobloxPlayerBeta.exe [roblox:// link], which is what Natro starts, finds and closes:
  *   - shows the window Natro looks for ("Roblox", the size of the screen) and nothing else;
@@ -32,7 +34,7 @@ static int run_game( const wchar_t *link )
 {
     WNDCLASSW wc = { .lpfnWndProc = game_proc, .hInstance = GetModuleHandleW( NULL ),
                      .lpszClassName = L"WINDOWSCLIENT" /* the Windows client's class */ };
-    HWND bridge = FindWindowExW( HWND_MESSAGE, NULL, BRIDGE_CLASS, NULL );
+    HWND bridge = FindWindowW( BRIDGE_CLASS, NULL );
     MSG msg;
 
     if (bridge && link && *link)
@@ -71,25 +73,30 @@ static BOOL CALLBACK find_natro( HWND hwnd, LPARAM found )
     return TRUE;
 }
 
+/* What arrives in WM_COPYDATA: 1 the link the game was started with (RobloxPlayerBeta.exe),
+ * 2 Natro's status line, 3 Natro's run state (both from patches/natro). */
+static void copied( ULONG_PTR kind, const wchar_t *text, DWORD bytes )
+{
+    static const char *const prefix[] = { NULL, "game join", "status", "state" };
+    char utf8[1024], line[1100], *p;
+    int n;
+
+    if (kind < 1 || kind > 3 || bytes < sizeof(wchar_t)) return;
+    n = WideCharToMultiByte( CP_UTF8, 0, text, (int)(bytes / sizeof(wchar_t)), utf8, sizeof(utf8) - 1, NULL, NULL );
+    if (n <= 0) return;
+    utf8[n] = 0;
+    if (kind == 1 && strpbrk( utf8, "\r\n" )) return; /* a link with a line break in it is no link */
+    for (p = utf8; *p; p++) if (*p == '\r' || *p == '\n') *p = ' '; /* one line per event */
+    snprintf( line, sizeof(line), "%s %s", prefix[kind], utf8 );
+    emit( line );
+}
+
 static LRESULT CALLBACK bridge_proc( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp )
 {
     if (msg == WM_COPYDATA)
     {
         const COPYDATASTRUCT *data = (const COPYDATASTRUCT *)lp;
-        char link[1024];
-        if (data->dwData == 1 && data->cbData >= sizeof(wchar_t) &&
-            WideCharToMultiByte( CP_UTF8, 0, data->lpData, (int)(data->cbData / sizeof(wchar_t)),
-                                 link, sizeof(link), NULL, NULL ))
-        {
-            char line[1100];
-            link[sizeof(link) - 1] = 0;
-            /* one line per event: a link with a line break in it is no link */
-            if (!strpbrk( link, "\r\n" ))
-            {
-                snprintf( line, sizeof(line), "game join %s", link );
-                emit( line );
-            }
-        }
+        copied( data->dwData, data->lpData, data->cbData );
         return TRUE;
     }
     if (msg == WM_COMMAND_LINE)
@@ -167,7 +174,8 @@ static int run_bridge( const wchar_t *folder )
     MSG msg;
 
     RegisterClassW( &wc );
-    if (!(bridge = CreateWindowExW( 0, BRIDGE_CLASS, NULL, 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, wc.hInstance, NULL )))
+    /* hidden, not message-only: Natro's WinExist finds it ("beehive-natro ahk_class BeeHiveNatroBridge") */
+    if (!(bridge = CreateWindowExW( 0, BRIDGE_CLASS, L"beehive-natro", 0, 0, 0, 0, 0, NULL, NULL, wc.hInstance, NULL )))
         return 1;
 
     swprintf( cmd, ARRAYSIZE(cmd), L"\"%ls\\submacros\\AutoHotkey32.exe\" \"%ls\\submacros\\natro_macro.ahk\"",
