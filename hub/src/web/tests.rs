@@ -338,7 +338,8 @@ fn natros_layout_names_settings_natro_has_with_its_defaults() {
     let mut ids = std::collections::BTreeSet::new();
     for category in all(&layout["categories"]) {
         assert!(category["icon"].as_str().is_some_and(|i| i.starts_with("c-")));
-        let groups = all(&category["pages"]).iter().flat_map(|p| all(&p["groups"]));
+        let pages = all(&category["pages"]);
+        let groups = pages.iter().flat_map(|p| all(&p["groups"]));
         for setting in groups.flat_map(|g| all(&g["settings"])) {
             let id = setting["id"].as_str().unwrap();
             assert!(id.chars().all(|c| c.is_ascii_alphanumeric()), "{id}"); // a key nm_config.ini has
