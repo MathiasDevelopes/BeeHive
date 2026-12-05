@@ -1,32 +1,8 @@
-# Natro Macro as a second macro (spike)
+# Natro Macro in BeeHive: why it works this way, and what was measured
 
-Status: spike + test image, 2026-12-05. Natro runs headless under a patched Wine 11.23 in the
-cloud container, against stand-ins for beehive-capture and Cordial. Nothing here
-is wired into the hub or the image yet, and nothing has run against a live game.
-
-## Try it on your machine (test image)
-
-```bash
-just natro-build                                  # beehive:dev, then beehive:natro on top (Wine: ~6 min on 4 cores)
-BEEHIVE_IMAGE=beehive:natro just up
-```
-
-In the dashboard, turn the account's macro on and wait until it plays, then
-stop Fuzzy in the Macro tab so only one macro drives the game. Then:
-
-```bash
-docker compose exec -it beehive natro-test check <account>   # looks only, sends no input
-docker compose cp beehive:/data/natro-test/<account>/check/natro-sees.png .
-docker compose exec -it beehive natro-test run <account>     # Natro plays; type start, pause, stop; Ctrl-C ends it
-docker compose exec beehive natro-test reset <account>       # forget Wine and Natro's settings for that account
-```
-
-`check` prints whether Natro's screen reads work, how fast they are, and whether
-Natro finds the pollen bar at the top of the game (the first thing its Start
-needs). `natro-sees.png` is the whole screen as Natro reads it. `run` shows
-Natro's status lines; it uses Natro's default settings unless you edit
-`/data/natro-test/<account>/natro/settings/nm_config.ini`. While testing, the
-hub does not react to Natro's reconnects: rejoin from the dashboard.
+Natro Macro is the second macro an account can play with (the first is Fuzzy
+Macro). How the pieces fit is in `development.md` ("Natro Macro"); this page
+keeps the reasons and the numbers.
 
 ## Idea
 
@@ -36,7 +12,7 @@ a Linux process on a Wayland desktop. So we fake the Windows side and share
 everything else:
 
 ```
-Natro (AutoHotkey32.exe, unchanged except no update check)
+Natro (AutoHotkey32.exe; patched only to skip its update check and report to the hub)
   │  reads the screen: BitBlt/StretchBlt/GetPixel on GetDC(0)   ─┐
   │  sends input: SendInput / keybd_event / mouse_event          │ patched win32u.so
   │  finds the game: WinExist("Roblox ahk_exe RobloxPlayerBeta.exe")
@@ -59,16 +35,17 @@ sees and drives the game exactly as Fuzzy does, with no new service.
 | `GetDurationFormatEx`, missing in Wine; Natro formats every timer with it and stops without it | `patches/wine/0002` (kernelbase) | ~90 lines, upstreamable |
 | No release check at start (BeeHive never runs downloaded code) | `patches/natro/0001` | 3 lines |
 | The fake game window and the hub's end | `docker/natro/beehive-natro.c` (one PE, two names) | ~250 lines |
-| Spike tests: fake capture + fake Cordial, AutoHotkey checks, hub stand-in | `docker/natro/test/` | |
+| Status line and run state to the hub | `patches/natro/0002` (`nm_BeeHive`) | ~20 lines |
+| The hub's side: process, prefix, settings file, bridge lines | `hub/src/natro.rs`, `ipc::natro_lines` | |
 | The Wine modules we build | `docker/natro/wine-modules.txt` | ~150 of ~860 |
 
-Prefix setup (once per account): `wineboot -i`, then
+Prefix setup (once per account, by the hub on the first Start): `wineboot -i`, then
 `HKCU\Software\Wine\Drivers Graphics=null` and
 `HKLM\Software\Classes\roblox\shell\open\command = "C:\beehive\RobloxPlayerBeta.exe" "%1"`
 (Natro reads `HKCR\roblox`, which Wine serves from HKLM). Natro then reports
 "Web Version" and starts.
 
-## Measured (4 vCPU cloud container, fake game picture)
+## Measured (4 vCPU cloud container, stand-ins for the game unless said)
 
 * Seeing: built-in `PixelGetColor`, `PixelSearch`, `ImageSearch`, and Natro's
   `Gdip_BitmapFromScreen` + `Gdip_ImageSearch` all return the right pixels and
@@ -94,38 +71,26 @@ Prefix setup (once per account): `wineboot -i`, then
   | build, 4 cores | ~35 min | ~6 min |
   | installed, stripped | 527 MB | 147 MB |
   | fresh prefix per account | 504 MB | 128 MB |
-  | test image on top of its base | ~840 MB | ~320 MB |
+  | on top of the image | ~840 MB | ~320 MB |
+* Natro's pictures against the live game: its GUI-offset check (the first thing
+  Start needs) finds the pollen bar in a screenshot from a live account on an
+  NVIDIA desktop (offset 22).
+* Screen reads on a GPU desktop: each capture waits for the next refresh, so 100
+  single pixels took 1.7 s on the live account. Serving reads from the last
+  picture for 30 ms (and taking a 128 px tile for a read of a few pixels):
+  3 ms against a capture service paced like a GPU (17 ms per picture).
 
 ## Not known until a live game
 
-1. Natro's image assets against Cordial's client. Fuzzy runs its Windows UI
-   branches on our client, which is a good sign, but Natro's templates are tight
-   ("Unable to detect in-game GUI offset" on the fake picture is expected).
-2. Natro's movement timing with input going through Cordial (one short socket
+1. Natro's movement timing with input going through Cordial (one short socket
    connection per event, as Fuzzy does).
-3. CPU while gathering (the fake picture keeps Natro in its reset loop).
+2. CPU while gathering.
+3. Whether Natro's other checks (hive claim, field and planter pictures) match
+   Cordial's client as its GUI offset does.
 
-## Hub plan (not built)
+## Left for later
 
-* **One macro per account, chosen per account.** `accounts.json` gets
-  `macro: "fuzzy" | "natro"`. Changing it needs the macro off. Each macro keeps
-  its own state under the account (`macro/fuzzy/`, `macro/natro/`), so switching
-  back keeps settings, and "reset macro" deletes only that folder: a clean slate.
-* **Natro's processes:** `procs::Managed` runs `wine C:\beehive\beehive-natro.exe <natro>`
-  with `WINEPREFIX` = the account's prefix and the three `BEEHIVE_*` variables from
-  `Config`. Stopping the macro ends the account's Wine session (`wineserver -k` on
-  that prefix): one wineserver per account, nothing shared, nothing left behind.
-* **Bridge events, same meaning as Fuzzy's hub.sock requests:**
-  `game join <link>` → `normalize_join_link` (needs `linkcode` accepted as `linkCode`,
-  Natro writes it lowercase) then start or join; `game stop` → stop Roblox;
-  `exit` → restart with back-off.
-* **Dashboard Macro tab for both:** one shape for the common part (run state,
-  status line, log, Start / Pause / Stop). Natro's status and log come from
-  `settings\debug_log.txt` (on by default). Settings: Fuzzy's come from macro.sock
-  as now; Natro's are `settings\nm_config.ini`, written by the hub while the macro
-  is stopped and read by Natro at start, with a hand-made layout for the fields
-  people change (fields, patterns, sizes, boosts).
-* **Image:** Wine as one more pinned, patched source build (WineHQ's git by release tag, checked against its commit,
-  `patches/wine`), Natro by commit with `patches/natro`, beehive-natro.exe built
-  with mingw in the same stage. Per-account prefixes could link `system32`/`syswow64`
-  to a read-only template prefix in the image instead of 128 MB copies (to verify).
+* Per-account prefixes could link `system32`/`syswow64` to a read-only template
+  in the image instead of 128 MB copies (to verify that Wine accepts it).
+* The Macro tab shows the Natro settings people change most; the rest keep
+  Natro's defaults.

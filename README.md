@@ -3,7 +3,9 @@
 Runs Bee Swarm Simulator macros for one or more Roblox accounts, in one container.
 
 * **Roblox:** [Cordial](https://github.com/luohoa97/cordial) (GPL-3.0), which runs Roblox's official Android client natively on Linux.
-* **Macro:** [Fuzzy Macro](https://github.com/Fuzzy-Team/Fuzzy-Macro) (BSD-3), patched to run on Linux.
+* **Macros**, one per account, your choice:
+  * [Fuzzy Macro](https://github.com/Fuzzy-Team/Fuzzy-Macro) (BSD-3), patched to run on Linux.
+  * [Natro Macro](https://github.com/NatroTeam/NatroMacro) (GPL-3.0), the Windows macro, in a small Wine of our own that shows it the game and passes its input on. No Windows, no display.
 
 BeeHive downloads Roblox for you, keeps it updated, and gives every account its own screen, game and macro behind one dashboard.
 
@@ -33,14 +35,15 @@ To build the image from this checkout instead of pulling it: `docker compose up 
 
 1. **Add an account** in the dashboard and give it a name.
 2. Sign in to Roblox on the account's screen. The first time, BeeHive downloads Roblox before the sign-in screen appears.
-3. Choose fields and settings under **Macro** and press **Start macro**. Roblox only runs while Fuzzy Macro is on: starting the macro opens the game, stopping it closes the game.
+3. Under **Macro**, pick Fuzzy Macro or Natro Macro, choose fields and settings, and press **Start macro**. Roblox only runs while the macro is on: starting the macro opens the game, stopping it closes the game.
+   One macro plays an account at a time. You can switch while the macro is stopped; each macro keeps its own settings, and **Account → Start over** resets only the one in use. Natro's settings change while it is stopped (it reads them when it starts).
 4. To play on a private server, paste its link (or a roblox.com share link) under **Macro → Server**. A running game moves there; otherwise it opens there next time.
 
 ## Requirements
 
 * x86-64 Linux with Docker.
 * A GPU (Intel or AMD; NVIDIA: `compose.nvidia.yaml`) is strongly recommended. Without one, Roblox renders on the CPU and takes about 4 cores per account.
-* About 2 GB of memory per account.
+* About 2 GB of memory per account. Natro uses about 200 MB less than Fuzzy, and its Wine takes about 130 MB on disk per account.
 
 ## Updates
 
@@ -77,6 +80,7 @@ Not yet tested against a live Roblox session:
 * Reading the screen through `beehive-capture` on a GPU desktop (tested on a CPU desktop only).
 * Moving a running game to another server with a link (without a restart). If the game doesn't move within 90 seconds, BeeHive restarts it on the new server.
 * Rolling back when a Roblox update breaks Cordial.
+* Natro Macro playing a whole session: its pictures match the live game (checked on a screenshot from a live account), and its input, screen reads, start, pause, stop and rejoins work against stand-ins, but not yet its gathering, movement timing and CPU use in a real game.
 
 ## Development
 
@@ -84,5 +88,5 @@ Not yet tested against a live Roblox session:
 
 ## Licences and terms
 
-Cordial is GPL-3.0 and Fuzzy Macro is BSD-3. Our patches to each, in `patches/`, are offered under that project's licence.
+Cordial is GPL-3.0, Fuzzy Macro is BSD-3, Natro Macro is GPL-3.0 and Wine is LGPL-2.1. Our patches to each, in `patches/`, are offered under that project's licence.
 Use a Roblox account you can afford to lose. Bee Swarm Simulator's developer has tolerated input-only macros, but Roblox's terms still apply.
