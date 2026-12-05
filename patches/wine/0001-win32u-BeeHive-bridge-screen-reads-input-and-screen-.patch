@@ -1,0 +1,452 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: beehive <beehive@localhost>
+Date: Sat, 5 Dec 2026 15:11:54 +0000
+Subject: [PATCH] win32u: BeeHive bridge: screen reads, input and screen size
+ for a game outside Wine
+
+Natro Macro runs under headless Wine (Graphics=null) while the game it
+plays is a Linux process on a Wayland desktop. With BEEHIVE_CAPTURE_SOCKET
+set, StretchBlt/BitBlt and GetPixel from the screen DC read that desktop
+from beehive-capture instead of Wine's empty screen. With
+BEEHIVE_DEVCTL_SOCKET set, SendInput is also passed to Cordial's control
+socket. BEEHIVE_RESOLUTION makes the null driver's only mode the game's
+size, so screen coordinates are the same on both sides.
+
+Without the variables nothing changes.
+---
+ dlls/win32u/Makefile.in      |   1 +
+ dlls/win32u/beehive.c        | 314 +++++++++++++++++++++++++++++++++++
+ dlls/win32u/bitblt.c         |   4 +
+ dlls/win32u/input.c          |   1 +
+ dlls/win32u/painting.c       |   5 +-
+ dlls/win32u/sysparams.c      |  14 ++
+ dlls/win32u/win32u_private.h |   7 +
+ 7 files changed, 344 insertions(+), 2 deletions(-)
+ create mode 100644 dlls/win32u/beehive.c
+
+diff --git a/dlls/win32u/Makefile.in b/dlls/win32u/Makefile.in
+index 454fb25..8a43441 100644
+--- a/dlls/win32u/Makefile.in
++++ b/dlls/win32u/Makefile.in
+@@ -9,6 +9,7 @@ UNIX_LIBS    = $(CORETEXT_LIBS) $(APPKIT_LIBS) $(PTHREAD_LIBS) -lm
+ EXTRADLLFLAGS = -nodefaultlibs
+ 
+ SOURCES = \
++	beehive.c \
+ 	bitblt.c \
+ 	bitmap.c \
+ 	brush.c \
+diff --git a/dlls/win32u/beehive.c b/dlls/win32u/beehive.c
+new file mode 100644
+index 0000000..6d5050b
+--- /dev/null
++++ b/dlls/win32u/beehive.c
+@@ -0,0 +1,314 @@
++/*
++ * BeeHive bridge: a Windows macro sees and drives a game that is not a Wine window.
++ *
++ * Run headless (HKCU\Software\Wine\Drivers Graphics=null), Wine has no screen
++ * to read and nothing to send input to. When the variables below are set:
++ *
++ *  BEEHIVE_CAPTURE_SOCKET  reads of the screen (BitBlt/StretchBlt/GetPixel from
++ *                          GetDC(0)) come from beehive-capture:
++ *                            -> "x y w h\n"
++ *                            <- "ok dx dy w h stride format yinvert\n" + stride*h bytes (BGRA)
++ *  BEEHIVE_DEVCTL_SOCKET   SendInput (and keybd_event/mouse_event) is also sent to
++ *                          Cordial's control socket, one short connection per event:
++ *                            move x y | down x y b | up x y b | scroll x y n | rel x y dx dy | key down|up code
++ *  BEEHIVE_RESOLUTION      the screen size, e.g. 1920x1080 (default 1024x768).
++ *
++ * Without them Wine behaves as usual.
++ */
++
++#if 0
++#pragma makedep unix
++#endif
++
++#include <errno.h>
++#include <pthread.h>
++#include <stdarg.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/socket.h>
++#include <sys/time.h>
++#include <sys/un.h>
++#include <unistd.h>
++
++#include "ntstatus.h"
++#define WIN32_NO_STATUS
++#include "win32u_private.h"
++#include "ntuser_private.h"
++#include "wine/debug.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(beehive);
++
++static int connect_unix( const char *path )
++{
++    struct sockaddr_un addr = { .sun_family = AF_UNIX };
++    struct timeval timeout = { .tv_sec = 2 };
++    int fd;
++
++    if (strlen( path ) >= sizeof(addr.sun_path)) return -1;
++    strcpy( addr.sun_path, path );
++    if ((fd = socket( AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0 )) < 0) return -1;
++    setsockopt( fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout) );
++    setsockopt( fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout) );
++    if (connect( fd, (struct sockaddr *)&addr, sizeof(addr) ) < 0)
++    {
++        close( fd );
++        return -1;
++    }
++    return fd;
++}
++
++static BOOL write_all( int fd, const char *buf, size_t len )
++{
++    while (len)
++    {
++        ssize_t n = write( fd, buf, len );
++        if (n < 0 && errno == EINTR) continue;
++        if (n <= 0) return FALSE;
++        buf += n;
++        len -= n;
++    }
++    return TRUE;
++}
++
++static BOOL read_all( int fd, void *buf, size_t len )
++{
++    char *p = buf;
++    while (len)
++    {
++        ssize_t n = read( fd, p, len );
++        if (n < 0 && errno == EINTR) continue;
++        if (n <= 0) return FALSE;
++        p += n;
++        len -= n;
++    }
++    return TRUE;
++}
++
++/* one line, without the newline */
++static BOOL read_line( int fd, char *buf, size_t size )
++{
++    size_t i = 0;
++    while (i + 1 < size)
++    {
++        if (!read_all( fd, buf + i, 1 )) return FALSE;
++        if (buf[i] == '\n') break;
++        i++;
++    }
++    buf[i] = 0;
++    return TRUE;
++}
++
++/* ---- screen size ---- */
++
++BOOL beehive_resolution( UINT *width, UINT *height )
++{
++    const char *value = getenv( "BEEHIVE_RESOLUTION" );
++    if (!value || sscanf( value, "%ux%u", width, height ) != 2 || !*width || !*height) return FALSE;
++    return TRUE;
++}
++
++/* ---- seeing: screen reads from beehive-capture ---- */
++
++static pthread_mutex_t capture_lock = PTHREAD_MUTEX_INITIALIZER;
++static int capture_fd = -1;
++
++/* Fills a top-down BGRA buffer of w*h pixels with the screen at x,y; off-screen parts stay black. */
++static BOOL capture( int x, int y, int w, int h, UINT *pixels )
++{
++    const char *path = getenv( "BEEHIVE_CAPTURE_SOCKET" );
++    int dx, dy, cw, ch, stride, format, yinvert, attempt, row;
++    char line[128];
++    BOOL ok = FALSE;
++    char *rows = NULL;
++
++    if (!path || !*path || w <= 0 || h <= 0) return FALSE;
++    memset( pixels, 0, (size_t)w * h * 4 );
++
++    pthread_mutex_lock( &capture_lock );
++    for (attempt = 0; attempt < 2 && !ok; attempt++)
++    {
++        if (capture_fd < 0 && (capture_fd = connect_unix( path )) < 0) break;
++        snprintf( line, sizeof(line), "%d %d %d %d\n", x, y, w, h );
++        if (write_all( capture_fd, line, strlen( line ) ) && read_line( capture_fd, line, sizeof(line) ))
++        {
++            if (sscanf( line, "ok %d %d %d %d %d %d %d", &dx, &dy, &cw, &ch, &stride, &format, &yinvert ) != 7)
++            {
++                WARN( "capture %d,%d %dx%d: %s\n", x, y, w, h, debugstr_a(line) );
++                break; /* an answer, but not pixels: asking again won't help */
++            }
++            if (cw < 0 || ch < 0 || dx < 0 || dy < 0 || dx + cw > w || dy + ch > h || stride < cw * 4) break;
++            if (!(rows = malloc( (size_t)stride * ch ))) break;
++            if (read_all( capture_fd, rows, (size_t)stride * ch ))
++            {
++                for (row = 0; row < ch; row++)
++                {
++                    const char *src = rows + (size_t)stride * (yinvert ? ch - 1 - row : row);
++                    memcpy( pixels + (size_t)(dy + row) * w + dx, src, (size_t)cw * 4 );
++                }
++                ok = TRUE;
++            }
++            free( rows );
++            rows = NULL;
++            if (ok) break;
++        }
++        /* the service restarted or the connection broke: reconnect once */
++        close( capture_fd );
++        capture_fd = -1;
++    }
++    pthread_mutex_unlock( &capture_lock );
++    return ok;
++}
++
++static BOOL is_screen_dc( HDC hdc )
++{
++    const char *path = getenv( "BEEHIVE_CAPTURE_SOCKET" );
++    return path && *path && NtUserWindowFromDC( hdc ) == get_desktop_window();
++}
++
++/* StretchBlt with the screen as source. Returns FALSE when it isn't, so the caller goes on as usual. */
++BOOL beehive_screen_blt( HDC dst, int x_dst, int y_dst, int w_dst, int h_dst,
++                         HDC src, int x_src, int y_src, int w_src, int h_src, DWORD rop, BOOL *ret )
++{
++    BITMAPINFO info = {{ sizeof(BITMAPINFOHEADER) }};
++    int w = abs( w_src ), h = abs( h_src );
++    UINT *pixels;
++
++    if (!is_screen_dc( src )) return FALSE;
++    if (w_src < 0) x_src += w_src;
++    if (h_src < 0) y_src += h_src;
++
++    *ret = FALSE;
++    if (!w || !h || !(pixels = malloc( (size_t)w * h * 4 ))) return TRUE;
++    if (capture( x_src, y_src, w, h, pixels ))
++    {
++        info.bmiHeader.biWidth = w;
++        info.bmiHeader.biHeight = -h; /* top-down */
++        info.bmiHeader.biPlanes = 1;
++        info.bmiHeader.biBitCount = 32;
++        info.bmiHeader.biCompression = BI_RGB;
++        /* mirror the source sign into the destination, as StretchBlt does */
++        *ret = NtGdiStretchDIBitsInternal( dst, x_dst, y_dst,
++                                           (w_src < 0) ? -w_dst : w_dst, (h_src < 0) ? -h_dst : h_dst,
++                                           0, 0, w, h, pixels, &info, DIB_RGB_COLORS, rop,
++                                           sizeof(info), (UINT)w * h * 4, 0 ) != 0;
++    }
++    free( pixels );
++    return TRUE;
++}
++
++/* GetPixel on the screen. Returns FALSE when hdc isn't the screen. */
++BOOL beehive_screen_pixel( HDC hdc, int x, int y, COLORREF *color )
++{
++    UINT pixel;
++
++    if (!is_screen_dc( hdc )) return FALSE;
++    *color = CLR_INVALID;
++    if (capture( x, y, 1, 1, &pixel ))
++        *color = RGB( (pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff );
++    return TRUE;
++}
++
++/* ---- acting: input to Cordial ---- */
++
++static void devctl( const char *line )
++{
++    const char *path = getenv( "BEEHIVE_DEVCTL_SOCKET" );
++    char reply[64];
++    int fd;
++
++    /* Cordial serves one connection at a time and the hub talks to it too: never keep one open */
++    if (!path || !*path || (fd = connect_unix( path )) < 0) return;
++    if (write_all( fd, line, strlen( line ) )) read_line( fd, reply, sizeof(reply) );
++    close( fd );
++}
++
++/* A set-1 scan code (extended: E0 prefix) as an evdev code, or 0 for a key the game has no use for. */
++static int evdev_code( UINT scan, BOOL extended )
++{
++    static const struct { BYTE scan; BYTE evdev; } extended_keys[] =
++    {
++        { 0x1c, 96 /* keypad enter */ }, { 0x1d, 97 /* right ctrl */ }, { 0x38, 100 /* right alt */ },
++        { 0x47, 102 /* home */ }, { 0x48, 103 /* up */ }, { 0x49, 104 /* page up */ },
++        { 0x4b, 105 /* left */ }, { 0x4d, 106 /* right */ }, { 0x4f, 107 /* end */ },
++        { 0x50, 108 /* down */ }, { 0x51, 109 /* page down */ }, { 0x52, 110 /* insert */ },
++        { 0x53, 111 /* delete */ },
++    };
++    unsigned int i;
++
++    if (!extended) return (scan >= 1 && scan <= 88) ? scan : 0; /* set 1 and evdev agree up to F12 */
++    for (i = 0; i < ARRAY_SIZE(extended_keys); i++)
++        if (extended_keys[i].scan == scan) return extended_keys[i].evdev;
++    return 0;
++}
++
++static int pointer_x, pointer_y; /* Cordial can't report the pointer back, so remember where it was sent */
++
++void beehive_forward_input( const INPUT *input )
++{
++    static const struct { DWORD down, up; int button; } buttons[] =
++    {
++        { MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, 1 },
++        { MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, 2 },
++        { MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, 4 },
++    };
++    const char *path = getenv( "BEEHIVE_DEVCTL_SOCKET" );
++    char line[96];
++    unsigned int i;
++
++    if (!path || !*path) return;
++
++    if (input->type == INPUT_MOUSE)
++    {
++        const MOUSEINPUT *mi = &input->mi;
++
++        /* the caller has already turned absolute coordinates into screen pixels */
++        if (mi->dwFlags & MOUSEEVENTF_MOVE)
++        {
++            if (mi->dwFlags & MOUSEEVENTF_ABSOLUTE)
++            {
++                pointer_x = mi->dx;
++                pointer_y = mi->dy;
++                snprintf( line, sizeof(line), "move %d %d\n", pointer_x, pointer_y );
++            }
++            else snprintf( line, sizeof(line), "rel %d %d %d %d\n", pointer_x, pointer_y, (int)mi->dx, (int)mi->dy );
++            devctl( line );
++        }
++        for (i = 0; i < ARRAY_SIZE(buttons); i++)
++        {
++            if (mi->dwFlags & buttons[i].down)
++            {
++                snprintf( line, sizeof(line), "down %d %d %d\n", pointer_x, pointer_y, buttons[i].button );
++                devctl( line );
++            }
++            if (mi->dwFlags & buttons[i].up)
++            {
++                snprintf( line, sizeof(line), "up %d %d %d\n", pointer_x, pointer_y, buttons[i].button );
++                devctl( line );
++            }
++        }
++        if ((mi->dwFlags & MOUSEEVENTF_WHEEL) && (int)mi->mouseData / WHEEL_DELTA)
++        {
++            snprintf( line, sizeof(line), "scroll %d %d %d\n", pointer_x, pointer_y, (int)mi->mouseData / WHEEL_DELTA );
++            devctl( line );
++        }
++    }
++    else if (input->type == INPUT_KEYBOARD)
++    {
++        const KEYBDINPUT *ki = &input->ki;
++        UINT scan = ki->wScan;
++        BOOL extended = !!(ki->dwFlags & KEYEVENTF_EXTENDEDKEY);
++        int code;
++
++        if (ki->dwFlags & KEYEVENTF_UNICODE) return; /* typed text: not needed to play */
++        if (!(ki->dwFlags & KEYEVENTF_SCANCODE) || !scan)
++        {
++            scan = NtUserMapVirtualKeyEx( ki->wVk, MAPVK_VK_TO_VSC_EX, NtUserGetKeyboardLayout( 0 ) );
++            if ((scan & 0xff00) == 0xe000) extended = TRUE;
++        }
++        if ((scan & 0xff00) == 0xe000) extended = TRUE;
++        if (!(code = evdev_code( scan & 0xff, extended ))) return;
++        snprintf( line, sizeof(line), "key %s %d\n", (ki->dwFlags & KEYEVENTF_KEYUP) ? "up" : "down", code );
++        devctl( line );
++    }
++}
+diff --git a/dlls/win32u/bitblt.c b/dlls/win32u/bitblt.c
+index c6021dd..61ff7fa 100644
+--- a/dlls/win32u/bitblt.c
++++ b/dlls/win32u/bitblt.c
+@@ -593,6 +593,10 @@ BOOL WINAPI NtGdiStretchBlt( HDC hdcDst, INT xDst, INT yDst, INT widthDst, INT h
+ 
+     if (!rop_uses_src( rop )) return NtGdiPatBlt( hdcDst, xDst, yDst, widthDst, heightDst, rop );
+ 
++    if (beehive_screen_blt( hdcDst, xDst, yDst, widthDst, heightDst,
++                            hdcSrc, xSrc, ySrc, widthSrc, heightSrc, rop, &ret ))
++        return ret;
++
+     if (!(dcDst = get_dc_ptr( hdcDst ))) return FALSE;
+ 
+     if ((dcSrc = get_dc_ptr( hdcSrc )))
+diff --git a/dlls/win32u/input.c b/dlls/win32u/input.c
+index 721fe5d..42a9191 100644
+--- a/dlls/win32u/input.c
++++ b/dlls/win32u/input.c
+@@ -787,6 +787,7 @@ UINT WINAPI NtUserSendInput( UINT count, INPUT *inputs, int size )
+             update_mouse_coords( &input );
+             /* fallthrough */
+         case INPUT_KEYBOARD:
++            beehive_forward_input( &input );
+             status = server_send_hardware_message( 0, SEND_HWMSG_INJECTED, &input, 0 );
+             break;
+         case INPUT_HARDWARE:
+diff --git a/dlls/win32u/painting.c b/dlls/win32u/painting.c
+index ee643b7..35a0801 100644
+--- a/dlls/win32u/painting.c
++++ b/dlls/win32u/painting.c
+@@ -442,9 +442,10 @@ COLORREF WINAPI NtGdiGetPixel( HDC hdc, INT x, INT y )
+ {
+     PHYSDEV physdev;
+     COLORREF ret;
+-    DC * dc = get_dc_ptr( hdc );
++    DC * dc;
+ 
+-    if (!dc) return CLR_INVALID;
++    if (beehive_screen_pixel( hdc, x, y, &ret )) return ret;
++    if (!(dc = get_dc_ptr( hdc ))) return CLR_INVALID;
+     update_dc( dc );
+     physdev = GET_DC_PHYSDEV( dc, pGetPixel );
+     ret = physdev->funcs->pGetPixel( physdev, x, y );
+diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
+index a79d7ad..bbeb518 100644
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -2730,6 +2730,7 @@ static NTSTATUS default_update_display_devices( struct device_manager_ctx *ctx )
+     struct gdi_monitor monitor = {0};
+     DEVMODEW mode = {.dmSize = sizeof(mode)};
+     struct source *source;
++    UINT width, height;
+ 
+     add_gpu( NULL, &pci_id, NULL, ctx );
+     add_source( "Default", source_flags, system_dpi, ctx );
+@@ -2742,6 +2743,19 @@ static NTSTATUS default_update_display_devices( struct device_manager_ctx *ctx )
+         mode = modes[2];
+         mode.dmFields |= DM_POSITION;
+     }
++    if (beehive_resolution( &width, &height ))
++    {
++        /* the size of the game BeeHive shows the macro, which is the only mode */
++        mode = modes[2];
++        mode.dmFields |= DM_POSITION;
++        mode.dmPelsWidth = width;
++        mode.dmPelsHeight = height;
++        monitor.rc_monitor.right = monitor.rc_work.right = width;
++        monitor.rc_monitor.bottom = monitor.rc_work.bottom = height;
++        add_monitor( &monitor, ctx );
++        add_modes( &mode, 1, &mode, ctx );
++        return STATUS_SUCCESS;
++    }
+     monitor.rc_monitor.right = mode.dmPelsWidth;
+     monitor.rc_monitor.bottom = mode.dmPelsHeight;
+     monitor.rc_work.right = mode.dmPelsWidth;
+diff --git a/dlls/win32u/win32u_private.h b/dlls/win32u/win32u_private.h
+index d2ddf12..1af5f28 100644
+--- a/dlls/win32u/win32u_private.h
++++ b/dlls/win32u/win32u_private.h
+@@ -306,6 +306,13 @@ extern LRESULT destroy_window( HWND hwnd );
+ extern BOOL get_client_rect( HWND hwnd, RECT *rect, UINT dpi );
+ extern BOOL get_present_rect( HWND hwnd, RECT *rect, UINT dpi );
+ extern HWND get_desktop_window(void);
++
++/* beehive.c */
++extern BOOL beehive_resolution( UINT *width, UINT *height );
++extern BOOL beehive_screen_blt( HDC dst, int x_dst, int y_dst, int w_dst, int h_dst,
++                                HDC src, int x_src, int y_src, int w_src, int h_src, DWORD rop, BOOL *ret );
++extern BOOL beehive_screen_pixel( HDC hdc, int x, int y, COLORREF *color );
++extern void beehive_forward_input( const INPUT *input );
+ extern UINT get_dpi_for_window( HWND hwnd );
+ extern HWND get_full_window_handle( HWND hwnd );
+ extern HWND get_parent( HWND hwnd );

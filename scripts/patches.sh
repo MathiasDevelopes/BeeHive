@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Work on our patch sets: patches/<project>/NNNN-*.patch on top of the upstream
-# commit named in patches/<project>/UPSTREAM. Projects: fuzzy, cordial.
+# commit named in patches/<project>/UPSTREAM. Projects: fuzzy, cordial, natro, wine.
 #
 #   patches.sh <project> setup      clone upstream at the pin into .work/<project>, apply the patches as commits
 #   patches.sh <project> refresh    write .work/<project>'s commits back out as patches
