@@ -185,19 +185,20 @@ RUN commit=$(git rev-parse HEAD^{commit}) \
 WORKDIR /src/build
 # Only the ~150 modules in wine-modules.txt are built; every other dll, program and library is
 # disabled. New WoW64: 32-bit Windows programs (Natro is 32-bit AutoHotkey) need no 32-bit Linux libraries.
+# No debug info (it is stripped anyway) and a quiet make: a CI runner ran out of breath on both.
 RUN keep=$(grep -v '^#' /src/wine-modules.txt | tr -s ' ' '\n' | grep . | sort -u) \
  && disable=$(for d in ../wine/dlls/* ../wine/programs/* ../wine/libs/*; do \
       n=$(basename "$d"); \
       case "$n" in *16|*.vxd|c++|c++abi) continue ;; esac; \
       grep -qxF "$n" <<<"$keep" || echo "--disable-$n"; \
     done) \
- && ../wine/configure --prefix=/opt/wine --enable-archs=i386,x86_64 --disable-tests --disable-win16 \
+ && ../wine/configure --prefix=/opt/wine CFLAGS=-O2 CROSSCFLAGS=-O2 --enable-archs=i386,x86_64 --disable-tests --disable-win16 \
       --without-x --without-wayland --without-vulkan --without-opengl --without-pulse --without-alsa \
       --without-oss --without-gstreamer --without-cups --without-sane --without-v4l2 --without-usb \
       --without-pcap --without-dbus --without-sdl --without-capi --without-krb5 --without-netapi \
       --without-gphoto --without-udev --without-xinerama \
       $disable \
- && make -j"$(nproc)" \
+ && make -s -j"$(nproc)" \
  && make install-lib DESTDIR=/out \
  && find /out -type f \( -name '*.so' -o -name '*.dll' -o -name '*.exe' -o -name '*.drv' -o -name '*.sys' \) \
       -exec strip --strip-debug {} + 2>/dev/null; \
