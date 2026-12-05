@@ -15,13 +15,13 @@ size, so screen coordinates are the same on both sides.
 Without the variables nothing changes.
 ---
  dlls/win32u/Makefile.in      |   1 +
- dlls/win32u/beehive.c        | 336 +++++++++++++++++++++++++++++++++++
+ dlls/win32u/beehive.c        | 392 +++++++++++++++++++++++++++++++++++
  dlls/win32u/bitblt.c         |   4 +
  dlls/win32u/input.c          |   1 +
  dlls/win32u/painting.c       |   5 +-
  dlls/win32u/sysparams.c      |  14 ++
  dlls/win32u/win32u_private.h |   7 +
- 7 files changed, 366 insertions(+), 2 deletions(-)
+ 7 files changed, 422 insertions(+), 2 deletions(-)
  create mode 100644 dlls/win32u/beehive.c
 
 diff --git a/dlls/win32u/Makefile.in b/dlls/win32u/Makefile.in
@@ -38,10 +38,10 @@ index 454fb25..8a43441 100644
  	brush.c \
 diff --git a/dlls/win32u/beehive.c b/dlls/win32u/beehive.c
 new file mode 100644
-index 0000000..624b785
+index 0000000..77a488e
 --- /dev/null
 +++ b/dlls/win32u/beehive.c
-@@ -0,0 +1,336 @@
+@@ -0,0 +1,392 @@
 +/*
 + * BeeHive bridge: a Windows macro sees and drives a game that is not a Wine window.
 + *
@@ -73,6 +73,7 @@ index 0000000..624b785
 +#include <string.h>
 +#include <sys/socket.h>
 +#include <sys/time.h>
++#include <time.h>
 +#include <sys/un.h>
 +#include <unistd.h>
 +
@@ -171,7 +172,7 @@ index 0000000..624b785
 +};
 +
 +/* Fills a top-down BGRX buffer of w*h pixels with the screen at x,y; off-screen parts stay black. */
-+static BOOL capture( int x, int y, int w, int h, UINT *pixels )
++static BOOL capture_now( int x, int y, int w, int h, UINT *pixels )
 +{
 +    const char *path = getenv( "BEEHIVE_CAPTURE_SOCKET" );
 +    int dx, dy, cw, ch, stride, yinvert, attempt, row, col;
@@ -183,7 +184,6 @@ index 0000000..624b785
 +    if (!path || !*path || w <= 0 || h <= 0) return FALSE;
 +    memset( pixels, 0, (size_t)w * h * 4 );
 +
-+    pthread_mutex_lock( &capture_lock );
 +    for (attempt = 0; attempt < 2 && !ok; attempt++)
 +    {
 +        if (capture_fd < 0 && (capture_fd = connect_unix( path )) < 0) break;
@@ -221,6 +221,62 @@ index 0000000..624b785
 +        /* the service restarted or the connection broke: reconnect once */
 +        close( capture_fd );
 +        capture_fd = -1;
++    }
++    return ok;
++}
++
++/* Each capture waits for the desktop's next frame (on a GPU, its next refresh: ~17 ms).
++ * Macros read the screen in bursts (a pixel, the one beside it, the same region again),
++ * so the last picture serves every read inside it for a moment: a frame is that old anyway.
++ * A read of a few pixels takes a small tile around them, for the reads that follow. */
++#define CACHE_MS   30
++#define TILE       128
++
++static struct { int x, y, w, h; UINT *pixels; ULONGLONG taken; } last;
++
++static ULONGLONG now_ms(void)
++{
++    struct timespec ts;
++    clock_gettime( CLOCK_MONOTONIC, &ts );
++    return (ULONGLONG)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
++}
++
++static BOOL capture( int x, int y, int w, int h, UINT *pixels )
++{
++    int fx = x, fy = y, fw = w, fh = h, row;
++    UINT *fresh;
++    BOOL ok = FALSE;
++
++    if (w <= 0 || h <= 0) return FALSE;
++    pthread_mutex_lock( &capture_lock );
++    if (!(last.pixels && now_ms() - last.taken < CACHE_MS && x >= last.x && y >= last.y &&
++          x + w <= last.x + last.w && y + h <= last.y + last.h))
++    {
++        if (w * h <= 64 && x >= 0 && y >= 0)
++        {
++            fx = max( 0, x + w / 2 - TILE / 2 );
++            fy = max( 0, y + h / 2 - TILE / 2 );
++            fw = fh = TILE;
++        }
++        if ((fresh = malloc( (size_t)fw * fh * 4 )) && capture_now( fx, fy, fw, fh, fresh ))
++        {
++            free( last.pixels );
++            last.x = fx, last.y = fy, last.w = fw, last.h = fh, last.pixels = fresh;
++            last.taken = now_ms();
++        }
++        else
++        {
++            free( fresh );
++            free( last.pixels );
++            last.pixels = NULL;
++        }
++    }
++    if (last.pixels && x >= last.x && y >= last.y && x + w <= last.x + last.w && y + h <= last.y + last.h)
++    {
++        for (row = 0; row < h; row++)
++            memcpy( pixels + (size_t)row * w, last.pixels + (size_t)(y - last.y + row) * last.w + (x - last.x),
++                    (size_t)w * 4 );
++        ok = TRUE;
 +    }
 +    pthread_mutex_unlock( &capture_lock );
 +    return ok;
