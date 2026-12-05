@@ -3,8 +3,9 @@
 // everything else is plain fetch. Text from the game or the macro is always
 // rendered as text, never as HTML.
 import { html, render, useState, useEffect, useRef, useCallback, useContext } from "/static/vendor/preact-htm.js";
-import { MACRO, LoginRequired, api, accountPath, useInterval, Toasts, words, Icon } from "/static/lib.js";
-import { MacroTab } from "/static/macro.js";
+import { MACROS, macroOf, LoginRequired, api, accountPath, useInterval, Toasts, words, Icon } from "/static/lib.js";
+import { FuzzySettings } from "/static/macro.js";
+import { NatroSettings } from "/static/natro.js";
 
 // ---------- small hooks ----------
 function useHash() {
@@ -324,11 +325,34 @@ function Detail({ hive, route }) {
     <section class="tab-body"><${Tab} key=${a.name} a=${a} roblox=${hive.roblox} /></section>`;
 }
 
+// One macro plays an account. Which one is chosen here, while the macro is off; each keeps its own settings.
+function MacroPicker({ a }) {
+  const toast = useContext(Toasts);
+  const kind = a.macro?.kind || "fuzzy";
+  const use = async (id) => {
+    const r = await api(accountPath(a.name, "macro/use"), { method: "POST", body: { macro: id } }).catch(() => ({ ok: false }));
+    if (r.ok === false) toast(r.error || "That did not work", true);
+  };
+  return html`<div class="macro-pick">
+    <div class="segmented big" role="radiogroup" aria-label="Macro for this account">${Object.entries(MACROS).map(([id, m]) => html`
+      <button type="button" role="radio" key=${id} aria-checked=${String(id === kind)} disabled=${a.macro_on && id !== kind}
+        onClick=${() => id !== kind && use(id)}>${m.name}</button>`)}</div>
+    <p class="muted">${a.macro_on
+      ? `${macroOf(a).name} is playing. Stop the macro to switch: one macro plays a game at a time.`
+      : macroOf(a).about}</p>
+  </div>`;
+}
+
+function MacroTab({ a }) {
+  return html`<${MacroPicker} a=${a} />
+    ${a.macro?.kind === "natro" ? html`<${NatroSettings} key="natro" a=${a} />` : html`<${FuzzySettings} key="fuzzy" a=${a} />`}`;
+}
+
 function Overview({ a, roblox }) {
   const g = a.game || {};
   const rows = [
     ["Status", subtitle(a)],
-    ["Macro", `${MACRO.name}${a.macro?.version ? ` ${a.macro.version}` : ""}${a.macro?.run_state ? ` · ${a.macro.run_state}` : ""}`],
+    ["Macro", `${macroOf(a).name}${a.macro?.version ? ` ${a.macro.version}` : ""}${a.macro?.run_state ? ` · ${a.macro.run_state}` : ""}`],
     ["Macro profile", a.macro?.profile || "—"],
     ["In game", g.in_game ? "yes" : "no"],
     ["Roblox user", g.user_id ?? "—"],
@@ -444,6 +468,21 @@ function EventsTab({ a }) {
     : html`<p class="muted">Nothing yet.</p>`}</div>`;
 }
 
+// A clean slate for the macro that plays this account; the other macro's settings stay.
+function ResetMacro({ a }) {
+  const [confirm, setConfirm] = useState(false);
+  const name = macroOf(a).name;
+  return html`<div class="panel panel-pad"><h3>Start ${name} over</h3>
+    <p class="muted">Deletes ${name}'s settings and logs for this account${a.macro?.kind === "natro" ? ", with its Wine setup" : ""}.
+      The other macro's settings stay. ${a.macro_on ? "Stop the macro first." : ""}</p>
+    ${confirm
+      ? html`<div class="btn-group">
+          <${Action} path=${accountPath(a.name, "macro/reset")} label=${`Reset ${name}`} kind="btn-danger" small then=${() => setConfirm(false)} />
+          <button class="btn btn-sm" onClick=${() => setConfirm(false)}>Keep it</button></div>`
+      : html`<button class="btn btn-sm" disabled=${a.macro_on} onClick=${() => setConfirm(true)}>Reset ${name}…</button>`}
+  </div>`;
+}
+
 function AccountTab({ a }) {
   const [confirm, setConfirm] = useState(false);
   const path = (rest) => accountPath(a.name, rest);
@@ -464,6 +503,7 @@ function AccountTab({ a }) {
       </div>
     </div>
     <div class="stack">
+      <${ResetMacro} a=${a} />
       <div class="panel panel-pad"><h3>Remove</h3>
         <p class="muted">Deletes this account from BeeHive with its Roblox sign-in and macro settings. This cannot be undone.</p>
         ${confirm

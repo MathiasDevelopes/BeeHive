@@ -33,6 +33,10 @@ pub struct Config {
     pub update_hours: f64,
     pub fuzzy_src: PathBuf,
     pub fuzzy_python: String,
+    /// Natro Macro and its bridge as the image carries them (`app/`, `bin/`).
+    pub natro_dir: PathBuf,
+    /// The Wine build Natro runs in.
+    pub wine_dir: PathBuf,
     pub fetch_bin: String,
     /// The Cordial this image carries; a change clears automatic rollbacks.
     pub cordial_version: String,
@@ -100,6 +104,8 @@ impl Config {
             update_hours: number::<f64>("BEEHIVE_UPDATE_HOURS", 6.0)?.max(1.0),
             fuzzy_src: var("BEEHIVE_FUZZY_SRC", "/opt/fuzzy/app").into(),
             fuzzy_python: var("BEEHIVE_PYTHON", "/opt/beehive/venv/bin/python"),
+            natro_dir: var("BEEHIVE_NATRO_DIR", "/opt/natro").into(),
+            wine_dir: var("BEEHIVE_WINE_DIR", "/opt/wine").into(),
             fetch_bin: var("BEEHIVE_FETCH", "/usr/local/bin/beehive-fetch"),
             cordial_version: var("BEEHIVE_CORDIAL_VERSION", "dev"),
             path: var("PATH", "/usr/local/bin:/usr/bin:/bin"),
@@ -128,6 +134,8 @@ impl Config {
             update_hours: 6.0,
             fuzzy_src: root.join("fuzzy"),
             fuzzy_python: "python3".into(),
+            natro_dir: root.join("natro"),
+            wine_dir: root.join("wine"),
             fetch_bin: root.join("fetch").display().to_string(),
             cordial_version: "test".into(),
             path: format!("{}:/usr/bin:/bin", root.join("bin").display()),

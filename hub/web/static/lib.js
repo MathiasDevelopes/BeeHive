@@ -1,7 +1,14 @@
 // What every part of the dashboard shares: talking to the hub, toasts, small hooks and formatting.
 import { html, useEffect, useRef, createContext } from "/static/vendor/preact-htm.js";
 
-export const MACRO = { name: "Fuzzy Macro", url: "https://github.com/Fuzzy-Team/Fuzzy-Macro" };
+// The macros an account can play with, one at a time. The hub says which one an account uses (a.macro.kind).
+export const MACROS = {
+  fuzzy: { name: "Fuzzy Macro", url: "https://github.com/Fuzzy-Team/Fuzzy-Macro",
+    about: "Five fields, planters, quests and boosts. Its settings change while it plays." },
+  natro: { name: "Natro Macro", url: "https://github.com/NatroTeam/NatroMacro",
+    about: "The long-standing Windows macro, run in BeeHive's own Wine. Three fields, quests and boosts. Its settings change while it is stopped." },
+};
+export const macroOf = (a) => MACROS[a?.macro?.kind] || MACROS.fuzzy;
 
 // ---------- api ----------
 export class LoginRequired extends Error {}

@@ -7,9 +7,8 @@
 //! /data that keeps the user's state across image updates.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -17,6 +16,7 @@ use serde_json::{Map, Value, json};
 use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
+use crate::macros::install;
 use crate::procs::{Events, Managed, read_line_capped};
 use crate::util::{blocking, lock};
 
@@ -114,32 +114,6 @@ impl Macro {
         state.get("run_state").and_then(Value::as_i64).and_then(run_state_name)
     }
 
-    // ---- install ----
-
-    /// Copy the image's Fuzzy tree to /data on first start and after an image update.
-    ///
-    /// Fuzzy writes next to its own code (settings, models, reports), and the
-    /// image's /opt is read-only, so it runs from a copy that keeps the
-    /// PERSISTENT directories across updates. Blocking.
-    fn prepare_app(src: &Path, dst: &Path, events: &Events) -> io::Result<()> {
-        let stamp =
-            fs::read_to_string(src.join(".beehive-build")).map_or_else(|_| "dev".into(), |s| s.trim().to_string());
-        let marker = dst.join(".beehive-build");
-        if fs::read_to_string(&marker).is_ok_and(|s| s.trim() == stamp) {
-            return Ok(());
-        }
-        events.add("macro.install", json!({"build": stamp}));
-        fs::create_dir_all(dst)?;
-        let keep: Vec<PathBuf> = PERSISTENT.iter().map(|p| dst.join(p)).collect();
-        for path in PERSISTENT {
-            if !dst.join(path).exists() && src.join(path).exists() {
-                copy_tree(&src.join(path), &dst.join(path))?;
-            }
-        }
-        sync_dir(src, dst, &keep)?;
-        fs::write(marker, stamp)
-    }
-
     // ---- process ----
 
     pub fn env(&self) -> BTreeMap<String, String> {
@@ -178,7 +152,7 @@ impl Macro {
             return;
         }
         let (src, app, events) = (self.paths.src.clone(), self.paths.app.clone(), self.events.clone());
-        if let Err(e) = blocking(move || Macro::prepare_app(&src, &app, &events)).await {
+        if let Err(e) = blocking(move || install(&src, &app, &PERSISTENT, &events)).await {
             tracing::warn!("could not install the macro in {}: {e}", self.paths.app.display());
         }
         let python = self.python.clone();
@@ -237,75 +211,5 @@ impl Macro {
             Ok(Err(_)) => json!({"ok": false, "error": "the macro closed the connection"}),
             Err(_) => json!({"ok": false, "error": "the macro did not answer in time"}),
         }
-    }
-}
-
-fn copy_tree(src: &Path, dst: &Path) -> io::Result<()> {
-    fs::create_dir_all(dst)?;
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let (from, to) = (entry.path(), dst.join(entry.file_name()));
-        let kind = entry.file_type()?;
-        if kind.is_symlink() {
-            let _ = fs::remove_file(&to);
-            std::os::unix::fs::symlink(fs::read_link(&from)?, &to)?;
-        } else if kind.is_dir() {
-            copy_tree(&from, &to)?;
-        } else {
-            fs::copy(&from, &to)?;
-        }
-    }
-    Ok(())
-}
-
-/// Make `dst` a copy of `src`, except the paths in `keep`, which stay as they are.
-fn sync_dir(src: &Path, dst: &Path, keep: &[PathBuf]) -> io::Result<()> {
-    if keep.iter().any(|k| k == dst) {
-        return Ok(());
-    }
-    if keep.iter().any(|k| k.starts_with(dst)) {
-        fs::create_dir_all(dst)?;
-        for entry in fs::read_dir(src)? {
-            let entry = entry?;
-            let target = dst.join(entry.file_name());
-            if entry.file_type()?.is_dir() {
-                sync_dir(&entry.path(), &target, keep)?;
-            } else {
-                fs::copy(entry.path(), target)?;
-            }
-        }
-        return Ok(());
-    }
-    if dst.is_dir() {
-        fs::remove_dir_all(dst)?;
-    }
-    copy_tree(src, dst)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_update_replaces_code_and_keeps_the_users_state() {
-        let tmp = tempfile::tempdir().unwrap();
-        let (src, dst) = (tmp.path().join("src"), tmp.path().join("dst"));
-        for (path, text) in
-            [("main.py", "v1"), ("src/main.py", "v1"), ("settings/profile.txt", "default"), (".beehive-build", "one")]
-        {
-            fs::create_dir_all(src.join(path).parent().unwrap()).unwrap();
-            fs::write(src.join(path), text).unwrap();
-        }
-        let events = Events::default();
-        Macro::prepare_app(&src, &dst, &events).unwrap();
-        assert_eq!(fs::read_to_string(dst.join("src/main.py")).unwrap(), "v1");
-        fs::write(dst.join("settings/profile.txt"), "mine").unwrap();
-        fs::write(dst.join("src/old.py"), "stale").unwrap();
-        fs::write(src.join("src/main.py"), "v2").unwrap();
-        fs::write(src.join(".beehive-build"), "two").unwrap();
-        Macro::prepare_app(&src, &dst, &events).unwrap();
-        assert_eq!(fs::read_to_string(dst.join("src/main.py")).unwrap(), "v2");
-        assert_eq!(fs::read_to_string(dst.join("settings/profile.txt")).unwrap(), "mine");
-        assert_eq!(events.kinds(), ["macro.install", "macro.install"]);
     }
 }

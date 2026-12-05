@@ -1,0 +1,3 @@
+# Wine, LGPL-2.1. Pinned to the wine-11.23 tag (this commit); our changes are the patches next to this file.
+repo=https://gitlab.winehq.org/wine/wine.git
+commit=6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987

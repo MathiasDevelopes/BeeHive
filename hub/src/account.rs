@@ -14,9 +14,13 @@
 //!
 //! The macro decides what happens in the game, the hub decides which processes
 //! run. Starting the macro opens the game; the macro asking for a rejoin or a
-//! new server goes through the hub (hub.sock, `ipc.rs`), which sends the link
-//! straight into the running client (Cordial's `join`) and restarts the client
-//! only if that does not land. Stopping the macro closes the game.
+//! new server goes through the hub (hub.sock or the Natro bridge, `ipc.rs`), which
+//! sends the link straight into the running client (Cordial's `join`) and restarts
+//! the client only if that does not land. Stopping the macro closes the game.
+//!
+//! The account runs one macro, Fuzzy Macro or Natro Macro (`macros.rs`), chosen while
+//! the macro is off. Fuzzy runs from `ready` on, so its settings can be changed from
+//! the dashboard; Natro runs only while `playing` and its settings are a file.
 //!
 //! The desktop (sway, headless, on the GPU when there is one) stays up while the
 //! account is on. The macro reads frames from it (beehive-capture) and sends input
@@ -41,6 +45,8 @@ use crate::config::Config;
 use crate::cordial::{self, RuntimeControl, devctl};
 use crate::fuzzy::{Macro, MacroPaths};
 use crate::ipc;
+use crate::macros::MacroKind;
+use crate::natro::{Natro, NatroPaths};
 use crate::procs::{Events, Managed};
 use crate::roblox::Builds;
 use crate::stats::Stats;
@@ -101,6 +107,9 @@ pub struct Record {
     /// The profile was pinned to an older build because a newer one would not load.
     #[serde(default)]
     pub auto_pinned: bool,
+    /// Which macro plays this account.
+    #[serde(rename = "macro", default)]
+    pub macro_kind: MacroKind,
 }
 
 fn yes() -> bool {
@@ -170,6 +179,7 @@ pub struct Account {
     pub roblox: Arc<Managed>,
     pub control: Arc<RuntimeControl>,
     pub fuzzy: Macro,
+    pub natro: Natro,
     pub(crate) ipc_token: String,
     state: Mutex<State>,
     started: Instant,
@@ -232,6 +242,24 @@ impl Account {
             },
             events.clone(),
         );
+        let natro = Natro::new(
+            NatroPaths {
+                image: cfg.natro_dir.clone(),
+                wine: cfg.wine_dir.clone(),
+                home: cfg.data.join("accounts").join(&record.name).join("natro"),
+            },
+            {
+                let mut inherited = cfg.child_env.clone();
+                inherited.insert("PATH".into(), cfg.path.clone());
+                inherited
+            },
+            [
+                ("BEEHIVE_CAPTURE_SOCKET", fuzzy.capture_socket.display().to_string()),
+                ("BEEHIVE_DEVCTL_SOCKET", run_dir.join("devctl.sock").display().to_string()),
+                ("BEEHIVE_RESOLUTION", format!("{}x{}", cfg.width, cfg.height)),
+            ],
+            events.clone(),
+        );
         Arc::new(Account {
             name: record.name.clone(),
             slot: record.slot,
@@ -244,6 +272,7 @@ impl Account {
             capture: Managed::new("capture", events.clone()),
             roblox,
             fuzzy,
+            natro,
             ipc_token,
             state: Mutex::new(State {
                 record,
@@ -288,6 +317,41 @@ impl Account {
 
     pub fn macro_on(&self) -> bool {
         self.state().record.macro_on
+    }
+
+    pub fn macro_kind(&self) -> MacroKind {
+        self.state().record.macro_kind
+    }
+
+    // ---- the macro, whichever it is ----
+
+    /// running | paused | starting | stopping | stopped, or `None` while the macro can't be asked.
+    pub fn macro_run_state(&self) -> Option<&'static str> {
+        match self.macro_kind() {
+            MacroKind::Fuzzy => self.fuzzy.run_state(),
+            MacroKind::Natro => self.natro.run_state(),
+        }
+    }
+
+    pub fn macro_proc(&self) -> &Arc<Managed> {
+        match self.macro_kind() {
+            MacroKind::Fuzzy => &self.fuzzy.proc,
+            MacroKind::Natro => &self.natro.proc,
+        }
+    }
+
+    /// start | stop | pause | resume, to whichever macro plays.
+    async fn tell_macro(&self, action: &str) -> Value {
+        match self.macro_kind() {
+            MacroKind::Fuzzy => self.fuzzy.call(action, Value::Null, Duration::from_secs(10)).await,
+            MacroKind::Natro => self.natro.command(action).await,
+        }
+    }
+
+    /// Both macros' processes stopped: the one that plays and one left over from before a switch.
+    async fn stop_macros(&self) {
+        self.fuzzy.stop().await;
+        self.natro.stop().await;
     }
 
     fn xdg_runtime(&self) -> PathBuf {
@@ -427,6 +491,7 @@ impl Account {
             Ok(task) => tasks.push(task),
             Err(e) => tracing::error!("{}: the macro's socket did not open: {e}", self.name),
         }
+        tasks.extend(ipc::natro_lines(self));
         let me = Arc::clone(self);
         tasks.push(tokio::spawn(async move { me.run().await }).abort_handle());
         *lock(&self.tasks) = tasks;
@@ -439,7 +504,7 @@ impl Account {
         if let Some(hover) = self.state().hover.take() {
             hover.abort();
         }
-        self.fuzzy.stop().await;
+        self.stop_macros().await;
         for proc in [&self.roblox, &self.vnc, &self.audio, &self.capture, &self.seat, &self.desktop] {
             proc.stop().await;
         }
@@ -500,19 +565,24 @@ impl Account {
         if phase == Phase::SignIn {
             self.ensure_roblox(false).await;
         }
-        if matches!(phase, Phase::Ready | Phase::Playing) {
-            self.fuzzy.start().await; // its settings are edited in the dashboard even while it is off
-            self.fuzzy.refresh().await;
+        match self.macro_kind() {
+            MacroKind::Fuzzy if matches!(phase, Phase::Ready | Phase::Playing) => {
+                self.fuzzy.start().await; // its settings are edited in the dashboard even while it is off
+                self.fuzzy.refresh().await;
+            }
+            MacroKind::Natro if phase == Phase::Playing => self.natro.start().await,
+            _ => {}
         }
         if phase == Phase::Playing {
             self.drive_game().await;
         }
-        self.state().macro_was = self.fuzzy.run_state();
+        self.state().macro_was = self.macro_run_state();
     }
 
     async fn leave(&self, phase: Phase, next: Phase) {
         if phase == Phase::Playing {
             self.fuzzy.call("stop", Value::Null, Duration::from_secs(10)).await;
+            self.natro.stop().await; // Natro only runs while playing
         }
         if matches!(phase, Phase::SignIn | Phase::Playing) {
             self.roblox.stop().await;
@@ -520,7 +590,7 @@ impl Account {
             self.state().join = None;
         }
         if matches!(next, Phase::Stopped | Phase::Waiting | Phase::SignIn | Phase::Blocked) {
-            self.fuzzy.stop().await;
+            self.stop_macros().await;
         }
         if next == Phase::Stopped {
             for proc in [&self.vnc, &self.audio, &self.capture, &self.seat, &self.desktop] {
@@ -706,7 +776,10 @@ impl Account {
 
     /// One step of `playing`: the game open, the macro started once it is in, joins checked.
     pub(crate) async fn drive_game(self: &Arc<Self>) {
-        let state = self.fuzzy.run_state();
+        let state = self.macro_run_state();
+        if state.is_none() && self.macro_proc().started_at().is_some_and(|at| at.elapsed() < MACRO_OPENS) {
+            return; // the macro is coming up and opens the game itself; opening it now would load it twice
+        }
         let (held, stopped_itself, start_due) = {
             let s = self.state();
             let stopped_itself = matches!(s.macro_was, Some("running" | "paused")) && state == Some("stopped");
@@ -770,7 +843,7 @@ impl Account {
 
     async fn start_macro(&self) {
         self.state().start_sent = Some(Instant::now());
-        let result = self.fuzzy.call("start", Value::Null, Duration::from_secs(10)).await;
+        let result = self.tell_macro("start").await;
         self.events.add("macro.started", json!({"ok": result["ok"] == true, "error": result.get("error")}));
     }
 
@@ -804,7 +877,7 @@ impl Account {
         if !self.control.in_game() {
             return say("joining", "Joining Bee Swarm Simulator");
         }
-        match self.fuzzy.run_state() {
+        match self.macro_run_state() {
             Some("running") => say("running", "Macro running"),
             Some("paused") => say("paused", "Macro paused"),
             _ => say("starting", "Starting the macro"),
@@ -875,13 +948,55 @@ impl Account {
 
     /// Pause and resume go straight to the macro; they leave the game as it is.
     pub async fn macro_command(&self, action: &str) -> Value {
-        if !matches!(self.fuzzy.run_state(), Some("running" | "paused")) {
+        if !matches!(self.macro_run_state(), Some("running" | "paused")) {
             return json!({"ok": false, "error": "The macro is not running."});
         }
-        let result = self.fuzzy.call(action, Value::Null, Duration::from_secs(10)).await;
+        let result = self.tell_macro(action).await;
         self.events.add(&format!("macro.{action}"), json!({"ok": result["ok"] == true}));
-        self.fuzzy.refresh().await;
+        if self.macro_kind() == MacroKind::Fuzzy {
+            self.fuzzy.refresh().await;
+        }
         result
+    }
+
+    /// Play this account with another macro. Only while the macro is off: one macro per game.
+    pub async fn use_macro(&self, kind: MacroKind) -> Result<(), String> {
+        {
+            let mut s = self.state();
+            if s.record.macro_on {
+                return Err("Stop the macro first, then switch.".into());
+            }
+            if s.record.macro_kind == kind {
+                return Ok(());
+            }
+            s.record.macro_kind = kind;
+        }
+        (self.on_change)();
+        self.events.add("macro.switched", json!({"macro": kind.as_str()}));
+        self.stop_macros().await; // the next tick starts the one now chosen
+        self.poke();
+        Ok(())
+    }
+
+    /// Start the chosen macro over: its folder for this account (settings, logs, Natro's Wine) is deleted.
+    pub async fn reset_macro(&self) -> Result<(), String> {
+        let kind = self.macro_kind();
+        if self.macro_on() {
+            return Err("Stop the macro first, then reset it.".into());
+        }
+        self.stop_macros().await;
+        let dir = match kind {
+            MacroKind::Fuzzy => self.cfg.data.join("accounts").join(&self.name).join("macro"),
+            MacroKind::Natro => self.natro.paths.home.clone(),
+        };
+        let removed = blocking(move || match fs::remove_dir_all(&dir) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        })
+        .await;
+        self.events.add("macro.reset", json!({"macro": kind.as_str()}));
+        self.poke();
+        removed.map_err(|e| format!("Could not delete the macro's folder: {e}"))
     }
 
     /// Send the game to a server: into the running client when there is one, else on the next start.
@@ -1009,7 +1124,7 @@ impl Account {
         [
             ("desktop", &self.desktop),
             ("roblox", &self.roblox),
-            ("macro", &self.fuzzy.proc),
+            ("macro", self.macro_proc()),
             ("screen", &self.vnc),
             ("audio", &self.audio),
             ("seat", &self.seat),
@@ -1024,13 +1139,22 @@ impl Account {
     /// The snapshot the dashboard shows. Built from what the loop already knows; asks nobody.
     pub fn status(&self, stats: &Stats) -> Value {
         let (key, label) = self.activity();
-        let macro_state = self.fuzzy.state();
-        let s = self.state();
+        let kind = self.macro_kind();
+        let run_state = self.macro_run_state();
+        let running = self.macro_proc().running();
+        let macro_status = match kind {
+            MacroKind::Fuzzy => {
+                let state = self.fuzzy.state();
+                json!({"status": state.get("status"), "profile": state.get("profile"), "version": state.get("version")})
+            }
+            MacroKind::Natro => json!({"status": Some(self.natro.status()).filter(|s| !s.is_empty())}),
+        };
         let resources: serde_json::Map<String, Value> = self
             .processes()
             .into_iter()
             .filter_map(|(name, p)| p.pid().map(|pid| (name.to_string(), stats.process(pid))))
             .collect();
+        let s = self.state(); // last: everything above locks it too
         let graphics = if s.gpu_failed {
             "cpu_fallback"
         } else if render_node(&self.cfg.render_nodes).is_some() {
@@ -1049,9 +1173,9 @@ impl Account {
             "game": self.control.game(),
             "roblox": {"running": self.roblox.running(), "restarts": self.roblox.restarts(),
                        "pinned": self.pinned(), "join_link": s.join_link},
-            "macro": {"run_state": self.fuzzy.run_state(), "status": macro_state.get("status"),
-                      "profile": macro_state.get("profile"), "version": macro_state.get("version"),
-                      "running": self.fuzzy.proc.running()},
+            "macro": {"kind": kind, "name": kind.title(), "run_state": run_state, "running": running,
+                      "status": macro_status["status"], "profile": macro_status.get("profile"),
+                      "version": macro_status.get("version")},
             "screen": {"viewers": s.vnc_viewers},
             "resources": resources,
             "last_event": self.events.last_seq(),

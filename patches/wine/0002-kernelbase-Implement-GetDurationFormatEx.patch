@@ -1,0 +1,145 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: beehive <beehive@localhost>
+Date: Sat, 5 Dec 2026 15:11:54 +0000
+Subject: [PATCH] kernelbase: Implement GetDurationFormatEx
+
+Natro Macro formats every timer with it, and AutoHotkey stops the script
+when a DllCall names a missing function.
+---
+ dlls/kernel32/kernel32.spec     |  2 +-
+ dlls/kernelbase/kernelbase.spec |  2 +-
+ dlls/kernelbase/locale.c        | 85 +++++++++++++++++++++++++++++++++
+ include/winnls.h                |  1 +
+ 4 files changed, 88 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/kernel32/kernel32.spec b/dlls/kernel32/kernel32.spec
+index 4705654..6639e37 100644
+--- a/dlls/kernel32/kernel32.spec
++++ b/dlls/kernel32/kernel32.spec
+@@ -669,7 +669,7 @@
+ @ stdcall -import GetDriveTypeA(str)
+ @ stdcall -import GetDriveTypeW(wstr)
+ # @ stub GetDurationFormat
+-# @ stub GetDurationFormatEx
++@ stdcall -import GetDurationFormatEx(wstr long ptr int64 wstr ptr long)
+ @ stdcall -import GetDynamicTimeZoneInformation(ptr)
+ @ stdcall -import GetDynamicTimeZoneInformationEffectiveYears(ptr ptr ptr)
+ @ stdcall -import -ret64 -arch=i386,x86_64 GetEnabledXStateFeatures()
+diff --git a/dlls/kernelbase/kernelbase.spec b/dlls/kernelbase/kernelbase.spec
+index b4c1e9e..fcfff55 100644
+--- a/dlls/kernelbase/kernelbase.spec
++++ b/dlls/kernelbase/kernelbase.spec
+@@ -520,7 +520,7 @@
+ @ stdcall GetDiskSpaceInformationW(wstr ptr)
+ @ stdcall GetDriveTypeA(str)
+ @ stdcall GetDriveTypeW(wstr)
+-# @ stub GetDurationFormatEx
++@ stdcall GetDurationFormatEx(wstr long ptr int64 wstr ptr long)
+ @ stdcall GetDynamicTimeZoneInformation(ptr)
+ @ stdcall GetDynamicTimeZoneInformationEffectiveYears(ptr ptr ptr)
+ # @ stub GetEffectivePackageStatusForUser
+diff --git a/dlls/kernelbase/locale.c b/dlls/kernelbase/locale.c
+index 5486b58..f666ef2 100644
+--- a/dlls/kernelbase/locale.c
++++ b/dlls/kernelbase/locale.c
+@@ -8648,3 +8648,88 @@ int WINAPI GetTimeFormatEx( const WCHAR *name, DWORD flags, const SYSTEMTIME *sy
+     TRACE( "(%s,%lx,%p,%s,%p,%d)\n", debugstr_w(name), flags, systime, debugstr_w(format), buffer, len );
+     return get_time_format( locale, flags, systime, format, buffer, len );
+ }
++
++
++/***********************************************************************
++ *	GetDurationFormatEx  (kernelbase.@)
++ *
++ * d, h/hh (or H/HH), m/mm, s/ss and f to fffffffff, with 'quoted' text. The largest
++ * unit in the format takes what is left above it: "mm:ss" for two hours is "120:00".
++ */
++int WINAPI GetDurationFormatEx( const WCHAR *name, DWORD flags, const SYSTEMTIME *systime,
++                                ULONGLONG duration, const WCHAR *format, WCHAR *buffer, int len )
++{
++    static const ULONGLONG unit[] = { 24 * 60 * 60 * 10000000ull, 60 * 60 * 10000000ull,
++                                      60 * 10000000ull, 10000000ull }; /* d h m s, in 100 ns */
++    static const WCHAR units[] = L"dhms";
++    ULONGLONG value[4], rest;
++    const WCHAR *p;
++    WCHAR out[256], text[32];
++    int largest = 4, count, pos = 0, i, n;
++
++    TRACE( "(%s,%lx,%p,%I64u,%s,%p,%d)\n", debugstr_w(name), flags, systime, duration, debugstr_w(format), buffer, len );
++
++    if (len < 0 || (len && !buffer) || flags)
++    {
++        SetLastError( ERROR_INVALID_PARAMETER );
++        return 0;
++    }
++    if (systime)
++        duration = ((systime->wHour * 60ull + systime->wMinute) * 60 + systime->wSecond) * 10000000ull
++                   + systime->wMilliseconds * 10000ull;
++    if (!format) format = L"hh:mm:ss";
++
++    for (p = format; *p; p++)
++    {
++        if (*p == '\'') { for (p++; *p && *p != '\''; p++); if (!*p) break; continue; }
++        for (i = 0; i < 4; i++) if (towlower( *p ) == units[i] && i < largest) largest = i;
++    }
++    rest = duration;
++    for (i = 0; i < 4; i++)
++    {
++        value[i] = (i < largest) ? 0 : rest / unit[i];
++        rest -= value[i] * unit[i];
++    }
++
++    for (p = format; *p; p += count)
++    {
++        WCHAR c = towlower( *p );
++        for (count = 1; p[count] && towlower( p[count] ) == c; count++);
++        if (*p == '\'')
++        {
++            count = 1;
++            if (p[1] == '\'') { text[0] = '\''; n = 1; count = 2; } /* '' is a quote */
++            else
++            {
++                for (n = 0, p++; *p && *p != '\''; p++) if (pos < ARRAY_SIZE(out) - 1) out[pos++] = *p;
++                if (!*p) break;
++                continue;
++            }
++        }
++        else if (c == 'f')
++        {
++            ULONGLONG f = duration % 10000000;
++            if (count > 9) count = 9;
++            for (i = count; i < 7; i++) f /= 10;
++            for (i = 7; i < count; i++) f *= 10;
++            n = swprintf( text, ARRAY_SIZE(text), L"%0*I64u", count, f );
++        }
++        else if (wcschr( units, c ) && c)
++        {
++            i = wcschr( units, c ) - units;
++            n = swprintf( text, ARRAY_SIZE(text), L"%0*I64u", min( count, 2 ), value[i] );
++        }
++        else { text[0] = *p; n = 1; count = 1; }
++        for (i = 0; i < n && pos < ARRAY_SIZE(out) - 1; i++) out[pos++] = text[i];
++    }
++    out[pos++] = 0;
++
++    if (!len) return pos;
++    if (pos > len)
++    {
++        SetLastError( ERROR_INSUFFICIENT_BUFFER );
++        return 0;
++    }
++    memcpy( buffer, out, pos * sizeof(WCHAR) );
++    return pos;
++}
+diff --git a/include/winnls.h b/include/winnls.h
+index 9424ca3..e3ad846 100644
+--- a/include/winnls.h
++++ b/include/winnls.h
+@@ -917,6 +917,7 @@ WINBASEAPI INT         WINAPI GetCurrencyFormatW(LCID,DWORD,LPCWSTR,const CURREN
+ #define                       GetCurrencyFormat WINELIB_NAME_AW(GetCurrencyFormat)
+ WINBASEAPI INT         WINAPI GetDateFormatA(LCID,DWORD,const SYSTEMTIME*,LPCSTR,LPSTR,INT);
+ WINBASEAPI INT         WINAPI GetDateFormatEx(LPCWSTR,DWORD,const SYSTEMTIME*,LPCWSTR,LPWSTR,INT,LPCWSTR);
++WINBASEAPI INT         WINAPI GetDurationFormatEx(LPCWSTR,DWORD,const SYSTEMTIME*,ULONGLONG,LPCWSTR,LPWSTR,INT);
+ WINBASEAPI INT         WINAPI GetDateFormatW(LCID,DWORD,const SYSTEMTIME*,LPCWSTR,LPWSTR,INT);
+ #define                       GetDateFormat WINELIB_NAME_AW(GetDateFormat)
+ WINBASEAPI BOOL        WINAPI GetFileMUIInfo(DWORD,PCWSTR,PFILEMUIINFO,DWORD*);

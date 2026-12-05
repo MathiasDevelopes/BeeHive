@@ -90,12 +90,12 @@ pub fn normalize_join_link(link: &str) -> Result<(String, Option<u64>), String> 
         let mut out = format!("roblox://experiences/start?placeId={place}");
         // the pattern already limits keys to letters and values to [A-Za-z0-9_.-]: nothing to decode
         for pair in m["rest"].split('&').filter(|p| !p.is_empty()) {
-            let (key, _) = pair.split_once('=').unwrap_or((pair, ""));
-            if !ALLOWED_PARAMS.contains(&key) {
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+            // Natro writes linkcode: keys are matched without case and passed on in the engine's spelling
+            let Some(key) = ALLOWED_PARAMS.iter().find(|k| k.eq_ignore_ascii_case(key)) else {
                 return Err("join link has parameters beehive does not pass on".into());
-            }
-            out += "&";
-            out += pair;
+            };
+            out += &format!("&{key}={value}");
         }
         return Ok((out, place.parse().ok()));
     }
@@ -457,6 +457,9 @@ mod tests {
         assert_eq!(link, "roblox://experiences/start?placeId=1537690962&gameInstanceId=3f1c-ab_12");
         let (link, _) = normalize_join_link("roblox://placeID=1537690962&linkCode=12345678901234").unwrap();
         assert!(link.contains("linkCode=12345678901234"));
+        // Natro's private server link
+        let (link, _) = normalize_join_link("roblox://placeID=1537690962&linkcode=12345678901234").unwrap();
+        assert_eq!(link, "roblox://experiences/start?placeId=1537690962&linkCode=12345678901234");
     }
 
     #[test]
