@@ -117,7 +117,7 @@ Prefix setup (once per account): `wineboot -i`, then
   as now; Natro's are `settings\nm_config.ini`, written by the hub while the macro
   is stopped and read by Natro at start, with a hand-made layout for the fields
   people change (fields, patterns, sizes, boosts).
-* **Image:** Wine as one more pinned, patched source build (`ADD wine.git#<sha>`,
+* **Image:** Wine as one more pinned, patched source build (WineHQ's git by release tag, checked against its commit,
   `patches/wine`), Natro by commit with `patches/natro`, beehive-natro.exe built
   with mingw in the same stage. Per-account prefixes link `system32`/`syswow64`
   to a read-only template prefix in the image instead of 500 MB copies (to verify).

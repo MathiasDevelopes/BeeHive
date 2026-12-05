@@ -11,8 +11,9 @@
 
 ARG BASE_IMAGE=beehive:dev
 ARG BUILD_IMAGE=mirror.gcr.io/library/python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
-# wine-11.23 on the GitHub mirror of gitlab.winehq.org/wine/wine
-ARG WINE_REPO=https://github.com/wine-mirror/wine.git
+# Wine from WineHQ's own git, by release tag, checked against the tag's commit before anything is built.
+ARG WINE_REPO=https://gitlab.winehq.org/wine/wine.git
+ARG WINE_TAG=wine-11.23
 ARG WINE_COMMIT=6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987
 ARG NATRO_REPO=https://github.com/NatroTeam/NatroMacro.git
 ARG NATRO_COMMIT=094f9c7b97e27f05e23f04beebecb7396bff5fd9
@@ -20,6 +21,7 @@ ARG NATRO_COMMIT=094f9c7b97e27f05e23f04beebecb7396bff5fd9
 # ---- Wine: only what a headless Windows program needs (no X, Wayland, GL, Vulkan, sound)
 FROM ${BUILD_IMAGE} AS wine
 ARG WINE_REPO
+ARG WINE_TAG
 ARG WINE_COMMIT
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
@@ -31,10 +33,13 @@ RUN --mount=type=secret,id=build_ca,required=false \
  && apt-get update && apt-get install -y --no-install-recommends \
       git ca-certificates gcc libc6-dev make flex bison pkg-config \
       gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 libfreetype-dev libgnutls28-dev
-ADD --keep-git-dir=false ${WINE_REPO}#${WINE_COMMIT} /src/wine
+ADD --keep-git-dir=true ${WINE_REPO}#${WINE_TAG} /src/wine
 COPY patches/wine/ /src/patches/
 WORKDIR /src/wine
-RUN for p in /src/patches/*.patch; do \
+RUN commit=$(git rev-parse HEAD^{commit}) \
+ && { [ "$commit" = "${WINE_COMMIT}" ] || { echo "${WINE_TAG} is $commit, not the pinned ${WINE_COMMIT}" >&2; exit 1; }; } \
+ && rm -rf .git \
+ && for p in /src/patches/*.patch; do \
       echo "applying $(basename "$p")"; \
       git apply --whitespace=nowarn "$p" || { echo "patch $(basename "$p") does not apply to ${WINE_COMMIT}" >&2; exit 1; }; \
     done
