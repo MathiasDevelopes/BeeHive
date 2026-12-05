@@ -11,9 +11,9 @@ use nix::sys::signal::{Signal, killpg};
 use nix::unistd::Pid;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
-use tokio::io::{AsyncBufRead, AsyncBufReadExt, BufReader};
-use tokio::process::{Child, Command};
-use tokio::sync::{Notify, watch};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, ChildStdin, Command};
+use tokio::sync::{Notify, mpsc, watch};
 
 use crate::util::{lock, unix_now};
 
@@ -114,6 +114,11 @@ pub struct Managed {
     state: Mutex<State>,
     wake: Notify,
     running: watch::Sender<bool>,
+    /// A child we talk with (`Managed::talking`): its output lines also go here...
+    lines_out: Option<mpsc::Sender<String>>,
+    /// ...and `send` writes lines to its stdin.
+    input: Mutex<Option<ChildStdin>>,
+    one_send: tokio::sync::Mutex<()>,
 }
 
 /// Longest output line kept; a child that prints without line ends can't grow the hub's memory.
@@ -141,7 +146,37 @@ impl Managed {
             state: Mutex::default(),
             wake: Notify::new(),
             running: watch::channel(false).0,
+            lines_out: None,
+            input: Mutex::default(),
+            one_send: tokio::sync::Mutex::new(()),
         })
+    }
+
+    /// A child spoken to over stdin (`send`) that answers on stdout: its lines arrive on the receiver.
+    pub fn talking(
+        name: &'static str,
+        events: Arc<Events>,
+        max_backoff: Duration,
+    ) -> (Arc<Managed>, mpsc::Receiver<String>) {
+        let (tx, rx) = mpsc::channel(256);
+        let mut managed = Arc::into_inner(Managed::build(name, events, true, max_backoff, None))
+            .expect("a new Managed has one owner");
+        managed.lines_out = Some(tx);
+        (Arc::new(managed), rx)
+    }
+
+    /// One line to a `talking` child's stdin. False when it isn't running or didn't take it.
+    pub async fn send(&self, line: &str) -> bool {
+        let _one_at_a_time = self.one_send.lock().await;
+        let Some(mut input) = lock(&self.input).take() else { return false };
+        let line = format!("{line}\n");
+        let write = input.write_all(line.as_bytes());
+        let sent = matches!(tokio::time::timeout(Duration::from_secs(5), write).await, Ok(Ok(())));
+        let mut slot = lock(&self.input);
+        if sent && slot.is_none() {
+            *slot = Some(input); // unless the child was restarted meanwhile
+        }
+        sent
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -267,7 +302,7 @@ impl Managed {
             cmd.args(args)
                 .env_clear()
                 .envs(&env)
-                .stdin(Stdio::null())
+                .stdin(if self.lines_out.is_some() { Stdio::piped() } else { Stdio::null() })
                 .stdout(writer.try_clone()?)
                 .stderr(writer)
                 .process_group(0) // its own group, so stop() reaches its children
@@ -275,8 +310,9 @@ impl Managed {
             if let Some(dir) = &cwd {
                 cmd.current_dir(dir);
             }
-            let child = cmd.spawn()?;
+            let mut child = cmd.spawn()?;
             drop(cmd); // closes our copies of the pipe's write end, so the pump sees the end
+            *lock(&self.input) = child.stdin.take();
             let output = tokio::net::unix::pipe::Receiver::from_owned_fd(reader.into())?;
             Ok((child, output))
         });
@@ -360,6 +396,9 @@ impl Managed {
     }
 
     fn take_line(&self, text: String) {
+        if let Some(out) = &self.lines_out {
+            let _ = out.try_send(text.clone()); // a reader that fell 256 lines behind loses lines, not memory
+        }
         let halt = self.watch.and_then(|watch| watch(&text));
         let mut s = self.state();
         if halt.is_some() {

@@ -197,6 +197,28 @@ async fn macro_settings_go_to_the_macro_and_its_refusals_come_back() {
 }
 
 #[tokio::test]
+async fn an_account_switches_macro_only_while_the_macro_is_off() {
+    let mut d = Dashboard::new().await;
+    d.first_start().await;
+    assert_eq!(d.post("/api/accounts/main/macro/use", json!({"macro": "revolution"})).await.status, 400);
+    assert_eq!(d.post("/api/accounts/main/macro/use", json!({"macro": "natro"})).await.status, 200);
+    assert_eq!(d.main().macro_kind(), MacroKind::Natro);
+    let body = json!({"key": "FieldName1", "value": "Rose"});
+    assert_eq!(d.post("/api/accounts/main/macro/setting", body).await.status, 200);
+    let settings = d.get("/api/accounts/main/macro/settings").await.json();
+    assert_eq!((settings["macro"].as_str(), settings["locked"].as_bool()), (Some("natro"), Some(false)));
+    assert_eq!(settings["settings"]["FieldName1"], "Rose");
+    let bad = json!({"key": "FieldName1", "value": "Rose\r\nHiveSlot=1"});
+    assert_eq!(d.post("/api/accounts/main/macro/setting", bad).await.status, 400);
+    d.main().state().record.macro_on = true;
+    assert_eq!(d.post("/api/accounts/main/macro/use", json!({"macro": "fuzzy"})).await.status, 409);
+    assert_eq!(d.post("/api/accounts/main/macro/reset", json!({})).await.status, 409);
+    d.main().state().record.macro_on = false;
+    assert_eq!(d.post("/api/accounts/main/macro/reset", json!({})).await.status, 200);
+    assert_eq!(d.get("/api/accounts/main/macro/settings").await.json()["settings"], json!({}));
+}
+
+#[tokio::test]
 async fn stream_pushes_snapshots() {
     let mut d = Dashboard::new().await;
     d.first_start().await;
@@ -306,4 +328,27 @@ fn layout_has_the_hand_built_pages() {
         };
         assert!(present, "{key}");
     }
+}
+
+#[test]
+fn natros_layout_names_settings_natro_has_with_its_defaults() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("web/static/macro/natro.json");
+    let layout: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let all = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let mut ids = std::collections::BTreeSet::new();
+    for category in all(&layout["categories"]) {
+        assert!(category["icon"].as_str().is_some_and(|i| i.starts_with("c-")));
+        for setting in all(&category["pages"]).iter().flat_map(|p| all(&p["groups"])).flat_map(|g| all(&g["settings"])) {
+            let id = setting["id"].as_str().unwrap();
+            assert!(id.chars().all(|c| c.is_ascii_alphanumeric()), "{id}"); // a key nm_config.ini has
+            assert!(ids.insert(id.to_string()), "{id} twice");
+            assert!(["checkbox", "dropdown", "textbox"].contains(&setting["kind"].as_str().unwrap()), "{id}");
+            let default = &setting["default"];
+            assert!(!default.is_null(), "{id} has no default");
+            if setting["kind"] == "dropdown" {
+                assert!(all(&setting["options"]).iter().any(|o| &o["value"] == default), "{id}: default not an option");
+            }
+        }
+    }
+    assert!(ids.contains("FieldName1") && ids.contains("HiveSlot"));
 }
