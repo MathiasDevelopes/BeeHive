@@ -44,6 +44,7 @@ To build the image from this checkout instead of pulling it: `docker compose up 
 * x86-64 Linux with Docker.
 * A GPU (Intel or AMD; NVIDIA: `compose.nvidia.yaml`) is strongly recommended. Without one, Roblox renders on the CPU and takes about 4 cores per account.
 * About 2 GB of memory per account. Natro uses about 200 MB less than Fuzzy, and its Wine takes about 130 MB on disk per account.
+* For Natro, `/data` must allow programs to run from it (a Docker volume does; a bind mount from a `noexec` filesystem does not): Natro loads a DLL from its own folder.
 
 ## Updates
 
