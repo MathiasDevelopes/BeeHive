@@ -219,6 +219,26 @@ async fn an_account_switches_macro_only_while_the_macro_is_off() {
 }
 
 #[tokio::test]
+async fn natro_patterns_are_uploaded_listed_and_offered() {
+    let mut d = Dashboard::new().await;
+    d.first_start().await;
+    let walk = json!({"name": "Zigzag.ahk", "text": "loop reps {\r\n  Walk(4)\r\n}\r\n"});
+    assert_eq!(d.send("POST", "/api/natro/library/patterns", &[], Some(walk.clone())).await.status, 403);
+    assert_eq!(d.post("/api/natro/library/macros", walk.clone()).await.status, 404);
+    assert_eq!(d.post("/api/natro/library/patterns", walk).await.json()["name"], "Zigzag");
+    let bad = json!({"name": "../x.ahk", "text": "Walk(1)"});
+    assert_eq!(d.post("/api/natro/library/patterns", bad).await.status, 400);
+    assert_eq!(d.get("/api/natro/library").await.json()["library"]["patterns"], json!(["Zigzag"]));
+
+    d.post("/api/accounts/main/macro/use", json!({"macro": "natro"})).await;
+    assert_eq!(d.get("/api/accounts/main/macro/settings").await.json()["patterns"], json!(["Zigzag"]));
+
+    let gone = d.send("DELETE", "/api/natro/library/patterns/Zigzag", &[("X-Beehive", "1")], None).await;
+    assert_eq!(gone.status, 200);
+    assert_eq!(d.get("/api/natro/library").await.json()["library"]["patterns"], json!([]));
+}
+
+#[tokio::test]
 async fn stream_pushes_snapshots() {
     let mut d = Dashboard::new().await;
     d.first_start().await;

@@ -10,7 +10,12 @@ use crate::roblox::{Builds, OnNewBuild};
 use crate::testing::fake_program;
 
 fn natro(root: &Path) -> Natro {
-    let paths = NatroPaths { image: root.join("natro"), wine: root.join("wine"), home: root.join("home") };
+    let paths = NatroPaths {
+        image: root.join("natro"),
+        wine: root.join("wine"),
+        home: root.join("home"),
+        library: root.join("library"),
+    };
     let sockets = [
         ("BEEHIVE_CAPTURE_SOCKET", "/run/capture.sock".to_string()),
         ("BEEHIVE_DEVCTL_SOCKET", "/run/devctl.sock".to_string()),
@@ -82,6 +87,11 @@ fn a_setting_lands_in_the_accounts_copy() {
     let settings = n.settings();
     assert_eq!(settings["FieldName1"], "Rose");
     assert_eq!(settings["FieldDriftCheck1"], 0);
+    // the manual planter cycles go to Natro's other settings file
+    n.set("MSlot1Cycle1Planter", &json!("Blue Clay")).unwrap();
+    let manual = fs::read_to_string(n.paths.app().join(MANUAL_PLANTERS)).unwrap();
+    assert_eq!(manual, "MSlot1Cycle1Planter=Blue Clay\r\n");
+    assert_eq!(n.settings()["MSlot1Cycle1Planter"], "Blue Clay");
 }
 
 #[test]
@@ -203,4 +213,49 @@ async fn switching_and_resetting_keep_each_macros_own_folder() {
     assert!(!a.natro.paths.home.exists());
     assert!(fuzzy.exists()); // Fuzzy's settings stay
     assert_eq!(serde_json::to_value(a.record()).unwrap()["macro"], "natro");
+}
+
+#[test]
+fn uploads_are_checked_and_join_natros_own_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (lib, image) = (tmp.path().join("library"), tmp.path().join("image"));
+    for (dir, file) in [("patterns", "Snake.ahk"), ("paths", "gtf-pinetree.ahk")] {
+        fs::create_dir_all(image.join(dir)).unwrap();
+        fs::write(image.join(dir).join(file), "Send 'w'").unwrap();
+    }
+    let walk = "loop reps {\r\n  Walk(4)\r\n}\r\n";
+
+    // a pattern is any sensible name; a path must be one Natro has, saved under Natro's spelling
+    assert_eq!(library::add(&lib, &image, "patterns", "My Pattern.ahk", walk), Ok("My Pattern".into()));
+    assert_eq!(library::add(&lib, &image, "paths", "GTF-PineTree.ahk", walk), Ok("gtf-pinetree".into()));
+    assert!(library::add(&lib, &image, "paths", "gtf-moon.ahk", walk).unwrap_err().contains("no path called"));
+    for bad in ["../evil.ahk", "a/b.ahk", ".ahk", "-x.ahk", &"x".repeat(41)] {
+        assert!(library::add(&lib, &image, "patterns", bad, walk).is_err(), "{bad}");
+    }
+    assert!(library::add(&lib, &image, "patterns", "Old.ahk", "patterns[\"Old\"] := \"\"").is_err());
+    assert!(library::add(&lib, &image, "patterns", "Empty.ahk", " \r\n").is_err());
+    // the same name in other case replaces the file
+    library::add(&lib, &image, "patterns", "my pattern.ahk", walk).unwrap();
+
+    let list = library::list(&lib, &image);
+    assert_eq!(list["patterns"], json!(["my pattern"]));
+    assert_eq!(list["paths"], json!(["gtf-pinetree"]));
+    assert_eq!(list["builtin"]["patterns"], json!(["Snake"]));
+
+    // starting copies them in over Natro's own, and drops the trust list so Natro asks nobody
+    let app = tmp.path().join("app");
+    for dir in ["patterns", "paths", "settings/imported"] {
+        fs::create_dir_all(app.join(dir)).unwrap();
+    }
+    fs::write(app.join("paths/gtf-pinetree.ahk"), "Send 'w'").unwrap();
+    fs::write(app.join("settings/imported/patternHashes.ahk"), "[]").unwrap();
+    library::apply(&lib, &app).unwrap();
+    assert_eq!(fs::read_to_string(app.join("patterns/my pattern.ahk")).unwrap(), walk);
+    assert_eq!(fs::read_to_string(app.join("paths/gtf-pinetree.ahk")).unwrap(), walk);
+    assert!(!app.join("settings/imported/patternHashes.ahk").exists());
+    library::apply(&lib, &app).unwrap(); // and again, with no trust list to drop
+
+    assert!(library::remove(&lib, "patterns", "../library/paths/gtf-pinetree").is_err());
+    library::remove(&lib, "patterns", "my pattern").unwrap();
+    assert_eq!(library::list(&lib, &image)["patterns"], json!([]));
 }

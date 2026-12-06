@@ -405,6 +405,35 @@ async fn a_game_stuck_joining_is_restarted_once() {
 }
 
 #[tokio::test]
+async fn a_join_the_engine_dropped_is_restarted_within_seconds() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = account(tmp.path(), json!({}));
+    a.roblox.configure(&["sleep", "30"], BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]), None);
+    a.roblox.start().await;
+    write_log(&a.profile_dir, crate::cordial::tests::DROPPED_JOIN);
+    a.check_loaded().await;
+    assert!(a.roblox.running()); // too early to read anything into the log
+    a.roblox.set_started_at(Instant::now() - DROP_CHECK_AFTER - Duration::from_secs(1));
+    a.check_loaded().await;
+    assert!(!a.roblox.running());
+    assert!(a.events.kinds().contains(&"roblox.stuck_loading".to_string()));
+}
+
+#[tokio::test]
+async fn a_game_still_loading_early_on_is_left_alone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = account(tmp.path(), json!({}));
+    a.roblox.configure(&["sleep", "30"], BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]), None);
+    a.roblox.start().await;
+    a.roblox.set_started_at(Instant::now() - DROP_CHECK_AFTER - Duration::from_secs(1));
+    write_log(&a.profile_dir, "! Joining game\n");
+    a.check_loaded().await;
+    assert!(a.roblox.running());
+    assert_eq!(a.state().load_checked, None); // and it is looked at again on the next tick
+    a.roblox.stop().await;
+}
+
+#[tokio::test]
 async fn a_loaded_game_is_left_alone() {
     let tmp = tempfile::tempdir().unwrap();
     let a = long_running_game(tmp.path()).await;

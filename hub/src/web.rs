@@ -36,6 +36,7 @@ use crate::auth::{Auth, SESSION_TTL, SetupError};
 use crate::cordial::{self, normalize_join_link};
 use crate::hub::{Hub, is_fresh};
 use crate::macros::MacroKind;
+use crate::natro::library;
 use crate::util::blocking;
 
 pub const SESSION_COOKIE: &str = "bh_session";
@@ -79,6 +80,9 @@ pub fn router(app: App) -> Router {
         .route("/api/accounts/{name}/macro/settings", get(macro_settings))
         .route("/api/accounts/{name}/macro/logs", get(macro_logs))
         .route("/api/accounts/{name}/macro/{action}", post(macro_command))
+        .route("/api/natro/library", get(natro_library))
+        .route("/api/natro/library/{kind}", post(natro_upload))
+        .route("/api/natro/library/{kind}/{name}", delete(natro_remove))
         .fallback(not_found)
         .layer(middleware::from_fn_with_state(app.clone(), security))
         .layer(DefaultBodyLimit::max(1024 * 1024))
@@ -501,8 +505,14 @@ async fn macro_settings(State(app): State<App>, UrlPath(name): UrlPath<String>) 
     if account.macro_kind() == MacroKind::Natro {
         let locked = account.natro.proc.want();
         let natro = account.clone();
-        let settings = blocking(move || natro.natro.settings()).await;
-        return reply(StatusCode::OK, json!({"ok": true, "macro": "natro", "settings": settings, "locked": locked}));
+        let (settings, patterns) = blocking(move || {
+            let library = library::list(&natro.natro.paths.library, &natro.natro.paths.image.join("app"));
+            (natro.natro.settings(), library["patterns"].clone())
+        })
+        .await;
+        // the patterns the user uploaded, which the pattern lists offer beside Natro's own
+        let body = json!({"ok": true, "macro": "natro", "settings": settings, "locked": locked, "patterns": patterns});
+        return reply(StatusCode::OK, body);
     }
     macro_ask(&app, &name, "settings", Value::Null).await
 }
@@ -518,6 +528,45 @@ async fn macro_logs(State(app): State<App>, UrlPath(name): UrlPath<String>) -> R
         return reply(StatusCode::OK, json!({"ok": true, "logs": logs}));
     }
     macro_ask(&app, &name, "logs", json!({"limit": 200})).await
+}
+
+// ---- Natro's patterns and paths, for every account ----
+
+/// Where uploads live, and Natro as the image carries it (for its own file names).
+fn natro_dirs(app: &App) -> (PathBuf, PathBuf) {
+    (app.hub.cfg.data.join("natro"), app.hub.cfg.natro_dir.join("app"))
+}
+
+async fn natro_library(State(app): State<App>) -> Response {
+    let (dir, image) = natro_dirs(&app);
+    let list = blocking(move || library::list(&dir, &image)).await;
+    reply(StatusCode::OK, json!({"ok": true, "library": list}))
+}
+
+/// One `.ahk` file as `{"name": "MyPattern.ahk", "text": "..."}`; Natro takes it in when it next starts.
+async fn natro_upload(State(app): State<App>, UrlPath(kind): UrlPath<String>, body: Bytes) -> Response {
+    let Some(kind) = library::kind(&kind) else {
+        return error(StatusCode::NOT_FOUND, "no such kind");
+    };
+    let body = body_object(&body);
+    let (name, text) =
+        (body["name"].as_str().unwrap_or("").to_string(), body["text"].as_str().unwrap_or("").to_string());
+    let (dir, image) = natro_dirs(&app);
+    match blocking(move || library::add(&dir, &image, kind, &name, &text)).await {
+        Ok(name) => reply(StatusCode::OK, json!({"ok": true, "name": name})),
+        Err(message) => error(StatusCode::BAD_REQUEST, &message),
+    }
+}
+
+async fn natro_remove(State(app): State<App>, UrlPath((kind, name)): UrlPath<(String, String)>) -> Response {
+    let Some(kind) = library::kind(&kind) else {
+        return error(StatusCode::NOT_FOUND, "no such kind");
+    };
+    let (dir, _) = natro_dirs(&app);
+    match blocking(move || library::remove(&dir, kind, &name)).await {
+        Ok(()) => ok(),
+        Err(message) => error(StatusCode::NOT_FOUND, &message),
+    }
 }
 
 async fn macro_ask(app: &App, name: &str, cmd: &str, args: Value) -> Response {

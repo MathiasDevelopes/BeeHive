@@ -18,6 +18,9 @@ gdiplus windowscodecs
 winhttp wininet urlmon iertutil msxml3 mlang jsproxy wbemprox wbemdisp wmiutils
 secur32 schannel crypt32 bcrypt ncrypt rsaenh cryptbase msv1_0 dnsapi
 ws2_32 wsock32 iphlpapi nsi netapi32 netutils mpr
+# WScript.Shell (wshom.ocx, its text streams from scrrun): Natro starts every movement, pattern
+# check and helper window as a child AutoHotkey through Exec; without it the macro can't walk
+wshom.ocx scrrun
 # misc calls AutoHotkey makes; winspool.drv and compstui are imported by Natro's USkin.dll
 winmm msacm32 dbghelp imagehlp setupapi cfgmgr32 winspool.drv compstui
 # the Wine session: setup, services, desktop, drives

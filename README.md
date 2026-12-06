@@ -37,6 +37,7 @@ To build the image from this checkout instead of pulling it: `docker compose up 
 2. Sign in to Roblox on the account's screen. The first time, BeeHive downloads Roblox before the sign-in screen appears.
 3. Under **Macro**, pick Fuzzy Macro or Natro Macro, choose fields and settings, and press **Start macro**. Roblox only runs while the macro is on: starting the macro opens the game, stopping it closes the game.
    One macro plays an account at a time. You can switch while the macro is stopped; each macro keeps its own settings, and **Account → Start over** resets only the one in use. Natro's settings change while it is stopped (it reads them when it starts).
+   Your own Natro patterns and paths (`.ahk`) go under **Macro → Patterns & paths**. They are for every Natro account and join Natro when it next starts. They are code that Natro runs, so only add files from people you trust.
 4. To play on a private server, paste its link (or a roblox.com share link) under **Macro → Server**. A running game moves there; otherwise it opens there next time.
 
 ## Requirements

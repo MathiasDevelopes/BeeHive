@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 14:42:35 +0000
+Subject: [PATCH] wshom: Let Exec's child inherit its standard handles.
+
+STARTF_USESTDHANDLES only hands the pipes to the child when handles are
+inherited. Without it the child gets no stdin, so a program that reads
+its input from Exec's StdIn (AutoHotkey's "*" script) exits at once and
+the parent's StdIn.Write fails with ERROR_NO_DATA.
+---
+ dlls/wshom.ocx/shell.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/dlls/wshom.ocx/shell.c b/dlls/wshom.ocx/shell.c
+index 4056201..5d86182 100644
+--- a/dlls/wshom.ocx/shell.c
++++ b/dlls/wshom.ocx/shell.c
+@@ -418,7 +418,7 @@ static HRESULT WshExec_create(BSTR command, IWshExec **ret)
+ 
+     if (SUCCEEDED(hr))
+     {
+-        if (!CreateProcessW(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL, &si, &object->info))
++        if (!CreateProcessW(NULL, command, NULL, NULL, TRUE, 0, NULL, NULL, &si, &object->info))
+             hr = HRESULT_FROM_WIN32(GetLastError());
+     }
+ 

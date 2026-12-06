@@ -457,3 +457,4 @@ a.brand { color: var(--text); text-decoration: none; }
 /* Natro's settings while it plays: shown, not changeable */
 .plain-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .plain-fieldset:disabled .opt-control { opacity: .55; }
+.notice + .opt-groups { margin-top: 12px; }
