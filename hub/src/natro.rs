@@ -34,9 +34,13 @@ use crate::macros::install;
 use crate::procs::{Events, Managed};
 use crate::util::{blocking, lock};
 
+pub mod library;
+
 /// What survives an image update in the account's copy of Natro.
 const PERSISTENT: [&str; 1] = ["settings"];
 const SETTINGS: &str = "settings/nm_config.ini";
+/// Natro keeps its manual planter cycles in a file of their own.
+const MANUAL_PLANTERS: &str = "settings/manual_planters.ini";
 const LOG: &str = "settings/debug_log.txt";
 /// Written into the prefix once it is set up; a prefix without it is made again.
 const PREFIX_READY: &str = ".beehive-ready";
@@ -65,6 +69,8 @@ pub struct NatroPaths {
     pub wine: PathBuf,
     /// The account's own: `app/` (Natro, with its settings) and `prefix/` (Wine).
     pub home: PathBuf,
+    /// Patterns and paths the user uploaded, for every account (`library.rs`).
+    pub library: PathBuf,
 }
 
 impl NatroPaths {
@@ -211,7 +217,10 @@ impl Natro {
     /// Natro's copy and the account's Wine prefix, made once and after an image update.
     async fn prepare(&self) -> Result<(), String> {
         let (src, app, events) = (self.paths.image.join("app"), self.paths.app(), self.events.clone());
-        blocking(move || install(&src, &app, &PERSISTENT, &events)).await.map_err(|e| format!("copying Natro: {e}"))?;
+        let library = self.paths.library.clone();
+        blocking(move || install(&src, &app, &PERSISTENT, &events).and_then(|()| library::apply(&library, &app)))
+            .await
+            .map_err(|e| format!("copying Natro: {e}"))?;
         let prefix = self.paths.prefix();
         if !prefix.join(PREFIX_READY).exists() {
             self.events.add("macro.setup", json!({"text": "Setting up Wine for Natro (once per account)"}));
@@ -262,9 +271,13 @@ impl Natro {
 
     // ---- settings and log ----
 
-    /// Natro's settings as it reads them: every key of nm_config.ini, numbers as numbers. Blocking.
+    /// Natro's settings as it reads them: every key of nm_config.ini and manual_planters.ini, numbers
+    /// as numbers. Blocking.
     pub fn settings(&self) -> Map<String, Value> {
-        read_ini(&fs::read_to_string(self.paths.app().join(SETTINGS)).unwrap_or_default())
+        let read = |file| read_ini(&fs::read_to_string(self.paths.app().join(file)).unwrap_or_default());
+        let mut settings = read(SETTINGS);
+        settings.extend(read(MANUAL_PLANTERS));
+        settings
     }
 
     /// Change one setting; Natro takes it in when it next starts. Blocking.
@@ -273,7 +286,7 @@ impl Natro {
         if !is_key(key) {
             return Err("Natro has no setting by that name.".into());
         }
-        let path = self.paths.app().join(SETTINGS);
+        let path = self.paths.app().join(file_of(key));
         let text = fs::read_to_string(&path).unwrap_or_default();
         fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
         fs::write(&path, set_ini(&text, key, &value)).map_err(|e| format!("Could not save Natro's settings: {e}"))
@@ -288,6 +301,11 @@ impl Natro {
 /// A Unix path as Wine shows it to Windows programs (Z: is the root).
 pub fn windows_path(path: &Path) -> String {
     format!("Z:{}", path.display().to_string().replace('/', "\\"))
+}
+
+/// The file a setting lives in: the manual planter cycles (`MSlot1Cycle1Planter`) have their own.
+fn file_of(key: &str) -> &'static str {
+    if key.starts_with("MSlot") || key == "MHarvestInterval" { MANUAL_PLANTERS } else { SETTINGS }
 }
 
 /// A setting name as Natro writes them (`FieldName1`, `HiveSlot`).

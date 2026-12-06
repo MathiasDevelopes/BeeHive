@@ -146,9 +146,14 @@ defaults have it, and every change goes through the macro's own checks. The
 item pictures (hotbar, planters, nectars) are Fuzzy's, copied into the image
 at build time.
 
-For Natro, the tab shows `hub/web/static/macro/natro.json`: the settings
-people change most, with the same controls. When the Natro pin moves, check
-its defaults (`nm_importConfig` in `submacros/natro_macro.ahk`) against it.
+For Natro, the tab shows `hub/web/static/macro/natro.json`: every setting a
+person sets in Natro (`settings/nm_config.ini`, and the manual planter cycles in
+`settings/manual_planters.ini`), with the same controls. Left out on purpose:
+Natro's window (theme, position), hotkeys and auto-clicker (BeeHive starts and
+stops it), update channel (updates are off), and what Natro records itself
+(`Last*`, `Total*`, `Session*`, quest progress, planter state). When the Natro
+pin moves, check the keys and defaults (`nm_importConfig` and
+`nm_importManualPlanters` in `submacros/natro_macro.ahk`) against it.
 
 ## Bumping Cordial
 
