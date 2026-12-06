@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 14:49:04 +0000
+Subject: [PATCH] scrrun: Implement ReadAll for pipe streams.
+
+WshExec's StdOut is a pipe stream, and ReadAll on it returned E_NOTIMPL.
+Read until the writer closes the pipe; no output gives an empty string,
+as on Windows, so callers can test the result without catching an error.
+---
+ dlls/scrrun/filesystem.c | 32 ++++++++++++++++++++++++++++++--
+ 1 file changed, 30 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/scrrun/filesystem.c b/dlls/scrrun/filesystem.c
+index c2bb895..82909c2 100644
+--- a/dlls/scrrun/filesystem.c
++++ b/dlls/scrrun/filesystem.c
+@@ -794,9 +794,37 @@ static HRESULT WINAPI pipestream_ReadLine(ITextStream *iface, BSTR *text)
+ 
+ static HRESULT WINAPI pipestream_ReadAll(ITextStream *iface, BSTR *text)
+ {
+-    FIXME("%p, %p.\n", iface, text);
++    struct textstream *stream = impl_from_ITextStream(iface);
++    char buf[256];
++    DWORD read;
++    HRESULT hr;
+ 
+-    return E_NOTIMPL;
++    TRACE("%p, %p.\n", iface, text);
++
++    if (!text)
++        return E_POINTER;
++
++    *text = NULL;
++    if (textstream_check_iomode(stream, IORead))
++        return CTL_E_BADFILEMODE;
++
++    /* A pipe ends when the writer closes it; a short read only means it has nothing more yet. */
++    for (;;)
++    {
++        if (!ReadFile(stream->file, buf, sizeof(buf), &read, NULL))
++        {
++            if (GetLastError() == ERROR_BROKEN_PIPE) break;
++            return create_error(GetLastError());
++        }
++        if (!read) break;
++        if (FAILED(hr = append_read_data(stream, buf, read)))
++            return hr;
++    }
++    stream->eof = TRUE;
++
++    if (!stream->read_buf_size)
++        return (*text = SysAllocStringLen(NULL, 0)) ? S_OK : E_OUTOFMEMORY;
++    return read_from_buffer(stream, stream->read_buf_size, text, 0) ? S_OK : E_OUTOFMEMORY;
+ }
+ 
+ static HRESULT WINAPI pipestream_Write(ITextStream *iface, BSTR text)
