@@ -94,5 +94,3 @@ Prefix setup (once per account, by the hub on the first Start): `wineboot -i`, t
 
 * Per-account prefixes could link `system32`/`syswow64` to a read-only template
   in the image instead of 128 MB copies (to verify that Wine accepts it).
-* The Macro tab shows the Natro settings people change most; the rest keep
-  Natro's defaults.

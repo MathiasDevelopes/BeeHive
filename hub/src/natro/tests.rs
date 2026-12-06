@@ -87,6 +87,11 @@ fn a_setting_lands_in_the_accounts_copy() {
     let settings = n.settings();
     assert_eq!(settings["FieldName1"], "Rose");
     assert_eq!(settings["FieldDriftCheck1"], 0);
+    // the manual planter cycles go to Natro's other settings file
+    n.set("MSlot1Cycle1Planter", &json!("Blue Clay")).unwrap();
+    let manual = fs::read_to_string(n.paths.app().join(MANUAL_PLANTERS)).unwrap();
+    assert_eq!(manual, "MSlot1Cycle1Planter=Blue Clay\r\n");
+    assert_eq!(n.settings()["MSlot1Cycle1Planter"], "Blue Clay");
 }
 
 #[test]

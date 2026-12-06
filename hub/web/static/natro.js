@@ -1,8 +1,8 @@
 // Natro Macro's settings on the Macro tab, with the same controls as Fuzzy's (macro.js).
 //
 // Natro keeps its settings in one file and reads it when it starts, so they change while the macro
-// is stopped. /static/macro/natro.json lists the settings people change most, with Natro's own
-// defaults; every other setting keeps Natro's default. The hub checks each value it writes.
+// is stopped. /static/macro/natro.json lists every setting a person sets in Natro, with Natro's own
+// defaults (not its window, hotkeys, updates or what it records). The hub checks each value it writes.
 // "Patterns & paths" uploads .ahk files for every Natro account; they join Natro when it next starts.
 import { html, useState, useEffect, useCallback, useContext, useRef } from "/static/vendor/preact-htm.js";
 import { MACROS, api, accountPath, Toasts, Icon, remember } from "/static/lib.js";
@@ -86,7 +86,7 @@ export function NatroSettings({ a }) {
             ? (hits.length ? groupsOf(hits.slice(0, 30)) : html`<div class="empty">No setting matches “${query.trim()}”.</div>`)
             : groupsOf(category.pages.flatMap((p) => p.groups))}</div>
         </fieldset>
-        ${!q && html`<p class="muted">These are the settings people change most. The others keep Natro's defaults.</p>`}`}
+        ${!q && html`<p class="muted">Every Natro setting is here, except its window, hotkeys and updates, which BeeHive handles.</p>`}`}
       </div>
     </div>`;
 }
