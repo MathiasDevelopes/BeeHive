@@ -63,7 +63,7 @@ Windows separates the files with `;`. Leave out `RENDER_GID`, `--device /dev/dri
 * Give WSL 2 enough room: it gets half the PC's memory by default. Set `memory=` and `processors=` in `%UserProfile%\.wslconfig`, then `wsl --shutdown` and restart Docker Desktop.
 * Keep `/data` on the Docker volume, as the examples do. A bind mount from a Windows folder (`C:\...`) is slow, and Natro may not be allowed to load its DLL from it.
 
-How: WSL 2 has no Linux GPU driver. It offers the card through DirectX (`/dev/dxg`) and its own libraries in `/usr/lib/wsl`, which `compose.wsl.yaml` passes in. Roblox then draws with OpenGL ES, and Mesa's DirectX driver runs that on the card. The desktop around the game, and copying each frame back from the card, stay on the CPU, so expect more CPU use than on Linux with the same card, but far less than without a GPU. If Mesa can't reach the card, the game quietly draws on the CPU instead, so check the CPU use if it seems slow.
+How: WSL 2 has no Linux GPU driver. It offers the card through DirectX (`/dev/dxg`) and its own libraries in `/usr/lib/wsl`, which `compose.wsl.yaml` passes in. Roblox then draws with OpenGL ES, and Mesa's DirectX driver runs that on the card. The desktop around the game, and copying each frame back from the card, stay on the CPU, so expect more CPU use than on Linux with the same card, but far less than without a GPU. BeeHive asks Mesa for that driver by name, because left to choose, Mesa picks its CPU renderer and the game takes every core. If the driver can't start, BeeHive moves the game to the CPU and the account's **Overview** says so.
 
 ## Updates
 
