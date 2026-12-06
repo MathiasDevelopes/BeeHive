@@ -234,15 +234,21 @@ impl Natro {
             self.wine(&self.paths.wine_bin("wineserver"), &["-w"], Duration::from_secs(60)).await?;
             fs::write(prefix.join(PREFIX_READY), "").map_err(|e| e.to_string())?;
         }
-        // the bridge under both its names, linked so an image update brings the new one
+        // The bridge under both its names, copied at every start so an image update brings the new
+        // one. Not linked: Wine names a process after the file a link points to, and Natro looks for
+        // its game window by the process name RobloxPlayerBeta.exe.
         let dir = prefix.join("drive_c/beehive");
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let bridge = self.paths.image.join("bin/beehive-natro.exe");
-        for name in ["beehive-natro.exe", "RobloxPlayerBeta.exe"] {
-            let _ = fs::remove_file(dir.join(name));
-            std::os::unix::fs::symlink(&bridge, dir.join(name)).map_err(|e| e.to_string())?;
-        }
-        Ok(())
+        blocking(move || {
+            fs::create_dir_all(&dir)?;
+            for name in ["beehive-natro.exe", "RobloxPlayerBeta.exe"] {
+                let _ = fs::remove_file(dir.join(name)); // an old link, or last start's copy
+                fs::copy(&bridge, dir.join(name))?;
+            }
+            Ok::<(), std::io::Error>(())
+        })
+        .await
+        .map_err(|e| format!("copying Natro's bridge: {e}"))
     }
 
     /// Run one Wine program for this account and wait for it.
