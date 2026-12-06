@@ -63,6 +63,8 @@ const MACRO_OPENS: Duration = Duration::from_secs(60);
 const START_EVERY: Duration = Duration::from_secs(30);
 /// A game that has not loaded this long after Roblox started is restarted (`check_loaded`).
 pub const LOAD_TIME: Duration = Duration::from_secs(90);
+/// From this long after Roblox started, its log is read for a join the engine dropped (`check_loaded`).
+const DROP_CHECK_AFTER: Duration = Duration::from_secs(10);
 /// At most this long after Roblox starts, the pointer hovers over the game (`hover_while_loading`)...
 const HOVER_FOR: Duration = Duration::from_secs(180);
 /// ...and until this long after Cordial reports the join (it reports it as the join starts).
@@ -822,22 +824,31 @@ impl Account {
         }
     }
 
-    /// Restart a game that never finished loading, once per start.
+    /// Restart a game that will never finish loading, once per start.
     ///
     /// On some cold starts the engine joins the server from its home screen before Cordial has started
     /// its app shell; starting the shell then tears that join down halfway, and the client waits on
-    /// "Joining server" forever (the engine logs `isDeeplinkToGame:false` and "Forcing finalize
-    /// experience coordinator"). A second start does not race the same way: Restart game always got in.
+    /// "Joining server" forever (see `cordial::Load::Dropped`). A second start does not race the same
+    /// way: Restart game always got in. The engine's log shows the dropped join within seconds; a game
+    /// that is simply not loaded after `LOAD_TIME` is restarted too.
     pub(crate) async fn check_loaded(&self) {
         let Some(started) = self.roblox.started_at() else { return };
-        if !self.roblox.running() || self.state().load_checked == Some(started) || started.elapsed() < LOAD_TIME {
+        if !self.roblox.running() || self.state().load_checked == Some(started) || started.elapsed() < DROP_CHECK_AFTER
+        {
             return;
         }
-        self.state().load_checked = Some(started);
         let since = SystemTime::now() - started.elapsed();
         let profile = self.profile_dir.clone();
-        if blocking(move || cordial::game_loaded(&profile, since)).await == Some(false) {
-            self.events.add("roblox.stuck_loading", json!({"seconds": LOAD_TIME.as_secs()}));
+        let load = blocking(move || cordial::game_load(&profile, since)).await;
+        let timed_out = started.elapsed() >= LOAD_TIME;
+        let restart = load == cordial::Load::Dropped || (timed_out && load == cordial::Load::Loading);
+        if load == cordial::Load::Loaded || restart || timed_out {
+            self.state().load_checked = Some(started); // decided for this start
+        }
+        if restart {
+            let reason = if load == cordial::Load::Dropped { "dropped_join" } else { "timeout" };
+            let seconds = started.elapsed().as_secs();
+            self.events.add("roblox.stuck_loading", json!({"reason": reason, "seconds": seconds}));
             self.roblox.stop().await; // the next tick starts it again, on the same link
         }
     }
