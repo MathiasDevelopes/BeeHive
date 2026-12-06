@@ -42,10 +42,28 @@ To build the image from this checkout instead of pulling it: `docker compose up 
 
 ## Requirements
 
-* x86-64 Linux with Docker.
-* A GPU (Intel or AMD; NVIDIA: `compose.nvidia.yaml`) is strongly recommended. Without one, Roblox renders on the CPU and takes about 4 cores per account.
+* x86-64 Linux with Docker, or Docker Desktop on Windows (see below).
+* A GPU (Intel or AMD; NVIDIA: `compose.nvidia.yaml`; Windows: `compose.wsl.yaml`) is strongly recommended. Without one, Roblox renders on the CPU and takes about 4 cores per account.
 * About 2 GB of memory per account. Natro uses about 200 MB less than Fuzzy, and its Wine takes about 130 MB on disk per account.
 * For Natro, `/data` must allow programs to run from it (a Docker volume does; a bind mount from a `noexec` filesystem does not): Natro loads a DLL from its own folder.
+
+### Windows (Docker Desktop)
+
+BeeHive runs in Docker Desktop with the WSL 2 backend, and can draw the game on the GPU there too, for NVIDIA, AMD and Intel cards alike. In `.env`:
+
+```bash
+COMPOSE_FILE=compose.yaml;compose.wsl.yaml
+```
+
+Windows separates the files with `;`. Leave out `RENDER_GID`, `--device /dev/dri` and `--group-add`: they are for Linux.
+
+* The Windows side needs a current GPU driver and `wsl --update`. Nothing goes inside WSL.
+* On a laptop with two GPUs, add `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA` (or `AMD`, `Intel`) to `.env` to pick the card.
+* When the card and WSL's libraries reach BeeHive, `docker compose logs beehive` says `graphics: the GPU through DirectX (Windows)`, and each account's **Overview** shows Graphics: GPU (DirectX, Windows). If it says the libraries are missing, `compose.wsl.yaml` is not in `COMPOSE_FILE`.
+* Give WSL 2 enough room: it gets half the PC's memory by default. Set `memory=` and `processors=` in `%UserProfile%\.wslconfig`, then `wsl --shutdown` and restart Docker Desktop.
+* Keep `/data` on the Docker volume, as the examples do. A bind mount from a Windows folder (`C:\...`) is slow, and Natro may not be allowed to load its DLL from it.
+
+How: WSL 2 has no Linux GPU driver. It offers the card through DirectX (`/dev/dxg`) and its own libraries in `/usr/lib/wsl`, which `compose.wsl.yaml` passes in. Roblox then draws with OpenGL ES, and Mesa's DirectX driver runs that on the card. The desktop around the game, and copying each frame back from the card, stay on the CPU, so expect more CPU use than on Linux with the same card, but far less than without a GPU. If Mesa can't reach the card, the game quietly draws on the CPU instead, so check the CPU use if it seems slow.
 
 ## Updates
 
@@ -82,6 +100,7 @@ Not yet tested against a live Roblox session:
 * Reading the screen through `beehive-capture` on a GPU desktop (tested on a CPU desktop only).
 * Moving a running game to another server with a link (without a restart). If the game doesn't move within 90 seconds, BeeHive restarts it on the new server.
 * Rolling back when a Roblox update breaks Cordial.
+* Docker Desktop on Windows, and the game on its GPU through DirectX. Built from Mesa's source and WSL's and Docker's documentation; the hub's side is unit tested, but no Windows PC has run it yet.
 * Natro Macro playing a whole session: its pictures match the live game (checked on a screenshot from a live account), and its input, screen reads, start, pause, stop and rejoins work against stand-ins, but not yet its gathering, movement timing and CPU use in a real game.
 
 ## Development

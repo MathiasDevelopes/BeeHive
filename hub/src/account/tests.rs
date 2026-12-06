@@ -115,14 +115,40 @@ fn desktop_uses_the_gpu_only_when_there_is_one() {
 }
 
 #[test]
+fn on_windows_the_game_draws_through_directx_when_wsl_libraries_are_there() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = account(tmp.path(), json!({}));
+    assert_eq!(graphics(&a.cfg, false), "cpu");
+    assert!(!a.roblox_env(true).contains_key("LD_LIBRARY_PATH"));
+    fs::write(tmp.path().join("dxg"), "").unwrap();
+    assert_eq!(graphics(&a.cfg, false), "cpu"); // the device alone: Mesa cannot reach it
+    let libs = tmp.path().join("wsl/lib");
+    fs::create_dir_all(&libs).unwrap();
+    fs::write(libs.join("libdxcore.so"), "").unwrap();
+    fs::write(libs.join("libd3d12.so"), "").unwrap();
+    assert_eq!(graphics(&a.cfg, false), "directx");
+    assert_eq!(a.roblox_env(true)["LD_LIBRARY_PATH"], libs.display().to_string());
+    assert_eq!(a.roblox_env(false)["LD_LIBRARY_PATH"], libs.display().to_string()); // sign-in too
+    assert_eq!(a.desktop_env(None)["WLR_RENDERER"], "pixman"); // the desktop itself stays on the CPU
+    assert!(!a.desktop_env(None).contains_key("LD_LIBRARY_PATH"));
+    // a render node, when there is one, wins
+    fs::create_dir_all(tmp.path().join("dri")).unwrap();
+    fs::write(tmp.path().join("dri/renderD128"), "").unwrap();
+    assert_eq!(graphics(&a.cfg, false), "gpu");
+    assert!(!a.roblox_env(true).contains_key("LD_LIBRARY_PATH"));
+}
+
+#[test]
 fn gpu_driver_settings_reach_the_desktop_and_the_game() {
     let tmp = tempfile::tempdir().unwrap();
     let mut cfg = Config::for_tests(tmp.path());
     cfg.child_env.insert("GBM_BACKEND".into(), "nvidia-drm".into());
+    cfg.child_env.insert("MESA_D3D12_DEFAULT_ADAPTER_NAME".into(), "NVIDIA".into());
     cfg.child_env.insert("SOMETHING_ELSE".into(), "x".into());
     let a = account_with(cfg, json!({}));
     assert_eq!(a.desktop_env(None)["GBM_BACKEND"], "nvidia-drm");
     assert_eq!(a.roblox_env(true)["GBM_BACKEND"], "nvidia-drm");
+    assert_eq!(a.roblox_env(true)["MESA_D3D12_DEFAULT_ADAPTER_NAME"], "NVIDIA");
     assert!(!a.roblox_env(true).contains_key("SOMETHING_ELSE")); // only what the tools need
 }
 
