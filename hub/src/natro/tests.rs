@@ -174,7 +174,9 @@ async fn natro_opens_the_game_through_the_hub_and_its_wine_ends_with_it() {
     a.natro.start().await;
     let home = a.natro.paths.home.clone();
     assert!(home.join("prefix").join(PREFIX_READY).exists());
-    assert!(home.join("prefix/drive_c/beehive/RobloxPlayerBeta.exe").is_symlink());
+    // a copy, not a link: Wine would name the process after the link's target
+    let game = home.join("prefix/drive_c/beehive/RobloxPlayerBeta.exe");
+    assert!(game.is_file() && !game.is_symlink());
     assert!(home.join("app/submacros/natro_macro.ahk").exists());
     until("Natro's window", || a.macro_run_state() == Some("stopped")).await;
 
