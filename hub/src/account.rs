@@ -203,6 +203,27 @@ pub fn render_node(dir: &Path) -> Option<String> {
     nodes.iter().find(usable).map(|p| p.display().to_string())
 }
 
+/// Windows (WSL 2) has no render node: the GPU is `/dev/dxg`, DirectX. Mesa can draw the
+/// game's OpenGL ES on it (its d3d12 driver) once it finds WSL's libdxcore and libd3d12.
+pub fn directx(device: &Path, libs: &Path) -> bool {
+    let usable = nix::unistd::access(device, nix::unistd::AccessFlags::R_OK | nix::unistd::AccessFlags::W_OK).is_ok();
+    usable && ["libdxcore.so", "libd3d12.so"].iter().all(|lib| libs.join(lib).exists())
+}
+
+/// What draws the game: `gpu` (a render node), `directx` (Windows), `cpu`, or
+/// `cpu_fallback` (a render node that could not start the desktop).
+pub fn graphics(cfg: &Config, gpu_failed: bool) -> &'static str {
+    if gpu_failed {
+        "cpu_fallback"
+    } else if render_node(&cfg.render_nodes).is_some() {
+        "gpu"
+    } else if directx(&cfg.directx_device, &cfg.directx_libs) {
+        "directx"
+    } else {
+        "cpu"
+    }
+}
+
 /// grim's raw frame (PPM) as a JPEG. Blocking.
 pub fn ppm_to_jpeg(data: &[u8]) -> Result<Vec<u8>, image::ImageError> {
     let frame = image::load_from_memory_with_format(data, image::ImageFormat::Pnm)?.to_rgb8();
@@ -365,7 +386,7 @@ impl Account {
     // ---- environment ----
 
     pub(crate) fn base_env(&self) -> BTreeMap<String, String> {
-        const KEEP: [&str; 17] = [
+        const KEEP: [&str; 18] = [
             "LANG",
             "TZ",
             "HOME",
@@ -384,6 +405,8 @@ impl Account {
             "__EGL_VENDOR_LIBRARY_DIRS",
             "__GLX_VENDOR_LIBRARY_NAME",
             "VK_ADD_DRIVER_FILES",
+            // Windows with two GPUs: which one DirectX draws on (part of its name, e.g. NVIDIA)
+            "MESA_D3D12_DEFAULT_ADAPTER_NAME",
         ];
         let mut env: BTreeMap<String, String> =
             KEEP.iter().filter_map(|k| self.cfg.child_env.get(*k).map(|v| (k.to_string(), v.clone()))).collect();
@@ -431,6 +454,12 @@ impl Account {
         set("PULSE_SERVER", format!("unix:{}", self.run_dir.join("pulse.sock").display()));
         if self.cfg.graphics_backend != "auto" {
             set("CORDIAL_GRAPHICS", self.cfg.graphics_backend.clone());
+        }
+        let gpu_failed = self.state().gpu_failed;
+        if graphics(&self.cfg, gpu_failed) == "directx" {
+            // Windows: the desktop has no GPU, so Cordial picks OpenGL ES, and Mesa draws it
+            // through DirectX when it can load WSL's libraries. Without them it uses the CPU.
+            set("LD_LIBRARY_PATH", self.cfg.directx_libs.display().to_string());
         }
         if playing {
             // the game fills the desktop with no title bar, so screen and game coordinates are the same
@@ -1155,13 +1184,7 @@ impl Account {
             .filter_map(|(name, p)| p.pid().map(|pid| (name.to_string(), stats.process(pid))))
             .collect();
         let s = self.state(); // last: everything above locks it too
-        let graphics = if s.gpu_failed {
-            "cpu_fallback"
-        } else if render_node(&self.cfg.render_nodes).is_some() {
-            "gpu"
-        } else {
-            "cpu"
-        };
+        let graphics = graphics(&self.cfg, s.gpu_failed);
         json!({
             "name": self.name,
             "phase": s.phase,

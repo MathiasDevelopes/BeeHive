@@ -46,6 +46,10 @@ pub struct Config {
     pub child_env: BTreeMap<String, String>,
     /// Where the GPU's render nodes are (`renderD*`).
     pub render_nodes: PathBuf,
+    /// Windows (WSL 2): the GPU as DirectX offers it, and WSL's libraries that talk to it
+    /// (compose.wsl.yaml passes both in).
+    pub directx_device: PathBuf,
+    pub directx_libs: PathBuf,
 }
 
 impl Config {
@@ -111,6 +115,8 @@ impl Config {
             path: var("PATH", "/usr/local/bin:/usr/bin:/bin"),
             child_env: inheritable(env::vars()),
             render_nodes: "/dev/dri".into(),
+            directx_device: "/dev/dxg".into(),
+            directx_libs: "/usr/lib/wsl/lib".into(),
         })
     }
 
@@ -141,6 +147,8 @@ impl Config {
             path: format!("{}:/usr/bin:/bin", root.join("bin").display()),
             child_env: BTreeMap::new(),
             render_nodes: root.join("dri"),
+            directx_device: root.join("dxg"),
+            directx_libs: root.join("wsl/lib"),
         }
     }
 }

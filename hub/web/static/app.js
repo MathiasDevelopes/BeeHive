@@ -358,7 +358,7 @@ function Overview({ a, roblox }) {
     ["Roblox user", g.user_id ?? "—"],
     ["Roblox version", g.engine_version || a.roblox?.pinned || roblox?.version || "—"],
     ["Roblox restarts", a.roblox?.restarts ?? 0],
-    ["Graphics", { gpu: "GPU", cpu: "CPU", cpu_fallback: "CPU (the GPU did not start; see Events)" }[a.graphics] || "—"],
+    ["Graphics", { gpu: "GPU", directx: "GPU (DirectX, Windows)", cpu: "CPU", cpu_fallback: "CPU (the GPU did not start; see Events)" }[a.graphics] || "—"],
   ];
   const r = a.resources || {};
   const line = (name, x) => x && html`<tr><td>${name}</td><td>${fmtCores(x.cpu_cores_used)}</td><td>${fmtBytes(x.rss_bytes)}</td></tr>`;

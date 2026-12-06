@@ -13,7 +13,9 @@ browser ──:8080──▶ hub (hub/beehive)
                     ├ roblox.rs   runs beehive-fetch: Roblox build store shared by all accounts
                     └ account.rs  one per account (cordial.rs, fuzzy.rs, natro.rs, ipc.rs):
                          desktop  sway, headless (GPU render node when /dev/dri is passed in)
-                         roblox   Cordial: the launcher (sign-in) or --play (in the game)
+                         roblox   Cordial: the launcher (sign-in) or --play (in the game);
+                                  on Windows (/dev/dxg + /usr/lib/wsl) its OpenGL ES goes to the
+                                  GPU through Mesa's d3d12 driver, the desktop stays on pixman
                          macro    one of (macros.rs), chosen per account while the macro is off:
                                   Fuzzy Macro, headless: macro.sock (hub → macro), hub.sock (macro → hub)
                                   Natro Macro in our Wine: beehive-natro.exe's stdin and stdout

@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use beehive_hub::account;
 use beehive_hub::auth::Auth;
 use beehive_hub::config::Config;
 use beehive_hub::hub::Hub;
@@ -44,6 +45,7 @@ async fn run(cfg: Arc<Config>) -> std::io::Result<()> {
     hub.start().await?;
     let listener = tokio::net::TcpListener::bind((cfg.listen_host.as_str(), cfg.listen_port)).await?;
     tracing::info!("BeeHive is up on port {} with {} account(s)", cfg.listen_port, hub.accounts().len());
+    log_graphics(&cfg);
 
     let mut term = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
@@ -59,6 +61,19 @@ async fn run(cfg: Arc<Config>) -> std::io::Result<()> {
         .await?;
     hub.shutdown().await;
     Ok(())
+}
+
+/// Say once what will draw the games, and what to do when a Windows GPU is half passed in.
+fn log_graphics(cfg: &Config) {
+    match account::graphics(cfg, false) {
+        "gpu" => tracing::info!("graphics: the GPU"),
+        "directx" => tracing::info!("graphics: the GPU through DirectX (Windows)"),
+        _ if cfg.directx_device.exists() => tracing::warn!(
+            "graphics: the CPU. The Windows GPU is passed in, but not WSL's libraries: \
+             add compose.wsl.yaml (it mounts /usr/lib/wsl), see the README"
+        ),
+        _ => tracing::info!("graphics: the CPU (no GPU passed in; see the README)"),
+    }
 }
 
 /// Exit 0 when the dashboard answers /healthz on this machine.
