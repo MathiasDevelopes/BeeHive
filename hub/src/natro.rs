@@ -34,6 +34,8 @@ use crate::macros::install;
 use crate::procs::{Events, Managed};
 use crate::util::{blocking, lock};
 
+pub mod library;
+
 /// What survives an image update in the account's copy of Natro.
 const PERSISTENT: [&str; 1] = ["settings"];
 const SETTINGS: &str = "settings/nm_config.ini";
@@ -65,6 +67,8 @@ pub struct NatroPaths {
     pub wine: PathBuf,
     /// The account's own: `app/` (Natro, with its settings) and `prefix/` (Wine).
     pub home: PathBuf,
+    /// Patterns and paths the user uploaded, for every account (`library.rs`).
+    pub library: PathBuf,
 }
 
 impl NatroPaths {
@@ -211,7 +215,10 @@ impl Natro {
     /// Natro's copy and the account's Wine prefix, made once and after an image update.
     async fn prepare(&self) -> Result<(), String> {
         let (src, app, events) = (self.paths.image.join("app"), self.paths.app(), self.events.clone());
-        blocking(move || install(&src, &app, &PERSISTENT, &events)).await.map_err(|e| format!("copying Natro: {e}"))?;
+        let library = self.paths.library.clone();
+        blocking(move || install(&src, &app, &PERSISTENT, &events).and_then(|()| library::apply(&library, &app)))
+            .await
+            .map_err(|e| format!("copying Natro: {e}"))?;
         let prefix = self.paths.prefix();
         if !prefix.join(PREFIX_READY).exists() {
             self.events.add("macro.setup", json!({"text": "Setting up Wine for Natro (once per account)"}));

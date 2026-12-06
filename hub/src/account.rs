@@ -247,6 +247,7 @@ impl Account {
                 image: cfg.natro_dir.clone(),
                 wine: cfg.wine_dir.clone(),
                 home: cfg.data.join("accounts").join(&record.name).join("natro"),
+                library: cfg.data.join("natro"),
             },
             {
                 let mut inherited = cfg.child_env.clone();

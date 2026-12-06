@@ -33,6 +33,8 @@ sees and drives the game exactly as Fuzzy does, with no new service.
 |---|---|---|
 | Screen reads from beehive-capture, SendInput to Cordial, screen size = game size. Off unless `BEEHIVE_CAPTURE_SOCKET` / `BEEHIVE_DEVCTL_SOCKET` / `BEEHIVE_RESOLUTION` are set | `patches/wine/0001` (`dlls/win32u/beehive.c` + 4 hooks) | ~300 lines |
 | `GetDurationFormatEx`, missing in Wine; Natro formats every timer with it and stops without it | `patches/wine/0002` (kernelbase) | ~90 lines, upstreamable |
+| `WScript.Shell`'s `Exec`: the child gets its pipes, and `StdOut.ReadAll` works. Natro runs every walk (gathering, paths), its pattern check and its helper windows as a child AutoHotkey fed through `Exec` | `patches/wine/0003` (wshom), `0004` (scrrun) | 1 + ~30 lines, upstreamable |
+| Patterns and paths uploaded in the dashboard, for every account: copied into the account's Natro at each start; Natro's trust list is dropped so it asks nobody | `hub/src/natro/library.rs`, `/data/natro/{patterns,paths}` | |
 | No release check at start (BeeHive never runs downloaded code) | `patches/natro/0001` | 3 lines |
 | The fake game window and the hub's end | `docker/natro/beehive-natro.c` (one PE, two names) | ~250 lines |
 | Status line and run state to the hub | `patches/natro/0002` (`nm_BeeHive`) | ~20 lines |
