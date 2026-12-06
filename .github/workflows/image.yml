@@ -39,12 +39,13 @@ jobs:
     steps:
       # A private repository's runner has 14 GB of free disk, and the image build (Wine from source,
       # the image itself, the exported cache) needs more: the runner then stops answering. Drop the
-      # preinstalled SDKs we never use (~25 GB).
+      # preinstalled SDKs we never use (~19 GB). Deleting hundreds of thousands of small files takes
+      # one to two minutes, so it runs in the background, alongside checkout and the first minutes of
+      # the build (downloads and compiling), which need little disk. The runner keeps it running.
       - name: free disk
         run: |
           df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
-          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost > /dev/null 2>&1 &
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/metadata-action@v5
