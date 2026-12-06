@@ -41,10 +41,23 @@ To build the image from this checkout instead of pulling it: `docker compose up 
 
 ## Requirements
 
-* x86-64 Linux with Docker.
+* x86-64 Linux with Docker. Docker Desktop on Windows works without the GPU (see below).
 * A GPU (Intel or AMD; NVIDIA: `compose.nvidia.yaml`) is strongly recommended. Without one, Roblox renders on the CPU and takes about 4 cores per account.
 * About 2 GB of memory per account. Natro uses about 200 MB less than Fuzzy, and its Wine takes about 130 MB on disk per account.
 * For Natro, `/data` must allow programs to run from it (a Docker volume does; a bind mount from a `noexec` filesystem does not): Natro loads a DLL from its own folder.
+
+### Windows (Docker Desktop)
+
+BeeHive runs in Docker Desktop with the WSL 2 backend, but **on the CPU only**, whatever the graphics card. For the GPU, run it on Linux (a second disk or dual boot is enough).
+
+Why: BeeHive draws each account's screen on a Linux GPU driver (`/dev/dri`: Mesa for Intel and AMD, NVIDIA's Linux driver with Vulkan). WSL 2 has none of these. It passes the card through DirectX (`/dev/dxg`), and Docker Desktop's `--gpus` support is for NVIDIA compute (CUDA), not graphics. Mesa can draw OpenGL on top of DirectX, but BeeHive doesn't use that path, and it is untested with Roblox.
+
+To run it anyway:
+
+* Start it with `docker compose up -d` and leave out `COMPOSE_FILE`, `RENDER_GID`, `--device /dev/dri` and `--group-add`: they are Linux-only.
+* Give WSL 2 enough room. It gets half the PC's memory by default and Roblox takes about 4 cores per account on the CPU. Set `memory=` and `processors=` in `%UserProfile%\.wslconfig`, then `wsl --shutdown` and restart Docker Desktop.
+* Keep `/data` on the Docker volume, as the examples do. A bind mount from a Windows folder (`C:\...`) is slow, and Natro may not be allowed to load its DLL from it.
+* The dashboard is at http://127.0.0.1:8080 in a Windows browser, as on Linux.
 
 ## Updates
 
@@ -81,6 +94,7 @@ Not yet tested against a live Roblox session:
 * Reading the screen through `beehive-capture` on a GPU desktop (tested on a CPU desktop only).
 * Moving a running game to another server with a link (without a restart). If the game doesn't move within 90 seconds, BeeHive restarts it on the new server.
 * Rolling back when a Roblox update breaks Cordial.
+* Docker Desktop on Windows (CPU only); the reasons the GPU doesn't reach it are from WSL 2's and Docker's documentation, not a test.
 * Natro Macro playing a whole session: its pictures match the live game (checked on a screenshot from a live account), and its input, screen reads, start, pause, stop and rejoins work against stand-ins, but not yet its gathering, movement timing and CPU use in a real game.
 
 ## Development
