@@ -74,6 +74,8 @@ const HOVER_FOR: Duration = Duration::from_secs(180);
 const HOVER_AFTER_JOIN: Duration = Duration::from_secs(30);
 /// What sway prints when the GPU it was given can't draw.
 const NO_RENDERER: &str = "Failed to create renderer";
+/// What Mesa's EGL prints when the driver it was told to use (on Windows: d3d12) can't start.
+const NO_DIRECTX: &str = "failed to create dri2 screen";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -462,6 +464,7 @@ impl Account {
         if phase == Phase::Stopped || !self.ensure_desktop().await {
             return;
         }
+        self.check_directx().await;
         if phase == Phase::SignIn {
             self.ensure_roblox(false).await;
         }
@@ -496,6 +499,20 @@ impl Account {
             for proc in [&self.vnc, &self.audio, &self.capture, &self.seat, &self.desktop] {
                 proc.stop().await;
             }
+        }
+    }
+
+    /// On Windows, a game whose DirectX driver can't start is restarted on the CPU.
+    pub(crate) async fn check_directx(&self) {
+        let gpu_failed = self.state().gpu_failed;
+        if graphics(&self.cfg, gpu_failed) != "directx" || !self.roblox.any_line(NO_DIRECTX) {
+            return;
+        }
+        self.state().gpu_failed = true;
+        tracing::warn!("{}: the GPU could not draw the game through DirectX; using the CPU", self.name);
+        self.events.add("roblox.gpu_failed", json!({"text": self.roblox.last_lines(15).join("\n")}));
+        if self.roblox.want() {
+            self.roblox.stop().await; // started again, on the CPU, by this reconcile or the next
         }
     }
 
