@@ -71,6 +71,8 @@ const HOVER_FOR: Duration = Duration::from_secs(180);
 const HOVER_AFTER_JOIN: Duration = Duration::from_secs(30);
 /// What sway prints when the GPU it was given can't draw.
 const NO_RENDERER: &str = "Failed to create renderer";
+/// What Mesa's EGL prints when the driver it was told to use (on Windows: d3d12) can't start.
+const NO_DIRECTX: &str = "failed to create dri2 screen";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -461,8 +463,11 @@ impl Account {
         let gpu_failed = self.state().gpu_failed;
         if graphics(&self.cfg, gpu_failed) == "directx" {
             // Windows: the desktop has no GPU, so Cordial picks OpenGL ES, and Mesa draws it
-            // through DirectX when it can load WSL's libraries. Without them it uses the CPU.
+            // through DirectX (its d3d12 driver) with WSL's libraries. Mesa only tries d3d12 when
+            // asked by name: left to choose, it takes llvmpipe and the game eats every CPU core.
+            // Asked by name it has no fallback, so `check_directx` moves the game to the CPU if d3d12 fails.
             set("LD_LIBRARY_PATH", self.cfg.directx_libs.display().to_string());
+            set("GALLIUM_DRIVER", "d3d12".into());
         }
         if playing {
             // the game fills the desktop with no title bar, so screen and game coordinates are the same
@@ -594,6 +599,7 @@ impl Account {
         if phase == Phase::Stopped || !self.ensure_desktop().await {
             return;
         }
+        self.check_directx().await;
         if phase == Phase::SignIn {
             self.ensure_roblox(false).await;
         }
@@ -659,6 +665,20 @@ impl Account {
             return true;
         }
         false
+    }
+
+    /// On Windows, a game whose DirectX driver can't start is restarted on the CPU.
+    pub(crate) async fn check_directx(&self) {
+        let gpu_failed = self.state().gpu_failed;
+        if graphics(&self.cfg, gpu_failed) != "directx" || !self.roblox.any_line(NO_DIRECTX) {
+            return;
+        }
+        self.state().gpu_failed = true;
+        tracing::warn!("{}: the GPU could not draw the game through DirectX; using the CPU", self.name);
+        self.events.add("roblox.gpu_failed", json!({"text": self.roblox.last_lines(15).join("\n")}));
+        if self.roblox.want() {
+            self.roblox.stop().await; // started again, on the CPU, by this reconcile or the next
+        }
     }
 
     /// Until the desktop's socket appears, or the desktop says its GPU can't draw.

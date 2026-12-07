@@ -128,6 +128,7 @@ fn on_windows_the_game_draws_through_directx_when_wsl_libraries_are_there() {
     fs::write(libs.join("libd3d12.so"), "").unwrap();
     assert_eq!(graphics(&a.cfg, false), "directx");
     assert_eq!(a.roblox_env(true)["LD_LIBRARY_PATH"], libs.display().to_string());
+    assert_eq!(a.roblox_env(true)["GALLIUM_DRIVER"], "d3d12"); // else Mesa picks llvmpipe, the CPU
     assert_eq!(a.roblox_env(false)["LD_LIBRARY_PATH"], libs.display().to_string()); // sign-in too
     assert_eq!(a.desktop_env(None)["WLR_RENDERER"], "pixman"); // the desktop itself stays on the CPU
     assert!(!a.desktop_env(None).contains_key("LD_LIBRARY_PATH"));
@@ -136,6 +137,38 @@ fn on_windows_the_game_draws_through_directx_when_wsl_libraries_are_there() {
     fs::write(tmp.path().join("dri/renderD128"), "").unwrap();
     assert_eq!(graphics(&a.cfg, false), "gpu");
     assert!(!a.roblox_env(true).contains_key("LD_LIBRARY_PATH"));
+    assert!(!a.roblox_env(true).contains_key("GALLIUM_DRIVER"));
+}
+
+#[tokio::test]
+async fn a_game_directx_cannot_draw_runs_on_the_cpu() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("dxg"), "").unwrap();
+    let libs = tmp.path().join("wsl/lib");
+    fs::create_dir_all(&libs).unwrap();
+    fs::write(libs.join("libdxcore.so"), "").unwrap();
+    fs::write(libs.join("libd3d12.so"), "").unwrap();
+    fake_program(
+        tmp.path(),
+        "cordial",
+        r#"if [ "$GALLIUM_DRIVER" = d3d12 ]; then echo "libEGL warning: egl: failed to create dri2 screen"; fi
+exec sleep 30"#,
+    );
+    let a = account(tmp.path(), json!({}));
+    a.check_directx().await; // nothing to read yet
+    assert!(!a.state().gpu_failed);
+    a.roblox.configure(&["cordial"], a.roblox_env(true), None);
+    a.roblox.start().await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !a.roblox.any_line("dri2") && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    a.check_directx().await;
+    assert!(a.state().gpu_failed);
+    assert!(!a.roblox.want()); // stopped, so the next reconcile starts it with the CPU's settings
+    assert!(a.events.kinds().contains(&"roblox.gpu_failed".to_string()));
+    assert_eq!(graphics(&a.cfg, true), "cpu_fallback");
+    assert!(!a.roblox_env(true).contains_key("GALLIUM_DRIVER"));
 }
 
 #[test]
