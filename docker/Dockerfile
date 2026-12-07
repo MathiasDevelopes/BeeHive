@@ -26,7 +26,7 @@
 
 ARG PYTHON_IMAGE=mirror.gcr.io/library/python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 ARG RUST_IMAGE=mirror.gcr.io/library/rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
-ARG COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:v2.4.1@sha256:b03690aa52bfe94054187142fba24dc54137650682810633901767d8a3e15b31
+ARG COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769
 # Bump these together (`just cordial-bump <version> <sha256> <commit>`); amd64 only.
 # fetch/Cargo.toml pins cordial-update to the same commit.
 ARG CORDIAL_VERSION=0.34.2
