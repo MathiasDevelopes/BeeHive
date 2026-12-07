@@ -14,7 +14,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::phc::PasswordHash;
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use argon2::{Algorithm, Argon2, Params, Version};
 
 use crate::util::{lock, random_hex, same_secret};
@@ -80,11 +81,8 @@ impl Auth {
         if password.chars().count() < MIN_PASSWORD {
             return Err(SetupError::Invalid(format!("Use at least {MIN_PASSWORD} characters.")));
         }
-        let mut salt = [0u8; 16];
-        getrandom::fill(&mut salt).map_err(|e| SetupError::Invalid(format!("Could not store the password: {e}")))?;
-        let salt = SaltString::encode_b64(&salt).map_err(|e| SetupError::Invalid(e.to_string()))?;
         let hash = hasher()
-            .hash_password(password.as_bytes(), &salt)
+            .hash_password(password.as_bytes()) // with a random salt
             .map_err(|e| SetupError::Invalid(format!("Could not store the password: {e}")))?
             .to_string();
         self.write_hash(&hash).map_err(|e| SetupError::Invalid(format!("Could not store the password: {e}")))?;
