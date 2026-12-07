@@ -348,6 +348,7 @@ async fn a_join_goes_into_the_running_game_and_restarts_it_only_if_it_does_not_l
     let tmp = tempfile::tempdir().unwrap();
     let (a, _calls) = playing(tmp.path());
     a.drive_game().await;
+    a.control.apply("game.joined", &json!({"place_id": 1537690962}));
     let sent = fake_socket(&a.devctl_socket(), |line| if line.starts_with("join") { "ok queued" } else { "ok" }.into());
     let private = format!("{BEE_SWARM}&linkCode=abc");
     a.join(&private, "dashboard").await;
@@ -359,6 +360,7 @@ async fn a_join_goes_into_the_running_game_and_restarts_it_only_if_it_does_not_l
     assert!(!a.roblox.running()); // it did not land in time: start again on the link
     a.drive_game().await;
     assert!(a.roblox.running());
+    a.control.apply("game.joined", &json!({"place_id": 1537690962}));
     fs::remove_file(a.devctl_socket()).unwrap(); // the game does not answer
     a.join(BEE_SWARM, "dashboard").await;
     assert!(!a.roblox.running());
@@ -369,12 +371,29 @@ async fn a_join_that_lands_is_done() {
     let tmp = tempfile::tempdir().unwrap();
     let (a, _calls) = playing(tmp.path());
     a.drive_game().await;
+    a.control.apply("game.joined", &json!({"place_id": 1537690962}));
     let _sent = fake_socket(&a.devctl_socket(), |_| "ok queued".into());
     a.join(BEE_SWARM, "macro").await;
     a.control.apply("game.joined", &json!({"place_id": 1537690962}));
     a.drive_game().await;
     assert!(a.state().join.is_none());
     assert!(a.roblox.running());
+    a.roblox.stop().await;
+}
+
+#[tokio::test]
+async fn a_join_before_the_game_is_in_restarts_it_on_the_link() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, _calls) = playing(tmp.path());
+    a.drive_game().await;
+    assert!(a.roblox.running());
+    let sent = fake_socket(&a.devctl_socket(), |_| "ok queued".into());
+    let private = format!("{BEE_SWARM}&linkCode=abc");
+    a.join(&private, "macro").await;
+    assert!(joins_sent(&sent).is_empty()); // a loading client or its home screen would not act on it
+    assert!(!a.roblox.running());
+    a.drive_game().await;
+    assert!(a.roblox.argv().contains(&private));
     a.roblox.stop().await;
 }
 

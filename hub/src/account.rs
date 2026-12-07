@@ -1040,8 +1040,12 @@ impl Account {
         removed.map_err(|e| format!("Could not delete the macro's folder: {e}"))
     }
 
-    /// Send the game to a server: into the running client when there is one, else on the next start.
+    /// Send the game to a server: into the running client when it is in a game, else on the next start.
     /// `link` must come from `normalize_join_link`.
+    ///
+    /// A client that is still loading or sits on Roblox's home screen is restarted on the link instead:
+    /// signed in, the engine ignores a link published to its home screen (patches/cordial 0001), so
+    /// sending it there only waited `JOIN_GRACE` for nothing, and into a loading client it raced that load.
     pub async fn join(&self, link: &str, by: &str) {
         let playing = {
             let mut s = self.state();
@@ -1050,7 +1054,10 @@ impl Account {
             s.phase == Phase::Playing
         };
         self.events.add("roblox.join", json!({"link": link, "by": by}));
-        if playing && self.roblox.running() {
+        if playing && self.roblox.running() && !self.control.in_game() {
+            self.events.add("roblox.join_restart", json!({"reason": "the game was not in a server yet"}));
+            self.roblox.stop().await; // the next tick starts it on join_link
+        } else if playing && self.roblox.running() {
             let reply = devctl(&self.devctl_socket(), &format!("join {link}"), Duration::from_secs(5)).await;
             if reply.as_deref().is_some_and(|r| r.starts_with("ok")) {
                 self.state().join =

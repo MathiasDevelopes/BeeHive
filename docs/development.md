@@ -57,7 +57,9 @@ Join links are checked by `normalize_join_link` (roblox.com game, private
 server and share links). While the game runs, the hub sends the link to
 Cordial's control socket as `join <url>` (a verb patches/cordial adds), which
 hands it to the running game like a clicked link; if the game hasn't joined
-within 90 seconds, the hub restarts Roblox on that link.
+within 90 seconds, the hub restarts Roblox on that link. A game that is still
+loading, or on Roblox's home screen, is restarted on the link at once: signed
+in, the engine ignores a link published there.
 
 All internal communication is local: Unix sockets and loopback only. The
 browser never reaches a process other than the hub.
