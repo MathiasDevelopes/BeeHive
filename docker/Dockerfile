@@ -25,8 +25,8 @@
 # Rust crates by Cargo.lock, the UI's npm tarball by sha512.
 
 ARG PYTHON_IMAGE=mirror.gcr.io/library/python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
-ARG RUST_IMAGE=mirror.gcr.io/library/rust:1.95-slim-trixie@sha256:e14e87345b4d5964ddcc3491d27ee046a0f23820f340c3c1e24da6880141f7c0
-ARG COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:v2.4.1@sha256:b03690aa52bfe94054187142fba24dc54137650682810633901767d8a3e15b31
+ARG RUST_IMAGE=mirror.gcr.io/library/rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
+ARG COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769
 # Bump these together (`just cordial-bump <version> <sha256> <commit>`); amd64 only.
 # fetch/Cargo.toml pins cordial-update to the same commit.
 ARG CORDIAL_VERSION=0.34.2
@@ -35,23 +35,23 @@ ARG CORDIAL_RELEASES=https://github.com/luohoa97/cordial/releases/download
 ARG CORDIAL_SRC_REPO=https://github.com/luohoa97/cordial.git
 ARG CORDIAL_SRC_COMMIT=521f327460e8edbd49de2cb755f2b0e58eede1e3
 ARG FUZZY_REPO=https://github.com/Fuzzy-Team/Fuzzy-Macro.git
-ARG FUZZY_COMMIT=b84e55450a847a236a82701b2772abe84777e2ad
+ARG FUZZY_COMMIT=b8a8e316b3144be2f54434d81b859687a26a8887
 ARG NATRO_REPO=https://github.com/NatroTeam/NatroMacro.git
 ARG NATRO_COMMIT=094f9c7b97e27f05e23f04beebecb7396bff5fd9
 # Wine from WineHQ's own git, by release tag, checked against the tag's commit before anything is built.
 ARG WINE_REPO=https://gitlab.winehq.org/wine/wine.git
 ARG WINE_TAG=wine-11.23
 ARG WINE_COMMIT=6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987
-# noVNC v1.6.0, for the live screen
+# noVNC v1.7.0, for the live screen
 ARG NOVNC_REPO=https://github.com/novnc/noVNC.git
-ARG NOVNC_COMMIT=95aaf779f7e16c5c427c68ac56976c6ae1c080f5
-# wayvnc v0.9.1 with neatvnc v0.9.6 and aml v0.3.0, built without H.264 (see the vnc stage)
+ARG NOVNC_COMMIT=63107bd06d9e1f6136ff21aeda8cd62cbf0d433e
+# wayvnc v0.10.2 with neatvnc v1.0.4 and aml v1.0.0, built without H.264 (see the vnc stage)
 ARG WAYVNC_REPO=https://github.com/any1/wayvnc.git
-ARG WAYVNC_COMMIT=e4ec935d29c0aa2de38d9c12dd30d682f83b91c2
+ARG WAYVNC_COMMIT=bb837459c75fd3c267d48af170ac7ed2566f67e5
 ARG NEATVNC_REPO=https://github.com/any1/neatvnc.git
-ARG NEATVNC_COMMIT=3295c11b934a83dbcb44beabf3f21a8b885a2d11
+ARG NEATVNC_COMMIT=ffce32d6d04e702d5d8055e28e038c7f68a0caf4
 ARG AML_REPO=https://github.com/any1/aml.git
-ARG AML_COMMIT=b83f3576ce4187d9285f06e9066ef43a691464d4
+ARG AML_COMMIT=685035c9830aa89df02a43df89b644690bd885f5
 # Preact + hooks + htm in one ES module (htm/preact/standalone)
 ARG HTM_VERSION=3.1.1
 ARG HTM_SHA512=983Vyg8NwUE7JkZ6NmOqpCZ+sh1bKv2iYTlUkzlWmA5JD2acKoxd4KVxbMmxX/85mtfdnDmTFoNKcg5DGAvxNQ==
