@@ -48,16 +48,18 @@ The hub owns every process; the macro decides when the game should run, and
 asks. Fuzzy has no web UI here: it runs headless and answers JSON lines on
 `macro.sock` (status, start, stop, pause, resume, settings, set, set_field,
 switch_profile, logs). The dashboard's Macro tab is built on those. The other
-way, Fuzzy asks the hub over `hub.sock` (with its per-start token) to start,
-stop or rejoin the game; a stop from the macro holds the game closed until it
-asks again. `Account.activity()` is the one answer to "what is this account
+way, Fuzzy asks the hub over `hub.sock` (with its per-start token) whether
+its game runs, and to start, stop or rejoin it; a stop from the macro holds the
+game closed until it asks again. `Account.activity()` is the one answer to "what is this account
 doing", and the UI only displays it.
 
 Join links are checked by `normalize_join_link` (roblox.com game, private
 server and share links). While the game runs, the hub sends the link to
 Cordial's control socket as `join <url>` (a verb patches/cordial adds), which
 hands it to the running game like a clicked link; if the game hasn't joined
-within 90 seconds, the hub restarts Roblox on that link.
+within 90 seconds, the hub restarts Roblox on that link. A game that is still
+loading, or on Roblox's home screen, is restarted on the link at once: signed
+in, the engine ignores a link published there.
 
 All internal communication is local: Unix sockets and loopback only. The
 browser never reaches a process other than the hub.

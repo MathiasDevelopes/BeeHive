@@ -381,6 +381,7 @@ async fn a_join_goes_into_the_running_game_and_restarts_it_only_if_it_does_not_l
     let tmp = tempfile::tempdir().unwrap();
     let (a, _calls) = playing(tmp.path());
     a.drive_game().await;
+    a.control.apply("game.joined", &json!({"place_id": 1537690962}));
     let sent = fake_socket(&a.devctl_socket(), |line| if line.starts_with("join") { "ok queued" } else { "ok" }.into());
     let private = format!("{BEE_SWARM}&linkCode=abc");
     a.join(&private, "dashboard").await;
@@ -392,6 +393,7 @@ async fn a_join_goes_into_the_running_game_and_restarts_it_only_if_it_does_not_l
     assert!(!a.roblox.running()); // it did not land in time: start again on the link
     a.drive_game().await;
     assert!(a.roblox.running());
+    a.control.apply("game.joined", &json!({"place_id": 1537690962}));
     fs::remove_file(a.devctl_socket()).unwrap(); // the game does not answer
     a.join(BEE_SWARM, "dashboard").await;
     assert!(!a.roblox.running());
@@ -402,12 +404,29 @@ async fn a_join_that_lands_is_done() {
     let tmp = tempfile::tempdir().unwrap();
     let (a, _calls) = playing(tmp.path());
     a.drive_game().await;
+    a.control.apply("game.joined", &json!({"place_id": 1537690962}));
     let _sent = fake_socket(&a.devctl_socket(), |_| "ok queued".into());
     a.join(BEE_SWARM, "macro").await;
     a.control.apply("game.joined", &json!({"place_id": 1537690962}));
     a.drive_game().await;
     assert!(a.state().join.is_none());
     assert!(a.roblox.running());
+    a.roblox.stop().await;
+}
+
+#[tokio::test]
+async fn a_join_before_the_game_is_in_restarts_it_on_the_link() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, _calls) = playing(tmp.path());
+    a.drive_game().await;
+    assert!(a.roblox.running());
+    let sent = fake_socket(&a.devctl_socket(), |_| "ok queued".into());
+    let private = format!("{BEE_SWARM}&linkCode=abc");
+    a.join(&private, "macro").await;
+    assert!(joins_sent(&sent).is_empty()); // a loading client or its home screen would not act on it
+    assert!(!a.roblox.running());
+    a.drive_game().await;
+    assert!(a.roblox.argv().contains(&private));
     a.roblox.stop().await;
 }
 
@@ -473,5 +492,35 @@ async fn a_loaded_game_is_left_alone() {
     write_log(&a.profile_dir, "onGameLoaded: placeId:1537690962.\n");
     a.check_loaded().await;
     assert!(a.roblox.running());
+    a.roblox.stop().await;
+}
+
+// ---- the macro's socket ----
+
+async fn ask_hub(a: &Account, path: &str, token: &str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut stream = tokio::net::UnixStream::connect(&a.fuzzy.hub_socket).await.unwrap();
+    let request =
+        format!("GET {path} HTTP/1.1\r\nHost: hub\r\nX-Beehive-Local-Token: {token}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    answer
+}
+
+#[tokio::test]
+async fn the_macro_asks_whether_its_own_game_runs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, _calls) = playing(tmp.path());
+    let server = ipc::serve(&a).await.unwrap();
+    let token = a.ipc_token.clone();
+    assert!(ask_hub(&a, "/local/client", &token).await.contains(r#""running":false"#));
+    a.drive_game().await;
+    a.state().held_until = Some(ago(1));
+    a.drive_game().await;
+    assert!(a.roblox.running());
+    assert!(ask_hub(&a, "/local/client", &token).await.contains(r#""running":true"#));
+    assert!(ask_hub(&a, "/local/client", "wrong").await.starts_with("HTTP/1.1 401"));
+    server.abort();
     a.roblox.stop().await;
 }
