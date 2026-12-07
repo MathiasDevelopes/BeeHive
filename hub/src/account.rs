@@ -72,6 +72,8 @@ const DROP_CHECK_AFTER: Duration = Duration::from_secs(10);
 const HOVER_FOR: Duration = Duration::from_secs(180);
 /// ...and until this long after Cordial reports the join (it reports it as the join starts).
 const HOVER_AFTER_JOIN: Duration = Duration::from_secs(30);
+/// How long a game client gets to save and exit before it is killed.
+const CLIENT_GRACE: Duration = Duration::from_secs(8);
 /// What sway prints when the GPU it was given can't draw.
 const NO_RENDERER: &str = "Failed to create renderer";
 /// What Mesa's EGL prints when the driver it was told to use (on Windows: d3d12) can't start.
@@ -407,7 +409,8 @@ impl Account {
             hover.abort();
         }
         self.stop_macros().await;
-        for proc in [&self.roblox, &self.vnc, &self.audio, &self.capture, &self.seat, &self.desktop] {
+        self.stop_roblox().await;
+        for proc in [&self.vnc, &self.audio, &self.capture, &self.seat, &self.desktop] {
             proc.stop().await;
         }
         let _ = fs::remove_file(&self.fuzzy.hub_socket);
@@ -488,7 +491,7 @@ impl Account {
             self.natro.stop().await; // Natro only runs while playing
         }
         if matches!(phase, Phase::SignIn | Phase::Playing) {
-            self.roblox.stop().await;
+            self.stop_roblox().await;
             self.control.forget();
             self.state().join = None;
         }
@@ -512,7 +515,7 @@ impl Account {
         tracing::warn!("{}: the GPU could not draw the game through DirectX; using the CPU", self.name);
         self.events.add("roblox.gpu_failed", json!({"text": self.roblox.last_lines(15).join("\n")}));
         if self.roblox.want() {
-            self.roblox.stop().await; // started again, on the CPU, by this reconcile or the next
+            self.stop_roblox().await; // started again, on the CPU, by this reconcile or the next
         }
     }
 

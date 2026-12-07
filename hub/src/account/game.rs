@@ -47,6 +47,13 @@ impl Account {
         env
     }
 
+    /// Stop the game: the launcher, and the client it started, which Cordial keeps outside the launcher's
+    /// process group. Left running, it holds the profile and the next start exits at once.
+    pub(crate) async fn stop_roblox(&self) {
+        self.roblox.stop().await;
+        cordial::close_client(&self.profile_dir, CLIENT_GRACE).await;
+    }
+
     pub(crate) async fn ensure_roblox(self: &Arc<Self>, playing: bool) {
         if self.roblox.want() {
             return;
@@ -72,6 +79,8 @@ impl Account {
             }
         } // otherwise the launcher: sign in, settings
         let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+        // a client left over from before the hub (re)started would refuse this one the profile
+        cordial::close_client(&self.profile_dir, CLIENT_GRACE).await;
         self.roblox.configure(&argv, self.roblox_env(playing), Some(self.cfg.data.clone()));
         self.roblox.start().await;
         self.control.watch();
@@ -125,7 +134,7 @@ impl Account {
             } else if Instant::now() > join.deadline {
                 self.events.add("roblox.join_restart", json!({"reason": "the server change did not land"}));
                 self.state().join = None;
-                self.roblox.stop().await; // the next tick starts it on join_link
+                self.stop_roblox().await; // the next tick starts it on join_link
             }
         }
         if stopped_itself {
@@ -174,7 +183,7 @@ impl Account {
             };
             let seconds = started.elapsed().as_secs();
             self.events.add("roblox.stuck_loading", json!({"reason": reason, "seconds": seconds}));
-            self.roblox.stop().await; // the next tick starts it again, on the same link
+            self.stop_roblox().await; // the next tick starts it again, on the same link
         }
     }
 
@@ -187,7 +196,7 @@ impl Account {
     /// Roblox moved past what this Cordial can load: go back to the build this profile ran last.
     pub(crate) async fn roll_back(&self) {
         self.roblox.clear_halt();
-        self.roblox.stop().await;
+        self.stop_roblox().await;
         let last = cordial::read_version(&self.profile_dir.join(cordial::LAST_BUILD_FILE));
         let pinned = self.pinned();
         let fallback = last.filter(|v| Some(v) != pinned.as_ref() && self.builds.installed().contains(v));
@@ -236,7 +245,7 @@ impl Account {
         self.events.add("roblox.join", json!({"link": link, "by": by}));
         if playing && self.roblox.running() && !self.control.in_game() {
             self.events.add("roblox.join_restart", json!({"reason": "the game was not in a server yet"}));
-            self.roblox.stop().await; // the next tick starts it on join_link
+            self.stop_roblox().await; // the next tick starts it on join_link
         } else if playing && self.roblox.running() {
             let reply = devctl(&self.devctl_socket(), &format!("join {link}"), Duration::from_secs(5)).await;
             if reply.as_deref().is_some_and(|r| r.starts_with("ok")) {
@@ -245,14 +254,14 @@ impl Account {
             } else {
                 let reason = reply.unwrap_or_else(|| "the game did not answer".into());
                 self.events.add("roblox.join_restart", json!({"reason": reason}));
-                self.roblox.stop().await;
+                self.stop_roblox().await;
             }
         }
         self.poke();
     }
 
     pub async fn restart_roblox(&self) {
-        self.roblox.stop().await;
+        self.stop_roblox().await;
         self.roblox.clear_halt();
         self.poke();
     }
@@ -261,7 +270,7 @@ impl Account {
     pub async fn hold_game(&self) {
         self.events.add("roblox.stop", json!({"by": "macro"}));
         self.state().held_until = Some(Instant::now() + MACRO_HOLD);
-        self.roblox.stop().await;
+        self.stop_roblox().await;
         self.control.forget();
     }
 

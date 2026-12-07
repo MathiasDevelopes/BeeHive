@@ -483,9 +483,14 @@ async fn a_start_that_froze_is_restarted_within_seconds() {
     let log = a.profile_dir.join("data/files/appData/logs/Player_last.log");
     let quiet = SystemTime::now() - crate::cordial::QUIET_FOR - Duration::from_secs(1);
     fs::File::options().write(true).open(log).unwrap().set_modified(quiet).unwrap();
+    fs::write(a.profile_dir.join(".lock"), "").unwrap();
+    let mut client = crate::cordial::tests::client_holding(&a.profile_dir, false);
+    crate::cordial::tests::wait_for_holder(&a.profile_dir).await;
     a.check_loaded().await;
     assert!(!a.roblox.running());
     assert!(a.events.kinds().contains(&"roblox.stuck_loading".to_string()));
+    assert!(client.wait().is_ok(), "the client outside the launcher's group is closed too");
+    assert!(crate::cordial::profile_holders(&a.profile_dir).is_empty());
 }
 
 #[tokio::test]

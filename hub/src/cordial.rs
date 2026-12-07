@@ -14,7 +14,7 @@ use tokio::net::UnixStream;
 use tokio::task::JoinHandle;
 
 use crate::procs::{Events, Halt, Managed, read_line_capped};
-use crate::util::{lock, write_atomic};
+use crate::util::{self, lock, write_atomic};
 
 // Files Cordial keeps in a profile directory (cordial-shell/src/profile.rs, secrets.rs).
 /// A profile pinned to one build.
@@ -484,9 +484,109 @@ impl RuntimeControl {
     }
 }
 
+/// The processes that hold a profile open: Cordial's client keeps `<profile>/.lock` open while it runs.
+/// The client is not in the launcher's process group, and outlives it by design, so stopping the
+/// launcher leaves it running, and the next start is refused with "profile ... is already open".
+pub(crate) fn profile_holders(profile_dir: &Path) -> Vec<i32> {
+    let lock = profile_dir.join(".lock");
+    let Ok(target) = fs::canonicalize(&lock) else { return Vec::new() };
+    let Ok(procs) = fs::read_dir("/proc") else { return Vec::new() };
+    let me = std::process::id().to_string();
+    let mut holders = Vec::new();
+    for entry in procs.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Ok(pid) = name.parse::<i32>() else { continue };
+        if name == me {
+            continue;
+        }
+        let Ok(fds) = fs::read_dir(entry.path().join("fd")) else { continue };
+        if fds.flatten().any(|fd| fs::read_link(fd.path()).is_ok_and(|p| p == target)) {
+            holders.push(pid);
+        }
+    }
+    holders
+}
+
+/// Close whatever client still has this profile open: TERM, then KILL after `grace`.
+pub async fn close_client(profile_dir: &Path, grace: Duration) {
+    use nix::sys::signal::{Signal, kill};
+    use nix::unistd::Pid;
+
+    let dir = profile_dir.to_path_buf();
+    let holders = util::blocking(move || profile_holders(&dir)).await;
+    if holders.is_empty() {
+        return;
+    }
+    tracing::info!("closing the game client still running for {} (pid {holders:?})", profile_dir.display());
+    for &pid in &holders {
+        let _ = kill(Pid::from_raw(pid), Signal::SIGTERM);
+    }
+    let alive = |pid: i32| Path::new(&format!("/proc/{pid}")).exists() && !is_zombie(pid);
+    let deadline = tokio::time::Instant::now() + grace;
+    while holders.iter().any(|&pid| alive(pid)) && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    for pid in holders.into_iter().filter(|&pid| alive(pid)) {
+        let _ = kill(Pid::from_raw(pid), Signal::SIGKILL);
+    }
+}
+
+/// A process that has exited and waits for its parent to reap it holds nothing.
+fn is_zombie(pid: i32) -> bool {
+    fs::read_to_string(format!("/proc/{pid}/stat"))
+        .is_ok_and(|stat| stat.rsplit_once(')').is_some_and(|(_, rest)| rest.trim_start().starts_with('Z')))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// A stand-in for Cordial's client: its own process group, the profile's lock open, outliving its launcher.
+    pub(crate) fn client_holding(profile: &Path, ignore_term: bool) -> std::process::Child {
+        use std::os::unix::process::CommandExt;
+        let trap = if ignore_term { "trap '' TERM;" } else { "" };
+        std::process::Command::new("sh")
+            .args(["-c", &format!("{trap} exec 3<\"$1\"; exec sleep 600"), "sh"])
+            .arg(profile.join(".lock"))
+            .process_group(0)
+            .spawn()
+            .unwrap()
+    }
+
+    pub(crate) async fn wait_for_holder(profile: &Path) {
+        for _ in 0..50 {
+            if !profile_holders(profile).is_empty() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("the stand-in client never opened the lock");
+    }
+
+    #[tokio::test]
+    async fn a_client_left_holding_the_profile_is_closed() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join(".lock"), "").unwrap();
+        let mut polite = client_holding(tmp.path(), false);
+        let mut stubborn = client_holding(tmp.path(), true);
+        wait_for_holder(tmp.path()).await;
+        assert_eq!(profile_holders(tmp.path()).len(), 2);
+
+        close_client(tmp.path(), Duration::from_millis(500)).await;
+
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(polite.wait().unwrap().signal(), Some(15), "TERM first");
+        assert_eq!(stubborn.wait().unwrap().signal(), Some(9), "KILL after the grace");
+        assert!(profile_holders(tmp.path()).is_empty());
+    }
+
+    #[tokio::test]
+    async fn closing_a_profile_nobody_holds_does_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        close_client(tmp.path(), Duration::from_secs(5)).await; // no lock file
+        fs::write(tmp.path().join(".lock"), "").unwrap();
+        close_client(tmp.path(), Duration::from_secs(5)).await; // nobody has it open
+    }
 
     #[test]
     fn desktop_place_link_becomes_android_form() {
