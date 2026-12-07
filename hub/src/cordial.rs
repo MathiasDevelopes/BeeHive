@@ -379,10 +379,15 @@ impl RuntimeControl {
                     if let Err(e) = self.session(&path).await {
                         tracing::debug!("control socket {}: {e}", path.display());
                     }
+                    // That client is gone or unreachable, and what it said is not true of the next one: a new
+                    // session's `state.get` says where that one is. Kept, a restarted game counted as joined
+                    // while it still loaded, and the macro was started into its loading screen.
+                    self.forget();
                     tokio::time::sleep(Duration::from_secs(3)).await;
                 }
             }
         }
+        self.forget(); // the client was stopped
     }
 
     async fn session(&self, path: &Path) -> std::io::Result<()> {
@@ -627,6 +632,49 @@ pub(crate) mod tests {
             .unwrap();
         fs::write(logs.join("new.log"), "a\nb\nwaiting for place\n").unwrap();
         assert_eq!(game_log_tail(tmp.path(), 2), ["b", "waiting for place"]);
+    }
+
+    #[tokio::test]
+    async fn a_client_that_goes_away_takes_its_game_with_it() {
+        use tokio::io::AsyncBufReadExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let profile = tmp.path().to_path_buf();
+        let socket = profile.join("runtime/s1/ctl.sock");
+        fs::create_dir_all(socket.parent().unwrap()).unwrap();
+        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+        let (gone, client_gone) = tokio::sync::oneshot::channel::<()>();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read, mut write) = stream.into_split();
+            let mut lines = BufReader::new(read).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                if line.contains("state.get") {
+                    let state = json!({"id": 2, "ok": true, "p": {"game_joined": {"place_id": 1537690962}}});
+                    write.write_all(format!("{state}\n").as_bytes()).await.unwrap();
+                    break;
+                }
+            }
+            let _ = client_gone.await; // then the connection closes, as when the client exits
+        });
+        let events = Arc::new(Events::default());
+        let cordial = Managed::new("roblox", events.clone());
+        cordial.configure(&["sleep", "30"], [("PATH".into(), "/usr/bin:/bin".into())].into(), None);
+        cordial.start().await;
+        let control = RuntimeControl::new(profile, events, cordial.clone());
+        control.watch();
+        let eventually = async |want: bool| {
+            for _ in 0..50 {
+                if control.in_game() == want {
+                    return true;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            false
+        };
+        assert!(eventually(true).await);
+        gone.send(()).unwrap();
+        assert!(eventually(false).await); // a restarted client is not in that game
+        cordial.stop().await;
     }
 
     #[test]
