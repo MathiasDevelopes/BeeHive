@@ -240,18 +240,35 @@ pub enum Load {
     /// app shell; starting the shell then finalizes that join halfway ("Forcing finalize experience
     /// coordinator") and the client disconnects itself (DisconnectClientInitiated).
     Dropped,
+    /// The engine froze tearing that early join down: it began the finalize's blocking stop and never
+    /// finished it (no `~UgcExperienceController`), and its log went quiet.
+    ///
+    /// The same race as `Dropped`, lost one step earlier (Jan's log, 2026-12-07: joined at 1.4 s,
+    /// finalize at 1.9 s, last line at 3.9 s). Cordial's own freeze check (issue 92) calls it healthy,
+    /// because the first render view was released before the finalize, so Cordial never restarts it.
+    Frozen,
 }
+
+/// A log not written for this long belongs to an engine that stopped; a loading one writes all the time.
+pub const QUIET_FOR: Duration = Duration::from_secs(5);
 
 /// Blocking (reads a file).
 pub fn game_load(profile_dir: &Path, since: SystemTime) -> Load {
     static LOADED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"onGameLoaded: placeId:[1-9]").unwrap());
-    let Some(newest) = newest_log(profile_dir, since) else { return Load::NoLog };
+    const FINALIZE: &str = "Forcing finalize experience coordinator";
+    let newest = engine_logs(profile_dir).into_iter().filter(|(_, t)| *t >= since).max_by_key(|(_, t)| *t);
+    let Some((newest, written)) = newest else { return Load::NoLog };
     let bytes = read_head(&newest, 4 * 1024 * 1024).unwrap_or_default();
     let log = String::from_utf8_lossy(&bytes);
+    let finalize_unfinished =
+        log.split_once(FINALIZE).is_some_and(|(_, after)| !after.contains("~UgcExperienceController"));
+    let quiet = written.elapsed().is_ok_and(|quiet| quiet >= QUIET_FOR);
     if LOADED.is_match(&log) {
         Load::Loaded
-    } else if log.contains("Forcing finalize experience coordinator") && log.contains("DisconnectClientInitiated") {
+    } else if log.contains(FINALIZE) && log.contains("DisconnectClientInitiated") {
         Load::Dropped
+    } else if finalize_unfinished && quiet {
+        Load::Frozen
     } else {
         Load::Loading
     }
@@ -615,6 +632,33 @@ pub(crate) mod tests {
         std::thread::sleep(Duration::from_millis(20));
         write_log(profile, "onGameLoaded: placeId:0.\nonGameLoaded: placeId:1537690962.\n", Duration::ZERO);
         assert_eq!(game_load(profile, start), Load::Loaded);
+    }
+
+    /// The lines of a start that froze in the finalize's stop, from Jan's live log (2026-12-07).
+    pub const FROZEN_START: &str = "\
+[FLog::DataModelBindings] onGameLoaded: placeId:0.
+[FLog::Graphics] RenderView destroyed[1]
+[FLog::UgcExperienceController] UgcExperienceController: join: initialized dm 0x7f257c672218
+[FLog::Output] ! Joining game 'fb75594a' place 1537690962 at 10.34.6.141
+[FLog::SingleSurfaceApp] Forcing finalize experience coordinator with state 1
+[FLog::UgcExperienceController] UgcExperienceController: stop: begin (blocking=true dataModel=0x7f257c672218)
+[DFLog::RbxTransportStunPopProbe] burst: 26 sent, 0 failed
+";
+
+    #[test]
+    fn a_start_that_froze_in_the_finalize_is_told_apart_from_one_still_loading() {
+        let start = SystemTime::now() - Duration::from_secs(60);
+        let load = |text: &str, age: Duration| {
+            let tmp = tempfile::tempdir().unwrap();
+            write_log(tmp.path(), text, age);
+            game_load(tmp.path(), start)
+        };
+        let quiet = QUIET_FOR + Duration::from_secs(1);
+        assert_eq!(load(FROZEN_START, quiet), Load::Frozen);
+        assert_eq!(load(FROZEN_START, Duration::ZERO), Load::Loading); // still writing: it may yet finish
+        let finished = format!("{FROZEN_START}[FLog::UgcExperienceController] ~UgcExperienceController\n");
+        assert_eq!(load(&finished, quiet), Load::Loading); // a finalize that finished is an ordinary start
+        assert_eq!(load("onGameLoaded: placeId:0.\n", quiet), Load::Loading); // no finalize yet
     }
 
     #[test]

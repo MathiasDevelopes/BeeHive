@@ -147,7 +147,8 @@ impl Account {
     ///
     /// On some cold starts the engine joins the server from its home screen before Cordial has started
     /// its app shell; starting the shell then tears that join down halfway, and the client waits on
-    /// "Joining server" forever (see `cordial::Load::Dropped`). A second start does not race the same
+    /// "Joining server" forever (see `cordial::Load::Dropped`), or the engine freezes in that teardown
+    /// (`cordial::Load::Frozen`). A second start does not race the same
     /// way: Restart game always got in. The engine's log shows the dropped join within seconds; a game
     /// that is simply not loaded after `LOAD_TIME` is restarted too.
     pub(crate) async fn check_loaded(&self) {
@@ -160,12 +161,17 @@ impl Account {
         let profile = self.profile_dir.clone();
         let load = blocking(move || cordial::game_load(&profile, since)).await;
         let timed_out = started.elapsed() >= LOAD_TIME;
-        let restart = load == cordial::Load::Dropped || (timed_out && load == cordial::Load::Loading);
+        let stuck = matches!(load, cordial::Load::Dropped | cordial::Load::Frozen);
+        let restart = stuck || (timed_out && load == cordial::Load::Loading);
         if load == cordial::Load::Loaded || restart || timed_out {
             self.state().load_checked = Some(started); // decided for this start
         }
         if restart {
-            let reason = if load == cordial::Load::Dropped { "dropped_join" } else { "timeout" };
+            let reason = match load {
+                cordial::Load::Dropped => "dropped_join",
+                cordial::Load::Frozen => "frozen",
+                _ => "timeout",
+            };
             let seconds = started.elapsed().as_secs();
             self.events.add("roblox.stuck_loading", json!({"reason": reason, "seconds": seconds}));
             self.roblox.stop().await; // the next tick starts it again, on the same link
