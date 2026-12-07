@@ -11,7 +11,7 @@ use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use tokio::net::UnixListener;
@@ -61,6 +61,7 @@ pub fn natro_lines(account: &Arc<Account>) -> Option<AbortHandle> {
 
 pub fn router(account: Shared) -> Router {
     Router::new()
+        .route("/local/client", get(client))
         .route("/local/client/join", post(join))
         .route("/local/client/start", post(start))
         .route("/local/client/stop", post(stop))
@@ -100,6 +101,12 @@ fn text(body: &Value, key: &str, max: usize) -> String {
         other => other.to_string(),
     };
     value.chars().take(max).collect()
+}
+
+/// Whether this account's game is running. The macro asks here: other accounts' clients run in the same container.
+async fn client(State(account): State<Shared>) -> Response {
+    let Some(account) = account.upgrade() else { return StatusCode::SERVICE_UNAVAILABLE.into_response() };
+    reply(StatusCode::OK, json!({"ok": true, "running": account.roblox.running()}))
 }
 
 async fn join(State(account): State<Shared>, body: axum::body::Bytes) -> Response {

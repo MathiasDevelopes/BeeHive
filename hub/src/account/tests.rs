@@ -461,3 +461,33 @@ async fn a_loaded_game_is_left_alone() {
     assert!(a.roblox.running());
     a.roblox.stop().await;
 }
+
+// ---- the macro's socket ----
+
+async fn ask_hub(a: &Account, path: &str, token: &str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut stream = tokio::net::UnixStream::connect(&a.fuzzy.hub_socket).await.unwrap();
+    let request =
+        format!("GET {path} HTTP/1.1\r\nHost: hub\r\nX-Beehive-Local-Token: {token}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    answer
+}
+
+#[tokio::test]
+async fn the_macro_asks_whether_its_own_game_runs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, _calls) = playing(tmp.path());
+    let server = ipc::serve(&a).await.unwrap();
+    let token = a.ipc_token.clone();
+    assert!(ask_hub(&a, "/local/client", &token).await.contains(r#""running":false"#));
+    a.drive_game().await;
+    a.state().held_until = Some(ago(1));
+    a.drive_game().await;
+    assert!(a.roblox.running());
+    assert!(ask_hub(&a, "/local/client", &token).await.contains(r#""running":true"#));
+    assert!(ask_hub(&a, "/local/client", "wrong").await.starts_with("HTTP/1.1 401"));
+    server.abort();
+    a.roblox.stop().await;
+}

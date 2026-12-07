@@ -15,7 +15,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/app.py                            |  18 +-
  src/modules/controls/hotkeys.py               |   6 +-
  src/modules/controls/keyboard.py              |   9 +-
- src/modules/controls/linuxInput.py            | 181 ++++++++++
+ src/modules/controls/linuxInput.py            | 181 +++++++++++
  src/modules/controls/mouse.py                 |  38 ++-
  src/modules/logging/log.py                    |   8 +-
  src/modules/macro/collectibles.py             |  13 +-
@@ -27,9 +27,9 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/misc/appManager.py                |  47 ++-
  src/modules/misc/imageManipulation.py         |   3 +-
  src/modules/misc/messageBox.py                |  10 +
- src/modules/platformLinux.py                  | 312 ++++++++++++++++++
+ src/modules/platformLinux.py                  | 304 ++++++++++++++++++
  src/modules/reports/buffs.py                  |   3 +-
- src/modules/screen/screenData.py              |  54 +--
+ src/modules/screen/screenData.py              |  54 ++--
  src/modules/screen/screenshot.py              |  19 +-
  src/modules/screen/virtual_display.py         |   4 +
  src/modules/submacros/backpack.py             |   7 +-
@@ -38,7 +38,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/submacros/mutationRoller.py       |   6 +-
  src/modules/submacros/ssaRoller.py            |   6 +-
  src/modules/submacros/stream.py               |   9 +-
- 27 files changed, 737 insertions(+), 75 deletions(-)
+ 27 files changed, 729 insertions(+), 75 deletions(-)
  create mode 100644 src/modules/controls/linuxInput.py
  create mode 100644 src/modules/platformLinux.py
 
@@ -869,10 +869,10 @@ index e254b0de..36227da3 100644
      script = f'''
 diff --git a/src/modules/platformLinux.py b/src/modules/platformLinux.py
 new file mode 100644
-index 00000000..a963a2b8
+index 00000000..76aaf125
 --- /dev/null
 +++ b/src/modules/platformLinux.py
-@@ -0,0 +1,312 @@
+@@ -0,0 +1,304 @@
 +"""Linux backend for Fuzzy Macro inside BeeHive.
 +
 +BeeHive runs Roblox (through Cordial) fullscreen on its own headless Wayland
@@ -911,7 +911,6 @@ index 00000000..a963a2b8
 +HUB_TOKEN = os.environ.get("BEEHIVE_LOCAL_TOKEN", "")
 +DEVCTL_SOCKET = os.environ.get("BEEHIVE_DEVCTL_SOCKET", "")
 +SCREEN = tuple(int(n) for n in os.environ.get("BEEHIVE_RESOLUTION", "1920x1080").split("x"))
-+CLIENT_PROCESS_NAMES = ("cordial-run",)
 +
 +
 +# ---- Cordial's control socket ----
@@ -962,17 +961,10 @@ index 00000000..a963a2b8
 +
 +
 +def clientRunning():
-+    """True while a Cordial runtime process exists in this container."""
-+    for pid in os.listdir("/proc"):
-+        if not pid.isdigit():
-+            continue
-+        try:
-+            # the engine renames its main thread, so match the executable, not comm
-+            if os.path.basename(os.readlink(f"/proc/{pid}/exe")) in CLIENT_PROCESS_NAMES:
-+                return True
-+        except OSError:
-+            continue
-+    return False
++    """True while this account's Roblox client runs. The hub owns it; other accounts' clients
++    run in the same container, so a process list can't tell whose is whose."""
++    reply = hubRequest("GET", "/local/client", timeout=3)
++    return bool(reply and reply.get("running"))
 +
 +
 +# ---- frames ----
