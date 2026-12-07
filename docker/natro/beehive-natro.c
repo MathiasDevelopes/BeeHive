@@ -4,7 +4,7 @@
  *   - starts Natro (AutoHotkey32.exe natro_macro.ahk) and exits when it does (its Stop reloads
  *     the script as a new process: that one is followed, not counted as an exit);
  *   - stdin, one command per line: start | pause | stop  (Natro's own remote-control messages);
- *   - stdout, one event per line: ready | state <starting|running|paused|stopped> | status <text> |
+ *   - stdout, one event per line: state <ready|starting|running|paused|stopped> | status <text> |
  *     game join <roblox:// link> | game stop | reload | exit <code> | error <text>.
  *     Natro sends its status line and run state to our window (patches/natro: nm_BeeHive).
  *
@@ -187,7 +187,8 @@ static int run_bridge( const wchar_t *folder )
     }
     CloseHandle( pi.hThread );
     CloseHandle( CreateThread( NULL, 0, read_commands, bridge, 0, NULL ) );
-    emit( "ready" );
+    /* no "ready" here: Natro's window exists long before its Start does anything. Natro says
+     * "state ready" itself once its Start button is on (patches/natro). */
 
     for (;;)
     {

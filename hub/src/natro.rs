@@ -7,7 +7,7 @@
 //!
 //! ```text
 //!   -> start | pause | stop
-//!   <- ready | state <starting|running|paused|stopped> | status <text>
+//!   <- state <ready|starting|running|paused|stopped> | status <text>
 //!      game join <roblox:// link> | game stop | reload | exit <code> | error <text>
 //! ```
 //!
@@ -160,8 +160,9 @@ impl Natro {
         let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
         let mut seen = lock(&self.seen);
         match (word, rest) {
-            // Natro's window is up, or back after its Stop reloaded it: it is waiting for Start
-            ("ready" | "reload", _) => seen.run_state = Some("stopped"),
+            // Natro is up and takes Start (it says so once its Start button is on; a Start before that is
+            // dropped, and the hub waited a minute to send it again), or it is back after its Stop reloaded it
+            ("state", "ready") | ("reload", _) => seen.run_state = Some("stopped"),
             ("state", "starting") => seen.run_state = Some("starting"),
             ("state", "running") => seen.run_state = Some("running"),
             ("state", "paused") => seen.run_state = Some("paused"),
