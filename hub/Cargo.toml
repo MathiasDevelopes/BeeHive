@@ -2,7 +2,7 @@
 name = "beehive-hub"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.100"
 license = "GPL-3.0-only"
 publish = false
 description = "BeeHive's hub: the dashboard, the accounts, the Roblox build and every child process"
