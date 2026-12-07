@@ -16,9 +16,9 @@
 //! Store and engine paths come from XDG_DATA_HOME and XDG_CACHE_HOME, exactly
 //! as Cordial reads them, so the hub and Cordial must share that environment.
 
+use cordial_update::Unreachable;
 use cordial_update::install::Store;
 use cordial_update::provider::{self, Cancel, Progress};
-use cordial_update::Unreachable;
 use serde_json::json;
 
 fn main() {

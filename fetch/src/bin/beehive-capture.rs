@@ -43,8 +43,14 @@ struct Frame {
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for State {
-    fn event(s: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(),
-             _: &Connection, qh: &QueueHandle<Self>) {
+    fn event(
+        s: &mut Self,
+        registry: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
         if let wl_registry::Event::Global { name, interface, .. } = event {
             match interface.as_str() {
                 "wl_shm" => s.shm = Some(registry.bind(name, 1, qh, ())),
@@ -57,15 +63,23 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
 }
 
 impl Dispatch<ZwlrScreencopyFrameV1, ()> for State {
-    fn event(s: &mut Self, _: &ZwlrScreencopyFrameV1, event: zwlr_screencopy_frame_v1::Event, _: &(),
-             _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        s: &mut Self,
+        _: &ZwlrScreencopyFrameV1,
+        event: zwlr_screencopy_frame_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         use zwlr_screencopy_frame_v1::Event;
         match event {
-            Event::Buffer { format: WEnum::Value(f), width, height, stride } =>
-                s.frame.format = Some((f as u32, width, height, stride)),
+            Event::Buffer { format: WEnum::Value(f), width, height, stride } => {
+                s.frame.format = Some((f as u32, width, height, stride))
+            }
             Event::Buffer { .. } => s.frame.failed = true,
-            Event::Flags { flags: WEnum::Value(f) } =>
-                s.frame.y_invert = f.contains(zwlr_screencopy_frame_v1::Flags::YInvert),
+            Event::Flags { flags: WEnum::Value(f) } => {
+                s.frame.y_invert = f.contains(zwlr_screencopy_frame_v1::Flags::YInvert)
+            }
             Event::Ready { .. } => s.frame.ready = true,
             Event::Failed => s.frame.failed = true,
             _ => {}
@@ -75,12 +89,18 @@ impl Dispatch<ZwlrScreencopyFrameV1, ()> for State {
 
 wayland_client::delegate_noop!(State: ignore wl_shm::WlShm);
 impl Dispatch<wl_output::WlOutput, ()> for State {
-    fn event(s: &mut Self, _: &wl_output::WlOutput, event: wl_output::Event, _: &(),
-             _: &Connection, _: &QueueHandle<Self>) {
-        if let wl_output::Event::Mode { flags: WEnum::Value(f), width, height, .. } = event {
-            if f.contains(wl_output::Mode::Current) {
-                s.output_size = (width, height);
-            }
+    fn event(
+        s: &mut Self,
+        _: &wl_output::WlOutput,
+        event: wl_output::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_output::Event::Mode { flags: WEnum::Value(f), width, height, .. } = event
+            && f.contains(wl_output::Mode::Current)
+        {
+            s.output_size = (width, height);
         }
     }
 }
@@ -123,8 +143,7 @@ impl Capturer {
         let qh = self.queue.handle();
         let output = self.state.output.clone().unwrap();
         self.state.frame = Frame::default();
-        let frame = self.state.screencopy.as_ref().unwrap()
-            .capture_output_region(0, &output, x, y, w, h, &qh, ());
+        let frame = self.state.screencopy.as_ref().unwrap().capture_output_region(0, &output, x, y, w, h, &qh, ());
         while self.state.frame.format.is_none() && !self.state.frame.failed {
             self.queue.blocking_dispatch(&mut self.state).map_err(|e| e.to_string())?;
         }
@@ -145,12 +164,15 @@ impl Capturer {
     }
 
     /// The buffer for this size and format: the last one if it fits, else a new one.
-    fn buffer_for(&mut self, desc: (u32, u32, u32, u32), qh: &QueueHandle<State>)
-                  -> Result<wl_buffer::WlBuffer, String> {
-        if let Some((buffer, d)) = &self.buffer {
-            if *d == desc {
-                return Ok(buffer.clone());
-            }
+    fn buffer_for(
+        &mut self,
+        desc: (u32, u32, u32, u32),
+        qh: &QueueHandle<State>,
+    ) -> Result<wl_buffer::WlBuffer, String> {
+        if let Some((buffer, d)) = &self.buffer
+            && *d == desc
+        {
+            return Ok(buffer.clone());
         }
         if let Some((old, _)) = self.buffer.take() {
             old.destroy();
@@ -174,7 +196,7 @@ fn serve(stream: UnixStream) -> Result<(), String> {
     let mut cap = match Capturer::new() {
         Ok(c) => c,
         Err(e) => {
-            let _ = write!(out, "err {e}\n");
+            let _ = writeln!(out, "err {e}");
             return Err(e);
         }
     };
@@ -185,20 +207,19 @@ fn serve(stream: UnixStream) -> Result<(), String> {
             [x, y, w, h] => on_screen(x, y, w, h, cap.state.output_size),
             _ => None,
         }) else {
-            write!(out, "err no part of {line:?} is on the screen\n").map_err(|e| e.to_string())?;
+            writeln!(out, "err no part of {line:?} is on the screen").map_err(|e| e.to_string())?;
             continue;
         };
         match cap.capture(x, y, w, h) {
             Ok(f) => {
                 let (format, w, h, stride) = f.format.unwrap();
-                write!(out, "ok {dx} {dy} {w} {h} {stride} {format} {}\n", f.y_invert as u8)
+                writeln!(out, "ok {dx} {dy} {w} {h} {stride} {format} {}", f.y_invert as u8)
                     .map_err(|e| e.to_string())?;
                 cap.file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
                 // File to socket: the kernel copies the pixels (sendfile/splice), no buffer here.
-                std::io::copy(&mut (&cap.file).take(stride as u64 * h as u64), &mut out)
-                    .map_err(|e| e.to_string())?;
+                std::io::copy(&mut (&cap.file).take(stride as u64 * h as u64), &mut out).map_err(|e| e.to_string())?;
             }
-            Err(e) => write!(out, "err {e}\n").map_err(|e| e.to_string())?,
+            Err(e) => writeln!(out, "err {e}").map_err(|e| e.to_string())?,
         }
     }
     Ok(())
@@ -214,8 +235,7 @@ fn on_screen(x: i32, y: i32, w: i32, h: i32, (sw, sh): (i32, i32)) -> Option<(i3
 
 /// An unlinked file in $XDG_RUNTIME_DIR, shared with the desktop for the pixels.
 fn tempfile() -> std::io::Result<File> {
-    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = dir.join(format!("beehive-capture-{}-{n}", std::process::id()));

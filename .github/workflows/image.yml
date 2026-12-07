@@ -26,6 +26,13 @@ jobs:
       - name: hub
         working-directory: hub
         run: cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
+      # the helpers, with the hub's toolchain (run from hub/); their crates need these headers to build
+      - name: helpers
+        working-directory: hub
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libwayland-dev libxkbcommon-dev
+          cargo fmt --check --manifest-path ../fetch/Cargo.toml
+          cargo clippy --all-targets --locked --manifest-path ../fetch/Cargo.toml -- -D warnings
       - run: scripts/patches.sh fuzzy check && scripts/patches.sh cordial check && scripts/patches.sh natro check
 
   image:

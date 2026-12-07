@@ -11,9 +11,11 @@ browser ──:8080──▶ hub (hub/beehive)
                     ├ web.rs      dashboard, API, live screen relay, login (auth.rs)
                     ├ hub.rs      accounts (/data/hub/accounts.json), live snapshot over SSE
                     ├ roblox.rs   runs beehive-fetch: Roblox build store shared by all accounts
-                    └ account.rs  one per account (cordial.rs, fuzzy.rs, natro.rs, ipc.rs):
-                         desktop  sway, headless (GPU render node when /dev/dri is passed in)
-                         roblox   Cordial: the launcher (sign-in) or --play (in the game);
+                    └ account.rs  one per account: its phase, commands and status
+                         (account/desktop.rs, account/game.rs; cordial.rs, fuzzy.rs, natro.rs, ipc.rs)
+                         desktop  sway, headless (GPU render node when /dev/dri is passed in),
+                                  with its seat, capture service and sound server (desktop.rs)
+                         roblox   Cordial: the launcher (sign-in) or --play (in the game) (game.rs);
                                   on Windows (/dev/dxg + /usr/lib/wsl) its OpenGL ES goes to the
                                   GPU through Mesa's d3d12 driver, the desktop stays on pixman
                          macro    one of (macros.rs), chosen per account while the macro is off:
