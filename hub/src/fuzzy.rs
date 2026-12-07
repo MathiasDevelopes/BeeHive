@@ -54,7 +54,7 @@ pub struct MacroPaths {
 }
 
 pub struct Macro {
-    paths: MacroPaths,
+    pub paths: MacroPaths,
     pub socket: PathBuf,
     pub hub_socket: PathBuf,
     pub capture_socket: PathBuf,
