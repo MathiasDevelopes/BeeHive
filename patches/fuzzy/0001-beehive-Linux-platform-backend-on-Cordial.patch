@@ -22,7 +22,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/macro/hive.py                     |  21 +-
  src/modules/macro/pattern_environment.py      |   8 +-
  src/modules/macro/quests.py                   |   3 +-
- src/modules/macro/rejoin.py                   |  13 +-
+ src/modules/macro/rejoin.py                   |  11 +-
  src/modules/misc/ai_gather_common.py          |   3 +
  src/modules/misc/appManager.py                |  47 ++-
  src/modules/misc/imageManipulation.py         |   3 +-
@@ -38,7 +38,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/submacros/mutationRoller.py       |   6 +-
  src/modules/submacros/ssaRoller.py            |   6 +-
  src/modules/submacros/stream.py               |   9 +-
- 27 files changed, 737 insertions(+), 75 deletions(-)
+ 27 files changed, 736 insertions(+), 74 deletions(-)
  create mode 100644 src/modules/controls/linuxInput.py
  create mode 100644 src/modules/platformLinux.py
 
@@ -56,7 +56,7 @@ index 3f75fef2..db244b12 100644
          subprocess.call(["open", logModule.getLogDir()])
  
 diff --git a/src/modules/app.py b/src/modules/app.py
-index d7737f7b..11c3b20c 100644
+index 3c6f386b..464f8532 100644
 --- a/src/modules/app.py
 +++ b/src/modules/app.py
 @@ -3,7 +3,11 @@ import ctypes
@@ -72,7 +72,7 @@ index d7737f7b..11c3b20c 100644
  import signal
  import subprocess
  import sys
-@@ -54,9 +58,11 @@ def runApp(macroTarget):
+@@ -57,9 +61,11 @@ def runApp(macroTarget):
  
      logModule.installCrashLog()
  
@@ -86,7 +86,7 @@ index d7737f7b..11c3b20c 100644
      macroProc = None
      macroProcStartedAt = 0.0
      nextRestartAt = 0.0
-@@ -139,6 +145,8 @@ def runApp(macroTarget):
+@@ -142,6 +148,8 @@ def runApp(macroTarget):
          if sys.platform == "win32":
              ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS)
              return
@@ -95,7 +95,7 @@ index d7737f7b..11c3b20c 100644
          if standbyCaffeinateProc is None:
              return
          if standbyCaffeinateProc.poll() is None:
-@@ -155,6 +163,8 @@ def runApp(macroTarget):
+@@ -158,6 +166,8 @@ def runApp(macroTarget):
  
      def startStandbyKeepAwake():
          nonlocal standbyCaffeinateProc
@@ -104,7 +104,7 @@ index d7737f7b..11c3b20c 100644
          if sys.platform == "win32":
              #applies to the calling thread until stopStandbyKeepAwake runs on it
              return bool(ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED))
-@@ -1006,7 +1016,7 @@ def runApp(macroTarget):
+@@ -1052,7 +1062,7 @@ def runApp(macroTarget):
              # Closing Roblox on Windows shows no pop-up, and the macro kept sending keys to other windows for
              # almost three minutes. A rejoin closes Roblox itself, and a new macro may not have opened it yet.
              # It runs during the pop-up's 5 minute pause, since only the replacement macro's own window counts.
@@ -114,7 +114,7 @@ index d7737f7b..11c3b20c 100644
                      robloxWindowSeenBy, robloxWindowMisses = macroProc, 0
                  elif robloxWindowSeenBy is macroProc and status.value != "rejoining":
 diff --git a/src/modules/controls/hotkeys.py b/src/modules/controls/hotkeys.py
-index e4e54ec1..c5e70562 100644
+index e8bb07dc..e316d281 100644
 --- a/src/modules/controls/hotkeys.py
 +++ b/src/modules/controls/hotkeys.py
 @@ -1,7 +1,9 @@
@@ -531,7 +531,7 @@ index 1802df8c..a7c8091d 100644
                  mouse.moveTo(selectorCenterX + 78, selectorCenterY + 127)
                  mouse.click()
 diff --git a/src/modules/macro/hive.py b/src/modules/macro/hive.py
-index 5a021dcd..481c2ac3 100644
+index 179551fb..fe9a4356 100644
 --- a/src/modules/macro/hive.py
 +++ b/src/modules/macro/hive.py
 @@ -10,6 +10,7 @@ from modules.misc.imageManipulation import pillowToCv2
@@ -551,7 +551,7 @@ index 5a021dcd..481c2ac3 100644
                  for step in range(5):
                      prompt = self.getTextBesideE()
                      if any(word in prompt for word in ("mak", "stop", "pollen", "flower", "field")):
-@@ -442,7 +443,7 @@ class HiveMixin:
+@@ -452,7 +453,7 @@ class HiveMixin:
              x = self.robloxWindow.mx+250
              y = self.robloxWindow.my+110
              # on Windows the close button reaches 90 pixels below the top of this area
@@ -560,16 +560,16 @@ index 5a021dcd..481c2ac3 100644
              if res:
                  if is_stopped():
                      return _finish_reset(False)
-@@ -612,7 +613,7 @@ class HiveMixin:
+@@ -622,7 +623,7 @@ class HiveMixin:
      def stepBackAfterClaim(self):
          # On Windows the walk ends no more than about 4 studs inside the front of the pad, so this step
          # often took the player off it, where the convert that follows can't start.
 -        if sys.platform != "win32":
 +        if not WINDOWS_UI:
-             self.walkStuds("s", 4)
- 
-     def walkStudsAsyncThen(self, async_key, async_studs, sync_key, sync_studs):
-@@ -677,7 +678,7 @@ class HiveMixin:
+             # convert(bypass=True) skips its makehoney template gate and presses E blind, so
+             # step off only when the make-honey text prompt is not showing.
+             promptVisible = False
+@@ -709,7 +710,7 @@ class HiveMixin:
          # On Windows a text read takes about a second, long enough to walk past an open pad. While
          # walking, only read when the E key is up and the images haven't shown that the hive is taken.
          # A standing check always reads, since a Roblox pop-up can cover the E key and part of the prompt.
@@ -578,7 +578,7 @@ index 5a021dcd..481c2ac3 100644
              if self.occupiedHiveImageVisible() or not self.isBesideEImage("ebutton"):
                  return False
              # Stand still for the read. Walking on, the player reaches the next pad, and the next step
-@@ -697,7 +698,7 @@ class HiveMixin:
+@@ -729,7 +730,7 @@ class HiveMixin:
      def occupiedHivePromptVisible(self, walking=False):
          if self.occupiedHiveImageVisible():
              return True
@@ -587,7 +587,7 @@ index 5a021dcd..481c2ac3 100644
              if not self.isBesideEImage("ebutton"):
                  return False
              self.keyboard.releaseMovement()
-@@ -765,7 +766,7 @@ class HiveMixin:
+@@ -797,7 +798,7 @@ class HiveMixin:
                      return 0
                  if time.monotonic() >= deadline or not self.anyHivePromptVisible(walking=True):
                      break
@@ -596,7 +596,7 @@ index 5a021dcd..481c2ac3 100644
                      self.keyboard.keyDown(direction, False)  # a text read stops the walk
                  time.sleep(0.01)
              # Walk until the next pad's claim/occupied prompt appears.
-@@ -775,7 +776,7 @@ class HiveMixin:
+@@ -807,7 +808,7 @@ class HiveMixin:
                  if time.monotonic() >= deadline:
                      self.logger.webhook("", f"Hive {slot} prompt not seen", "orange")
                      break
@@ -605,7 +605,7 @@ index 5a021dcd..481c2ac3 100644
                      self.keyboard.keyDown(direction, False)
                  if self.claimHivePromptVisible(walking=True):
                      self.keyboard.keyUp("a", False)
-@@ -903,7 +904,7 @@ class HiveMixin:
+@@ -935,7 +936,7 @@ class HiveMixin:
          # On Windows the 3D view scales with the window height around its centre, so use the band a 16:9 window
          # of this height would have. At 4:3, pad 1 was rejected, pad 5 read as 6, and pad 6 is out of view.
          view_w, view_left = band_w, 0.0
@@ -614,7 +614,7 @@ index 5a021dcd..481c2ac3 100644
              view_w = band_w * (16 * self.robloxWindow.mh) / (9 * self.robloxWindow.mw)
              view_left = (band_w - view_w) / 2
          min_area = 0.00004 * view_w ** 2  # small enough for a head half-covered by another player
-@@ -924,7 +925,7 @@ class HiveMixin:
+@@ -956,7 +957,7 @@ class HiveMixin:
              pad = ((xs[top] - view_left) / view_w - first_pad) / pad_pitch
              if 0 <= round(pad) <= 5 and abs(pad - round(pad)) < 0.4:
                  slots.add(6 - round(pad))
@@ -623,7 +623,7 @@ index 5a021dcd..481c2ac3 100644
                  bgr, self.robloxWindow.mw, self.robloxWindow.mh,
                  int(self.robloxWindow.mw * 0.01), int(self.robloxWindow.mh * 0.12)):
              slots.add(6)
-@@ -984,7 +985,7 @@ class HiveMixin:
+@@ -1016,7 +1017,7 @@ class HiveMixin:
              available = self.detectOpenHiveSlotsFromSpawn()
              # Some Windows joins start with the camera facing straight away from the hives, and the spin check
              # above never matches at spawn. A pad is always open here, so seeing none means look behind.
@@ -684,7 +684,7 @@ index f77ffd09..fc8d5542 100644
              questGiverImg = Image.open(titleFile).convert('RGBA')
              questGiverTemplates.extend(buildScaledTemplates(questGiverImg, primaryScales, self.robloxWindow.display_type))
 diff --git a/src/modules/macro/rejoin.py b/src/modules/macro/rejoin.py
-index 59fb3d80..628f097e 100644
+index 738fd489..b62a70e1 100644
 --- a/src/modules/macro/rejoin.py
 +++ b/src/modules/macro/rejoin.py
 @@ -21,6 +21,7 @@ from modules.macro.game_data import (
@@ -695,7 +695,7 @@ index 59fb3d80..628f097e 100644
  
  
  class RejoinMixin:
-@@ -262,7 +263,7 @@ class RejoinMixin:
+@@ -349,7 +350,7 @@ class RejoinMixin:
          # On Windows and on macOS below 11 (where ocr.py uses EasyOCR) loading the text engine can take
          # most of a minute. Left to the join loop's first read, it uses up the load time limit and the
          # loading screen passes unseen.
@@ -704,13 +704,9 @@ index 59fb3d80..628f097e 100644
              ocr.loadOcrEngine()
  
          # Retry each configured private server in failover order, then use a
-@@ -344,10 +345,14 @@ class RejoinMixin:
-             # loading screen can be up for only 2, so it is also watched on its own thread.
-             watchedLoad = threading.Event()
+@@ -433,7 +434,11 @@ class RejoinMixin:
              watchFinished = self._loadWatchFinished = threading.Event()
--            if sys.platform == "win32":
-+            if WINDOWS_UI:
-                 threading.Thread(target=self._watchLoadingScreen, args=(watchedLoad, watchFinished), daemon=True).start()
+             threading.Thread(target=self._watchLoadingScreen, args=(watchedLoad, watchFinished), daemon=True).start()
              # Joins from a closed Roblox have taken up to 43 seconds on Windows.
 -            loadTimeout = 60 if sys.platform == "win32" else 36
 +            loadTimeout = 60 if WINDOWS_UI else 36
@@ -721,7 +717,7 @@ index 59fb3d80..628f097e 100644
              while not is_stopped() and time.time() - loadStartTime < loadTimeout and not watchedLoad.is_set():
                  if joinPS and self.skipServer is not None and self.skipServer.value == 1:
                      self.skipServer.value = 0
-@@ -589,7 +594,7 @@ class RejoinMixin:
+@@ -751,7 +756,7 @@ class RejoinMixin:
              else:
                  # The convert itself can travel (Auto Field Boost), and it starts on the claimed pad. Without
                  # this, Windows walked to the cannon as if the hive had never been found, and missed it.
@@ -1448,7 +1444,7 @@ index a0353971..df7f10ca 100644
  from modules.controls.keyboard import keys
  
 diff --git a/src/modules/submacros/stream.py b/src/modules/submacros/stream.py
-index a5a1360b..deea2226 100644
+index 5f1a85be..d3daf884 100644
 --- a/src/modules/submacros/stream.py
 +++ b/src/modules/submacros/stream.py
 @@ -1,6 +1,8 @@
@@ -1469,7 +1465,7 @@ index a5a1360b..deea2226 100644
  from collections import deque
  from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
  from modules.misc.cooldowns import get_cooldown_rows
-@@ -353,6 +354,10 @@ class cloudflaredStream:
+@@ -382,6 +383,10 @@ class cloudflaredStream:
          # (DisplayError) from a real capture failure
          from modules.screen import virtual_display
          last_error = None
