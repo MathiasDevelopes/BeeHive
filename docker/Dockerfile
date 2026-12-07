@@ -42,16 +42,16 @@ ARG NATRO_COMMIT=094f9c7b97e27f05e23f04beebecb7396bff5fd9
 ARG WINE_REPO=https://gitlab.winehq.org/wine/wine.git
 ARG WINE_TAG=wine-11.23
 ARG WINE_COMMIT=6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987
-# noVNC v1.6.0, for the live screen
+# noVNC v1.7.0, for the live screen
 ARG NOVNC_REPO=https://github.com/novnc/noVNC.git
-ARG NOVNC_COMMIT=95aaf779f7e16c5c427c68ac56976c6ae1c080f5
-# wayvnc v0.9.1 with neatvnc v0.9.6 and aml v0.3.0, built without H.264 (see the vnc stage)
+ARG NOVNC_COMMIT=63107bd06d9e1f6136ff21aeda8cd62cbf0d433e
+# wayvnc v0.10.2 with neatvnc v1.0.4 and aml v1.0.0, built without H.264 (see the vnc stage)
 ARG WAYVNC_REPO=https://github.com/any1/wayvnc.git
-ARG WAYVNC_COMMIT=e4ec935d29c0aa2de38d9c12dd30d682f83b91c2
+ARG WAYVNC_COMMIT=bb837459c75fd3c267d48af170ac7ed2566f67e5
 ARG NEATVNC_REPO=https://github.com/any1/neatvnc.git
-ARG NEATVNC_COMMIT=3295c11b934a83dbcb44beabf3f21a8b885a2d11
+ARG NEATVNC_COMMIT=ffce32d6d04e702d5d8055e28e038c7f68a0caf4
 ARG AML_REPO=https://github.com/any1/aml.git
-ARG AML_COMMIT=b83f3576ce4187d9285f06e9066ef43a691464d4
+ARG AML_COMMIT=685035c9830aa89df02a43df89b644690bd885f5
 # Preact + hooks + htm in one ES module (htm/preact/standalone)
 ARG HTM_VERSION=3.1.1
 ARG HTM_SHA512=983Vyg8NwUE7JkZ6NmOqpCZ+sh1bKv2iYTlUkzlWmA5JD2acKoxd4KVxbMmxX/85mtfdnDmTFoNKcg5DGAvxNQ==
