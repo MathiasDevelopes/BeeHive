@@ -5,14 +5,22 @@ Subject: [PATCH] beehive: report status and run state to BeeHive
 
 beehive-natro.exe passes them to the hub, which shows them in the dashboard and decides from the run state when the game is needed.
 ---
- submacros/natro_macro.ahk | 20 +++++++++++++++++++-
- 1 file changed, 19 insertions(+), 1 deletion(-)
+ submacros/natro_macro.ahk | 21 ++++++++++++++++++++-
+ 1 file changed, 20 insertions(+), 1 deletion(-)
 
 diff --git a/submacros/natro_macro.ahk b/submacros/natro_macro.ahk
-index 0584495..1eff763 100644
+index 0584495..13d8e1a 100644
 --- a/submacros/natro_macro.ahk
 +++ b/submacros/natro_macro.ahk
-@@ -10687,6 +10687,18 @@ nm_setStats(){
+@@ -3563,6 +3563,7 @@ try {
+ }
+ 
+ SetTimer Background, 2000
++nm_BeeHive(3, "ready") ; BeeHive: Start works from here on; before, nm_ForceLabel drops it
+ if (A_Args.Has(1) && (A_Args[1] = 1)){
+ 	ForceStart := 1
+ 	SetTimer start, -1000
+@@ -10687,6 +10688,18 @@ nm_setStats(){
  	MainGui["TotalStats"].Text := TotalStatsString
  	MainGui["SessionStats"].Text := SessionStatsString
  }
@@ -31,7 +39,7 @@ index 0584495..1eff763 100644
  nm_setStatus(newState:=0, newObjective:=0){
  	global state, objective, StatusLogReverse, DebugLogEnabled
  	static statuslog:=[], status_number:=0
-@@ -10707,6 +10719,7 @@ nm_setStatus(newState:=0, newObjective:=0){
+@@ -10707,6 +10720,7 @@ nm_setStatus(newState:=0, newObjective:=0){
  			objective:=newObjective
  	}
  	stateString := ((newState ? newState : state) . ": " . (newObjective ? newObjective : objective))
@@ -39,7 +47,7 @@ index 0584495..1eff763 100644
  
  	statuslog.Push("[" A_Hour ":" A_Min ":" A_Sec "] " (InStr(stateString, "`n") ? SubStr(stateString, 1, InStr(stateString, "`n")-1) : stateString))
  	statuslog.RemoveAt(1,(statuslog.Length>15) ? statuslog.Length-15 : 0), len:=statuslog.Length
-@@ -22362,13 +22375,14 @@ Background(){
+@@ -22362,13 +22376,14 @@ Background(){
   */
  start(*){
  	global
@@ -55,7 +63,7 @@ index 0584495..1eff763 100644
  
  	;//todo: make startup errors an array
  	
-@@ -22535,6 +22549,7 @@ start(*){
+@@ -22535,6 +22550,7 @@ start(*){
  	MouseMove windowX+350, windowY+offsetY+100
  	DetectHiddenWindows 1
  	MacroState:=2
@@ -63,7 +71,7 @@ index 0584495..1eff763 100644
  	if WinExist("Status.ahk ahk_class AutoHotkey")
  		try PostMessage 0x5552, 23, MacroState
  	if WinExist("Heartbeat.ahk ahk_class AutoHotkey")
-@@ -22680,6 +22695,7 @@ stop(*){
+@@ -22680,6 +22696,7 @@ stop(*){
  	nm_setStatus("End", "Macro")
  	DetectHiddenWindows 1
  	MacroState:=0
@@ -71,7 +79,7 @@ index 0584495..1eff763 100644
  	Reload
  	Sleep 10000
  }
-@@ -22708,6 +22724,7 @@ nm_Pause(*){
+@@ -22708,6 +22725,7 @@ nm_Pause(*){
  				sendinput "{" SC_Space " down}"
  		}
  		MacroState:=2
@@ -79,7 +87,7 @@ index 0584495..1eff763 100644
  		if WinExist("Status.ahk ahk_class AutoHotkey")
  			try PostMessage 0x5552, 23, MacroState
  		if WinExist("Heartbeat.ahk ahk_class AutoHotkey")
-@@ -22733,6 +22750,7 @@ nm_Pause(*){
+@@ -22733,6 +22751,7 @@ nm_Pause(*){
  			Click "Up"
  		}
  		MacroState:=1

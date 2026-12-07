@@ -32,7 +32,8 @@ fn the_bridges_lines_set_the_run_state_and_ask_for_the_game() {
         let heard = n.heard(line);
         (heard, lock(&n.seen).run_state)
     };
-    assert_eq!(seen("ready"), (Heard::Nothing, Some("stopped")));
+    assert_eq!(seen("ready"), (Heard::Nothing, None)); // Natro's window up is not Natro ready: a Start is dropped
+    assert_eq!(seen("state ready"), (Heard::Nothing, Some("stopped")));
     assert_eq!(seen("state starting"), (Heard::Nothing, Some("starting")));
     assert_eq!(seen("game join roblox://placeID=1537690962").0, Heard::Join("roblox://placeID=1537690962".into()));
     assert_eq!(seen("state running").1, Some("running"));
@@ -119,7 +120,7 @@ case "$1" in
   wineboot) mkdir -p "$WINEPREFIX/drive_c"; exit 0 ;;
   reg) exit 0 ;;
 esac
-echo ready
+echo state ready
 while read cmd; do
   case "$cmd" in
     start) echo "state starting"; echo "status Begin: Macro"
