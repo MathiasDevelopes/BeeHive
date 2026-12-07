@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::time::SystemTime;
 
 use serde_json::json;
 
@@ -469,6 +470,27 @@ async fn a_join_the_engine_dropped_is_restarted_within_seconds() {
     a.check_loaded().await;
     assert!(!a.roblox.running());
     assert!(a.events.kinds().contains(&"roblox.stuck_loading".to_string()));
+}
+
+#[tokio::test]
+async fn a_start_that_froze_is_restarted_within_seconds() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = account(tmp.path(), json!({}));
+    a.roblox.configure(&["sleep", "30"], BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]), None);
+    a.roblox.start().await;
+    a.roblox.set_started_at(Instant::now() - DROP_CHECK_AFTER - Duration::from_secs(5));
+    write_log(&a.profile_dir, crate::cordial::tests::FROZEN_START);
+    let log = a.profile_dir.join("data/files/appData/logs/Player_last.log");
+    let quiet = SystemTime::now() - crate::cordial::QUIET_FOR - Duration::from_secs(1);
+    fs::File::options().write(true).open(log).unwrap().set_modified(quiet).unwrap();
+    fs::write(a.profile_dir.join(".lock"), "").unwrap();
+    let mut client = crate::cordial::tests::client_holding(&a.profile_dir, false);
+    crate::cordial::tests::wait_for_holder(&a.profile_dir).await;
+    a.check_loaded().await;
+    assert!(!a.roblox.running());
+    assert!(a.events.kinds().contains(&"roblox.stuck_loading".to_string()));
+    assert!(client.wait().is_ok(), "the client outside the launcher's group is closed too");
+    assert!(crate::cordial::profile_holders(&a.profile_dir).is_empty());
 }
 
 #[tokio::test]

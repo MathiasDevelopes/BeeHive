@@ -63,6 +63,13 @@ within 90 seconds, the hub restarts Roblox on that link. A game that is still
 loading, or on Roblox's home screen, is restarted on the link at once: signed
 in, the engine ignores a link published there.
 
+Cordial's client runs outside the launcher's process group and outlives it on
+purpose, so stopping the `roblox` process alone leaves the game running and
+holding the profile. `Account::stop_roblox` therefore also closes whatever
+still has `<profile>/.lock` open (`cordial::close_client`), and every start
+does the same first. Without it, each restart failed with "profile ... is
+already open in another Cordial client" until the old client died by itself.
+
 All internal communication is local: Unix sockets and loopback only. The
 browser never reaches a process other than the hub.
 
