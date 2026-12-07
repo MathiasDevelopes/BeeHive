@@ -3,5 +3,5 @@
 #   onnxruntime wants sympy, mpmath, protobuf, coloredlogs and flatbuffers (~35 MB),
 #   which only its model tools import, never an inference session.
 # Their real needs are in requirements.txt.
-onnxruntime==1.20.1
+onnxruntime==1.32.0
 rapidocr-onnxruntime==1.4.4
