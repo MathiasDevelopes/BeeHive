@@ -7,14 +7,15 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::mpsc;
 
 use crate::config::Config;
 use crate::procs::{Events, Managed};
+use crate::util::lock;
 
 /// How long one read may take, the first one included (loading the reader takes a few seconds).
 const READ_TIME: Duration = Duration::from_secs(15);
@@ -42,8 +43,9 @@ pub fn parse(text: &str) -> Option<u64> {
 
 pub struct Reader {
     pub proc: Arc<Managed>,
-    /// Its answers. Held for a whole question and answer, so answers can't cross.
-    answers: Mutex<mpsc::Receiver<String>>,
+    /// Its answers. Taken out for a whole question and answer, so answers can't cross; a second
+    /// read while one runs gets `None` (the hub reads one account at a time anyway).
+    answers: Mutex<Option<mpsc::Receiver<String>>>,
 }
 
 impl Reader {
@@ -57,7 +59,7 @@ impl Reader {
             env.insert(var.into(), "1".into());
         }
         proc.configure(&[cfg.fuzzy_python.as_str(), cfg.reader.as_str()], env, None);
-        Reader { proc, answers: Mutex::new(answers) }
+        Reader { proc, answers: Mutex::new(Some(answers)) }
     }
 
     /// The honey on an account's screen, or `None` when it can't be read now.
@@ -70,7 +72,13 @@ impl Reader {
         if !self.proc.want() {
             self.proc.start().await;
         }
-        let mut answers = self.answers.lock().await;
+        let mut answers = lock(&self.answers).take()?;
+        let text = self.ask(&mut answers, capture, region).await;
+        *lock(&self.answers) = Some(answers);
+        text
+    }
+
+    async fn ask(&self, answers: &mut mpsc::Receiver<String>, capture: &Path, region: [u32; 4]) -> Option<String> {
         while answers.try_recv().is_ok() {} // late answers to questions that timed out
         let question = json!({"capture": capture.display().to_string(), "region": region});
         if !self.proc.send(&question.to_string()).await {

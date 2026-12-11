@@ -344,9 +344,9 @@ function fmtSpan(seconds) {
 const nowSeconds = () => Date.now() / 1000;
 
 // Horizontal bars, longest first: one magnitude per row, its value printed beside it.
-function Bars({ rows, fmt, max, empty }) {
+function Bars({ rows, fmt, empty }) {
   if (!rows.length) return html`<p class="muted">${empty}</p>`;
-  const top = max ?? Math.max(1, ...rows.map((r) => r.value));
+  const top = Math.max(1, ...rows.map((r) => r.value));
   return html`<ul class="bars">${rows.map((r) => html`<li key=${r.key}>
     <span class="bar-name">${prettyName(r.key)}</span>
     <span class="rank-bar"><i style=${{ width: `${Math.min(1, r.value / top) * 100}%` }}></i></span>
