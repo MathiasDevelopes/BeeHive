@@ -3,7 +3,7 @@
 // everything else is plain fetch. Text from the game or the macro is always
 // rendered as text, never as HTML.
 import { html, render, useState, useEffect, useRef, useCallback, useContext } from "/static/vendor/preact-htm.js";
-import { MACROS, macroOf, LoginRequired, api, accountPath, useInterval, Toasts, words, Icon,
+import { MACROS, macroOf, LoginRequired, api, accountPath, useInterval, Toasts, words, Icon, remember,
   fmtBytes, fmtCores, fmtTime, fmtUptime, fmtHoney } from "/static/lib.js";
 import { FuzzySettings } from "/static/macro.js";
 import { NatroSettings } from "/static/natro.js";
@@ -515,13 +515,32 @@ function AccountTab({ a }) {
   </div>`;
 }
 
+// A newer BeeHive is published. The container can't update itself, so say how; "Later" hides
+// this version's banner in this browser until the next one.
+function UpdateBanner({ beehive }) {
+  const newer = beehive?.newer;
+  const [later, setLater] = useState(() => remember.get("beehive.update.later", ""));
+  if (!newer || later === newer.latest) return null;
+  const hide = () => { remember.set("beehive.update.later", newer.latest); setLater(newer.latest); };
+  return html`<div class="notice update" role="status">
+    <div class="update-text">
+      <b>A new BeeHive is out</b> with ${newer.behind} ${newer.behind === 1 ? "change" : "changes"}.
+      <a href=${newer.changes} target="_blank" rel="noopener noreferrer">What's new</a>
+      <p>Update from the folder with your compose.yaml: <code class="copyable">docker compose pull && docker compose up -d</code></p>
+      <p class="muted">With docker run: <code class="copyable">docker pull ${beehive.image}</code>, then remove the container
+        and start it again the same way. Accounts and settings stay on the /data volume.</p>
+    </div>
+    <button class="btn btn-ghost btn-sm" onClick=${hide}>Later</button>
+  </div>`;
+}
+
 // ---------- app ----------
 function Home({ onLoggedOut }) {
   const hive = useHive(onLoggedOut);
   const route = useHash();
   const logout = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); onLoggedOut(); };
   return html`<${Topbar} hive=${hive} onLogout=${logout} />
-    <main class="content">${route.view === "account" ? html`<${Detail} hive=${hive} route=${route} />`
+    <main class="content"><${UpdateBanner} beehive=${hive.beehive} />${route.view === "account" ? html`<${Detail} hive=${hive} route=${route} />`
       : route.view === "stats" ? html`<${HiveStats} hive=${hive} />` : html`<${Hive} hive=${hive} />`}</main>`;
 }
 

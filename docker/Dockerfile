@@ -401,6 +401,11 @@ RUN chmod -R a+rX,go-w /opt/beehive /opt/fuzzy /opt/natro /opt/wine /etc/beehive
  && useradd --uid 10001 --gid bee --home-dir /data/home --no-create-home --shell /usr/sbin/nologin bee \
  && install -d -o bee -g bee -m 0700 /data
 
+# CI passes the commit and repository the image is built from, so the dashboard can say when
+# `latest` is newer. A local build leaves the commit empty and never asks. Declared after the
+# last RUN: a build argument that changes on every commit would otherwise rebuild every layer.
+ARG BEEHIVE_REVISION=""
+ARG BEEHIVE_REPOSITORY=MathiasDevelopes/BeeHive
 ENV HOME=/data/home \
     XDG_DATA_HOME=/data/xdg/data \
     XDG_CONFIG_HOME=/data/xdg/config \
@@ -415,7 +420,9 @@ ENV HOME=/data/home \
     NO_AT_BRIDGE=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    BEEHIVE_CORDIAL_VERSION=${CORDIAL_VERSION}
+    BEEHIVE_CORDIAL_VERSION=${CORDIAL_VERSION} \
+    BEEHIVE_REVISION=${BEEHIVE_REVISION} \
+    BEEHIVE_REPOSITORY=${BEEHIVE_REPOSITORY}
 
 USER bee
 WORKDIR /data
