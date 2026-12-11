@@ -162,6 +162,8 @@ Rules:
 - The live snapshot is built by **one** loop in `hub.rs`, only while someone listens (a
   `watch` channel; each tab gets the newest). No per-request polling.
 - Every wait on a process or socket has a timeout.
+- Config is environment variables, read once in `config.rs`. Child processes get their
+  environment from `Config`, never from `std::env` directly.
 
 ---
 
