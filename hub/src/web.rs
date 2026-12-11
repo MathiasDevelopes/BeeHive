@@ -34,6 +34,7 @@ use tokio_stream::wrappers::WatchStream;
 use crate::account::{Account, Phase};
 use crate::auth::{Auth, SESSION_TTL, SetupError};
 use crate::cordial::{self, normalize_join_link};
+use crate::fuzzy::CALL_TIMEOUT;
 use crate::history::{self, combine};
 use crate::hub::{Hub, is_fresh};
 use crate::macros::MacroKind;
@@ -170,6 +171,9 @@ fn body_object(body: &[u8]) -> Value {
         _ => json!({}),
     }
 }
+
+/// A handler's answer: `Err` is the error response, so lookups can use `?`.
+type Answer = Result<Response, Response>;
 
 fn account(app: &App, name: &str) -> Result<Arc<Account>, Response> {
     app.hub.account(name).ok_or_else(|| error(StatusCode::NOT_FOUND, "no such account"))
@@ -326,25 +330,20 @@ async fn add_account(State(app): State<App>, body: Bytes) -> Response {
 
 // ---- one account ----
 
-async fn remove_account(State(app): State<App>, UrlPath(name): UrlPath<String>) -> Response {
-    if let Err(response) = account(&app, &name) {
-        return response;
-    }
+async fn remove_account(State(app): State<App>, UrlPath(name): UrlPath<String>) -> Answer {
+    account(&app, &name)?;
     app.hub.remove_account(&name).await;
-    ok()
+    Ok(ok())
 }
 
 async fn account_events(
     State(app): State<App>,
     UrlPath(name): UrlPath<String>,
     Query(query): Query<HashMap<String, String>>,
-) -> Response {
-    let account = match account(&app, &name) {
-        Ok(account) => account,
-        Err(response) => return response,
-    };
+) -> Answer {
+    let account = account(&app, &name)?;
     let after = query.get("after").and_then(|v| v.parse().ok()).unwrap_or(0);
-    reply(StatusCode::OK, json!({"ok": true, "events": account.events.since(after, 200)}))
+    Ok(reply(StatusCode::OK, json!({"ok": true, "events": account.events.since(after, 200)})))
 }
 
 /// The window a statistics request asks for (`?range=1h|24h|7d|30d`), 24 hours by default.
@@ -359,21 +358,16 @@ async fn account_history(
     State(app): State<App>,
     UrlPath(name): UrlPath<String>,
     Query(query): Query<HashMap<String, String>>,
-) -> Response {
-    let (account, (from, to, step)) = match (account(&app, &name), stats_window(&query)) {
-        (Ok(account), Ok(window)) => (account, window),
-        (Err(response), _) | (_, Err(response)) => return response,
-    };
+) -> Answer {
+    let account = account(&app, &name)?;
+    let (from, to, step) = stats_window(&query)?;
     let (summary, before) = account.history.report(from, to, step).await;
-    reply(StatusCode::OK, json!({"ok": true, "summary": summary, "before": before, "now": account.game_now()}))
+    Ok(reply(StatusCode::OK, json!({"ok": true, "summary": summary, "before": before, "now": account.game_now()})))
 }
 
 /// The whole hive over a window: every account's totals, and their charts added up.
-async fn hive_history(State(app): State<App>, Query(query): Query<HashMap<String, String>>) -> Response {
-    let (from, to, step) = match stats_window(&query) {
-        Ok(window) => window,
-        Err(response) => return response,
-    };
+async fn hive_history(State(app): State<App>, Query(query): Query<HashMap<String, String>>) -> Answer {
+    let (from, to, step) = stats_window(&query)?;
     let (mut summaries, mut befores, mut names, mut nows) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for account in app.hub.accounts() {
         let (summary, before) = account.history.report(from, to, step).await;
@@ -395,33 +389,33 @@ async fn hive_history(State(app): State<App>, Query(query): Query<HashMap<String
         &befores.into_iter().map(|totals| history::Summary { totals, ..Default::default() }).collect::<Vec<_>>(),
     )
     .totals;
-    reply(StatusCode::OK, json!({"ok": true, "summary": combine(&summaries), "before": before, "accounts": accounts}))
+    Ok(reply(
+        StatusCode::OK,
+        json!({"ok": true, "summary": combine(&summaries), "before": before, "accounts": accounts}),
+    ))
 }
 
 async fn account_logs(
     State(app): State<App>,
     UrlPath(name): UrlPath<String>,
     Query(query): Query<HashMap<String, String>>,
-) -> Response {
-    let account = match account(&app, &name) {
-        Ok(account) => account,
-        Err(response) => return response,
-    };
+) -> Answer {
+    let account = account(&app, &name)?;
     let source = query.get("source").map_or("roblox", String::as_str).to_string();
     let limit = query.get("limit").and_then(|v| v.parse::<usize>().ok()).unwrap_or(200).clamp(1, 400);
     if source == "game" {
         // the game engine's own log file, which says what a stuck loading screen waits on
         let profile = account.profile_dir.clone();
         let lines = blocking(move || cordial::game_log_tail(&profile, limit)).await;
-        return reply(StatusCode::OK, json!({"ok": true, "source": source, "lines": lines}));
+        return Ok(reply(StatusCode::OK, json!({"ok": true, "source": source, "lines": lines})));
     }
     match account.process(&source) {
-        Some(proc) => reply(StatusCode::OK, json!({"ok": true, "source": source, "lines": proc.last_lines(limit)})),
+        Some(proc) => Ok(reply(StatusCode::OK, json!({"ok": true, "source": source, "lines": proc.last_lines(limit)}))),
         None => {
             let mut sources: Vec<&str> = account.processes().iter().map(|(n, _)| *n).collect();
             sources.sort_unstable();
             sources.push("game");
-            error(StatusCode::BAD_REQUEST, &format!("source is one of {}", sources.join(", ")))
+            Err(error(StatusCode::BAD_REQUEST, &format!("source is one of {}", sources.join(", "))))
         }
     }
 }
@@ -430,17 +424,14 @@ async fn account_screenshot(
     State(app): State<App>,
     UrlPath(name): UrlPath<String>,
     Query(query): Query<HashMap<String, String>>,
-) -> Response {
-    let account = match account(&app, &name) {
-        Ok(account) => account,
-        Err(response) => return response,
-    };
+) -> Answer {
+    let account = account(&app, &name)?;
     let width = query.get("w").and_then(|v| v.parse::<u32>().ok()).unwrap_or(480).clamp(120, 1280);
     match account.screenshot(width).await {
         Some(jpeg) => {
-            ([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "no-store")], jpeg).into_response()
+            Ok(([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "no-store")], jpeg).into_response())
         }
-        None => error(StatusCode::CONFLICT, "no picture right now"),
+        None => Err(error(StatusCode::CONFLICT, "no picture right now")),
     }
 }
 
@@ -448,11 +439,8 @@ async fn account_command(
     State(app): State<App>,
     UrlPath((name, action)): UrlPath<(String, String)>,
     body: Bytes,
-) -> Response {
-    let account = match account(&app, &name) {
-        Ok(account) => account,
-        Err(response) => return response,
-    };
+) -> Answer {
+    let account = account(&app, &name)?;
     let body = body_object(&body);
     match action.as_str() {
         "start" => account.set_enabled(true),
@@ -466,30 +454,26 @@ async fn account_command(
             };
             match normalize_join_link(&link) {
                 Ok((link, _)) => account.join(&link, "dashboard").await,
-                Err(message) => return error(StatusCode::BAD_REQUEST, &message),
+                Err(message) => return Err(error(StatusCode::BAD_REQUEST, &message)),
             }
         }
-        _ => return error(StatusCode::NOT_FOUND, "no such command"),
+        _ => return Err(error(StatusCode::NOT_FOUND, "no such command")),
     }
     app.hub.poke();
-    ok()
+    Ok(ok())
 }
 
 async fn macro_command(
     State(app): State<App>,
     UrlPath((name, action)): UrlPath<(String, String)>,
     body: Bytes,
-) -> Response {
-    let account = match account(&app, &name) {
-        Ok(account) => account,
-        Err(response) => return response,
-    };
+) -> Answer {
+    let account = account(&app, &name)?;
     let body = body_object(&body);
-    let timeout = Duration::from_secs(10);
     let (result, refused) = match action.as_str() {
         "start" | "stop" => {
             if action == "start" && !matches!(account.phase(), Phase::Ready | Phase::Playing) {
-                return error(StatusCode::CONFLICT, "Sign in to Roblox first.");
+                return Err(error(StatusCode::CONFLICT, "Sign in to Roblox first."));
             }
             account.set_macro(action == "start");
             (json!({"ok": true}), StatusCode::OK)
@@ -498,7 +482,7 @@ async fn macro_command(
         // which macro plays this account, and starting one over: both only while the macro is off
         "use" => {
             let Some(kind) = body["macro"].as_str().and_then(MacroKind::parse) else {
-                return error(StatusCode::BAD_REQUEST, "macro is fuzzy or natro");
+                return Err(error(StatusCode::BAD_REQUEST, "macro is fuzzy or natro"));
             };
             (done(account.use_macro(kind).await), StatusCode::CONFLICT)
         }
@@ -506,10 +490,10 @@ async fn macro_command(
         // Natro's settings are a file it reads when it starts
         "setting" if account.macro_kind() == MacroKind::Natro => {
             if account.natro.proc.want() {
-                return error(
+                return Err(error(
                     StatusCode::CONFLICT,
                     "Stop the macro to change Natro's settings: it reads them when it starts.",
-                );
+                ));
             }
             let (key, value) = (body["key"].as_str().unwrap_or("").to_string(), body["value"].clone());
             let natro = account.clone();
@@ -518,27 +502,27 @@ async fn macro_command(
         // one change from the Macro tab, checked by the macro's own settings store
         "setting" => {
             let args = json!({"scope": body["scope"], "key": body["key"], "value": body["value"]});
-            (account.fuzzy.call("set", args, timeout).await, StatusCode::BAD_REQUEST)
+            (account.fuzzy.call("set", args, CALL_TIMEOUT).await, StatusCode::BAD_REQUEST)
         }
         "field" | "profile" if account.macro_kind() == MacroKind::Natro => {
-            return error(
+            return Err(error(
                 StatusCode::BAD_REQUEST,
                 "Natro keeps its settings in one place: change them on the Macro tab.",
-            );
+            ));
         }
         "field" => {
             let args = json!({"field": body["field"], "settings": body["settings"]});
-            (account.fuzzy.call("set_field", args, timeout).await, StatusCode::BAD_REQUEST)
+            (account.fuzzy.call("set_field", args, CALL_TIMEOUT).await, StatusCode::BAD_REQUEST)
         }
         "profile" => {
             let args = json!({"name": body["name"]});
-            (account.fuzzy.call("switch_profile", args, timeout).await, StatusCode::BAD_REQUEST)
+            (account.fuzzy.call("switch_profile", args, CALL_TIMEOUT).await, StatusCode::BAD_REQUEST)
         }
-        _ => return error(StatusCode::NOT_FOUND, "no such command"),
+        _ => return Err(error(StatusCode::NOT_FOUND, "no such command")),
     };
     app.hub.poke();
     let status = if result["ok"] == true { StatusCode::OK } else { refused };
-    reply(status, result)
+    Ok(reply(status, result))
 }
 
 /// `{"ok": true}`, or the error the user reads.
@@ -551,11 +535,8 @@ fn done(result: Result<(), String>) -> Value {
 
 /// Everything the Macro tab shows. Fuzzy: the profile's settings, their defaults, fields and patterns.
 /// Natro: every setting in its file, and whether they can be changed now.
-async fn macro_settings(State(app): State<App>, UrlPath(name): UrlPath<String>) -> Response {
-    let account = match account(&app, &name) {
-        Ok(account) => account,
-        Err(response) => return response,
-    };
+async fn macro_settings(State(app): State<App>, UrlPath(name): UrlPath<String>) -> Answer {
+    let account = account(&app, &name)?;
     if account.macro_kind() == MacroKind::Natro {
         let locked = account.natro.proc.want();
         let natro = account.clone();
@@ -566,20 +547,17 @@ async fn macro_settings(State(app): State<App>, UrlPath(name): UrlPath<String>) 
         .await;
         // the patterns the user uploaded, which the pattern lists offer beside Natro's own
         let body = json!({"ok": true, "macro": "natro", "settings": settings, "locked": locked, "patterns": patterns});
-        return reply(StatusCode::OK, body);
+        return Ok(reply(StatusCode::OK, body));
     }
     macro_ask(&app, &name, "settings", Value::Null).await
 }
 
-async fn macro_logs(State(app): State<App>, UrlPath(name): UrlPath<String>) -> Response {
-    let account = match account(&app, &name) {
-        Ok(account) => account,
-        Err(response) => return response,
-    };
+async fn macro_logs(State(app): State<App>, UrlPath(name): UrlPath<String>) -> Answer {
+    let account = account(&app, &name)?;
     if account.macro_kind() == MacroKind::Natro {
         let natro = account.clone();
         let logs = blocking(move || natro.natro.log(200)).await;
-        return reply(StatusCode::OK, json!({"ok": true, "logs": logs}));
+        return Ok(reply(StatusCode::OK, json!({"ok": true, "logs": logs})));
     }
     macro_ask(&app, &name, "logs", json!({"limit": 200})).await
 }
@@ -623,14 +601,11 @@ async fn natro_remove(State(app): State<App>, UrlPath((kind, name)): UrlPath<(St
     }
 }
 
-async fn macro_ask(app: &App, name: &str, cmd: &str, args: Value) -> Response {
-    let account = match account(app, name) {
-        Ok(account) => account,
-        Err(response) => return response,
-    };
-    let result = account.fuzzy.call(cmd, args, Duration::from_secs(10)).await;
+async fn macro_ask(app: &App, name: &str, cmd: &str, args: Value) -> Answer {
+    let account = account(app, name)?;
+    let result = account.fuzzy.call(cmd, args, CALL_TIMEOUT).await;
     let status = if result["ok"] == true { StatusCode::OK } else { StatusCode::CONFLICT };
-    reply(status, result)
+    Ok(reply(status, result))
 }
 
 // ---- the live screen ----
@@ -639,20 +614,18 @@ async fn macro_ask(app: &App, name: &str, cmd: &str, args: Value) -> Response {
 ///
 /// Nothing from the browser is passed on but the VNC bytes themselves: cookies,
 /// Authorization, Origin and Referer stop at the hub that checked them.
-async fn account_screen(State(app): State<App>, UrlPath(name): UrlPath<String>, ws: WebSocketUpgrade) -> Response {
-    let account = match account(&app, &name) {
-        Ok(account) => account,
-        Err(response) => return response,
-    };
+async fn account_screen(State(app): State<App>, UrlPath(name): UrlPath<String>, ws: WebSocketUpgrade) -> Answer {
+    let account = account(&app, &name)?;
     account.vnc_attach().await;
     let failed = account.clone();
-    ws.protocols(["binary"])
+    Ok(ws
+        .protocols(["binary"])
         .max_message_size(SCREEN_MESSAGE_MAX)
         .on_failed_upgrade(move |_| failed.vnc_detach())
         .on_upgrade(move |socket| async move {
             relay(socket, account.vnc_port).await;
             account.vnc_detach();
-        })
+        }))
 }
 
 async fn relay(mut socket: WebSocket, port: u16) {

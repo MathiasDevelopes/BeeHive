@@ -27,6 +27,12 @@ const PERSISTENT: [&str; 4] = ["settings", "src/data/user", "src/models", "src/.
 /// Threads each library under the macro may use (see `Macro::env`).
 pub const MACRO_THREADS: u32 = 2;
 
+/// How long a command over macro.sock may take: settings and start/stop are quick, a profile switch is not.
+pub const CALL_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long the status poll waits; it runs every tick, so a slow macro must not hold the tick up.
+const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
+
 /// Largest reply the macro sends (its settings, with every profile's values).
 const REPLY_MAX: usize = 4 * 1024 * 1024;
 
@@ -162,7 +168,7 @@ impl Macro {
 
     pub async fn stop(&self) {
         if self.proc.running() {
-            self.call("stop", Value::Null, Duration::from_secs(10)).await;
+            self.call("stop", Value::Null, CALL_TIMEOUT).await;
         }
         self.proc.stop().await;
         lock(&self.state).clear();
@@ -174,7 +180,7 @@ impl Macro {
             lock(&self.state).clear();
             return;
         }
-        let result = self.call("status", Value::Null, Duration::from_secs(3)).await;
+        let result = self.call("status", Value::Null, STATUS_TIMEOUT).await;
         if result.get("ok").and_then(Value::as_bool) == Some(true) {
             *lock(&self.state) = result.as_object().cloned().unwrap_or_default();
             return;
