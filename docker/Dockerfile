@@ -42,6 +42,9 @@ ARG NATRO_COMMIT=094f9c7b97e27f05e23f04beebecb7396bff5fd9
 ARG WINE_REPO=https://gitlab.winehq.org/wine/wine.git
 ARG WINE_TAG=wine-11.23
 ARG WINE_COMMIT=6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987
+# Where /opt/wine comes from: the wine-out stage below (built here, ~20 min on 2 CPUs), or
+# CI's own earlier build of exactly the same inputs, ghcr.io/<owner>/beehive-wine:<scripts/wine-key.sh>.
+ARG WINE_IMAGE=wine-out
 # noVNC v1.7.0, for the live screen
 ARG NOVNC_REPO=https://github.com/novnc/noVNC.git
 ARG NOVNC_COMMIT=63107bd06d9e1f6136ff21aeda8cd62cbf0d433e
@@ -190,7 +193,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
       git ca-certificates gcc libc6-dev make flex bison pkg-config \
       gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 libfreetype-dev libgnutls28-dev
 
-FROM wine-tools AS wine
+FROM wine-tools AS wine-src
 ARG WINE_REPO
 ARG WINE_TAG
 ARG WINE_COMMIT
@@ -226,6 +229,13 @@ RUN keep=$(grep -v '^#' /src/wine-modules.txt | tr -s ' ' '\n' | grep . | sort -
  && find /out -type f \( -name '*.so' -o -name '*.dll' -o -name '*.exe' -o -name '*.drv' -o -name '*.sys' \) \
       -exec strip --strip-debug {} + 2>/dev/null; \
     rm -rf /out/opt/wine/share/man /out/opt/wine/include
+
+# Wine alone, as CI publishes it (beehive-wine); everything in this file before here
+# that wine-src uses is hashed into its tag by scripts/wine-key.sh
+FROM scratch AS wine-out
+COPY --from=wine-src /out/opt/wine /out/opt/wine
+
+FROM ${WINE_IMAGE} AS wine
 
 # ---- Natro Macro at its pin + patches/natro, and our bridge (beehive-natro.exe) -
 FROM wine-tools AS natro

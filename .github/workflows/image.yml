@@ -45,8 +45,8 @@ jobs:
       packages: write
       id-token: write   # keyless signing
     steps:
-      # A private repository's runner has 14 GB of free disk, and the image build (Wine from source,
-      # the image itself, the exported cache) needs more: the runner then stops answering. Drop the
+      # A private repository's runner has 14 GB of free disk, and the image build (Wine from source
+      # when it changed, the image itself, the exported cache) needs more: the runner then stops answering. Drop the
       # preinstalled SDKs we never use (~25 GB).
       - name: free disk
         run: |
@@ -63,12 +63,41 @@ jobs:
             type=ref,event=pr
             type=semver,pattern={{version}}
             type=raw,value=latest,enable={{is_default_branch}}
+      # pull requests log in too: they read (and may add) the Wine build below
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: github.event_name != 'pull_request'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Wine takes ~20 min to build and changes rarely, so it is its own image, tagged with a
+      # hash of everything it is built from (scripts/wine-key.sh): built once per change, then
+      # reused by every build, even after GitHub has dropped its build cache.
+      - name: find our Wine build
+        id: wine
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/beehive-wine:$(scripts/wine-key.sh)"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          if docker buildx imagetools inspect "$image" > /dev/null 2>&1; then
+            echo "using $image"
+          else
+            echo "no $image yet: building it"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: steps.wine.outputs.build == 'true'
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: wine-out
+          push: true
+          tags: ${{ steps.wine.outputs.image }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      # the digest, so the image build uses exactly the Wine that was just found or pushed
+      - name: pin our Wine build
+        id: wine-pin
+        run: |
+          digest=$(docker buildx imagetools inspect "${{ steps.wine.outputs.image }}" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "image=${{ steps.wine.outputs.image }}@$digest" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: build
         with:
@@ -77,6 +106,7 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: WINE_IMAGE=${{ steps.wine-pin.outputs.image }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
