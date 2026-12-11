@@ -19,10 +19,10 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/controls/mouse.py                 |  38 +-
  src/modules/logging/log.py                    |   8 +-
  src/modules/macro/collectibles.py             |  13 +-
- src/modules/macro/hive.py                     |  21 +-
+ src/modules/macro/hive.py                     |  19 +-
  src/modules/macro/pattern_environment.py      |   8 +-
  src/modules/macro/quests.py                   |   3 +-
- src/modules/macro/rejoin.py                   |  11 +-
+ src/modules/macro/rejoin.py                   |   9 +-
  src/modules/macro/reports.py                  |   2 +
  src/modules/misc/ai_gather_common.py          |   3 +
  src/modules/misc/appManager.py                |  47 ++-
@@ -39,15 +39,15 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/submacros/mutationRoller.py       |   6 +-
  src/modules/submacros/ssaRoller.py            |   6 +-
  src/modules/submacros/stream.py               |   9 +-
- 28 files changed, 783 insertions(+), 74 deletions(-)
+ 28 files changed, 781 insertions(+), 72 deletions(-)
  create mode 100644 src/modules/controls/linuxInput.py
  create mode 100644 src/modules/platformLinux.py
 
 diff --git a/src/gui.py b/src/gui.py
-index 3f75fef2..db244b12 100644
+index 87d8a98f..aeb2e992 100644
 --- a/src/gui.py
 +++ b/src/gui.py
-@@ -590,6 +590,8 @@ def configureToolRuntime(logger=None, status=None, presence=None, ssa_command=No
+@@ -595,6 +595,8 @@ def configureToolRuntime(logger=None, status=None, presence=None, ssa_command=No
  def openLogFolder():
      if sys.platform == "win32":
          os.startfile(logModule.getLogDir())
@@ -57,7 +57,7 @@ index 3f75fef2..db244b12 100644
          subprocess.call(["open", logModule.getLogDir()])
  
 diff --git a/src/modules/app.py b/src/modules/app.py
-index 3c6f386b..464f8532 100644
+index d44ccff7..b5a81e2b 100644
 --- a/src/modules/app.py
 +++ b/src/modules/app.py
 @@ -3,7 +3,11 @@ import ctypes
@@ -73,7 +73,7 @@ index 3c6f386b..464f8532 100644
  import signal
  import subprocess
  import sys
-@@ -57,9 +61,11 @@ def runApp(macroTarget):
+@@ -58,9 +62,11 @@ def runApp(macroTarget):
  
      logModule.installCrashLog()
  
@@ -87,7 +87,7 @@ index 3c6f386b..464f8532 100644
      macroProc = None
      macroProcStartedAt = 0.0
      nextRestartAt = 0.0
-@@ -142,6 +148,8 @@ def runApp(macroTarget):
+@@ -143,6 +149,8 @@ def runApp(macroTarget):
          if sys.platform == "win32":
              ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS)
              return
@@ -96,7 +96,7 @@ index 3c6f386b..464f8532 100644
          if standbyCaffeinateProc is None:
              return
          if standbyCaffeinateProc.poll() is None:
-@@ -158,6 +166,8 @@ def runApp(macroTarget):
+@@ -159,6 +167,8 @@ def runApp(macroTarget):
  
      def startStandbyKeepAwake():
          nonlocal standbyCaffeinateProc
@@ -105,7 +105,7 @@ index 3c6f386b..464f8532 100644
          if sys.platform == "win32":
              #applies to the calling thread until stopStandbyKeepAwake runs on it
              return bool(ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED))
-@@ -1052,7 +1062,7 @@ def runApp(macroTarget):
+@@ -1054,7 +1064,7 @@ def runApp(macroTarget):
              # Closing Roblox on Windows shows no pop-up, and the macro kept sending keys to other windows for
              # almost three minutes. A rejoin closes Roblox itself, and a new macro may not have opened it yet.
              # It runs during the pop-up's 5 minute pause, since only the replacement macro's own window counts.
@@ -460,10 +460,10 @@ index 28300695..3047c47c 100644
          mouseDown()
          try:
 diff --git a/src/modules/logging/log.py b/src/modules/logging/log.py
-index c8011c55..9d078d6a 100644
+index bbc9c5b9..91b230e4 100644
 --- a/src/modules/logging/log.py
 +++ b/src/modules/logging/log.py
-@@ -11,7 +11,11 @@ from datetime import datetime
+@@ -12,7 +12,11 @@ from datetime import datetime
  import modules.misc.settingsManager as settingsManager
  from modules.screen.screenshot import mssScreenshot
  import modules.logging.webhook as logWebhook
@@ -476,7 +476,7 @@ index c8011c55..9d078d6a 100644
  if sys.platform == "darwin":
      import mss.darwin
      mss.darwin.IMAGE_OPTIONS = 0
-@@ -423,7 +427,7 @@ class log:
+@@ -434,7 +438,7 @@ class log:
                  try:
                      mssScreenshot(*screenshotRegions[ss], save=True, filename=webhookImgPath)
                      return webhookImgPath
@@ -486,7 +486,7 @@ index c8011c55..9d078d6a 100644
          except BaseException:
              self._cleanup_temp_image(webhookImgPath)
 diff --git a/src/modules/macro/collectibles.py b/src/modules/macro/collectibles.py
-index 1802df8c..a7c8091d 100644
+index 057f545d..f10f84ba 100644
 --- a/src/modules/macro/collectibles.py
 +++ b/src/modules/macro/collectibles.py
 @@ -1,6 +1,10 @@
@@ -501,15 +501,15 @@ index 1802df8c..a7c8091d 100644
  import re
  import sys
  import threading
-@@ -21,6 +25,7 @@ from modules.macro.game_data import (
+@@ -20,6 +24,7 @@ from modules.macro.game_data import (
+ )
  from modules.screen.imageSearch import captureRegionBGR, locateImageInScreen, locateImageOnScreen, locateTransparentImageOnScreen
  from modules.screen.screenshot import mssScreenshot
- from modules.macro.events import BUFF_BAND_HEIGHT
 +from modules.platformLinux import WINDOWS_UI #beehive: the Linux client behaves like the Windows one
  
- # Fields the Wind Shrine can boost, checked in this order (first match wins).
- # A field is only searched for when its images/buffs/winds_<field> icon exists.
-@@ -118,10 +123,10 @@ class CollectiblesMixin:
+ 
+ #the fields each booster can boost, mirroring the `fields` global in its collect path
+@@ -75,10 +80,10 @@ class CollectiblesMixin:
  
          # Windows draws the item picker at the same pixel size at every resolution; only its centre moves.
          def shrineScaleX(value):
@@ -522,7 +522,7 @@ index 1802df8c..a7c8091d 100644
  
          def clickWindShrineDialogsUntilGone():
              dialogImg = self.adjustImage("./images/menu", "dialog")
-@@ -249,7 +254,7 @@ class CollectiblesMixin:
+@@ -206,7 +211,7 @@ class CollectiblesMixin:
  
          if not foundItem:
              self.logger.webhook("", f"Wind Shrine offering failed: could not find {item.title()} in shrine selector", "red", "screen")
@@ -532,7 +532,7 @@ index 1802df8c..a7c8091d 100644
                  mouse.moveTo(selectorCenterX + 78, selectorCenterY + 127)
                  mouse.click()
 diff --git a/src/modules/macro/hive.py b/src/modules/macro/hive.py
-index 179551fb..fe9a4356 100644
+index 6f9200bc..6636c06c 100644
 --- a/src/modules/macro/hive.py
 +++ b/src/modules/macro/hive.py
 @@ -10,6 +10,7 @@ from modules.misc.imageManipulation import pillowToCv2
@@ -552,16 +552,7 @@ index 179551fb..fe9a4356 100644
                  for step in range(5):
                      prompt = self.getTextBesideE()
                      if any(word in prompt for word in ("mak", "stop", "pollen", "flower", "field")):
-@@ -452,7 +453,7 @@ class HiveMixin:
-             x = self.robloxWindow.mx+250
-             y = self.robloxWindow.my+110
-             # on Windows the close button reaches 90 pixels below the top of this area
--            res = locateImageOnScreen(stickerBookImg, x, y, 100, 100 if sys.platform == "win32" else 80, 0.8)
-+            res = locateImageOnScreen(stickerBookImg, x, y, 100, 100 if WINDOWS_UI else 80, 0.8)
-             if res:
-                 if is_stopped():
-                     return _finish_reset(False)
-@@ -622,7 +623,7 @@ class HiveMixin:
+@@ -627,7 +628,7 @@ class HiveMixin:
      def stepBackAfterClaim(self):
          # On Windows the walk ends no more than about 4 studs inside the front of the pad, so this step
          # often took the player off it, where the convert that follows can't start.
@@ -570,7 +561,7 @@ index 179551fb..fe9a4356 100644
              # convert(bypass=True) skips its makehoney template gate and presses E blind, so
              # step off only when the make-honey text prompt is not showing.
              promptVisible = False
-@@ -709,7 +710,7 @@ class HiveMixin:
+@@ -714,7 +715,7 @@ class HiveMixin:
          # On Windows a text read takes about a second, long enough to walk past an open pad. While
          # walking, only read when the E key is up and the images haven't shown that the hive is taken.
          # A standing check always reads, since a Roblox pop-up can cover the E key and part of the prompt.
@@ -579,7 +570,7 @@ index 179551fb..fe9a4356 100644
              if self.occupiedHiveImageVisible() or not self.isBesideEImage("ebutton"):
                  return False
              # Stand still for the read. Walking on, the player reaches the next pad, and the next step
-@@ -729,7 +730,7 @@ class HiveMixin:
+@@ -734,7 +735,7 @@ class HiveMixin:
      def occupiedHivePromptVisible(self, walking=False):
          if self.occupiedHiveImageVisible():
              return True
@@ -588,7 +579,7 @@ index 179551fb..fe9a4356 100644
              if not self.isBesideEImage("ebutton"):
                  return False
              self.keyboard.releaseMovement()
-@@ -797,7 +798,7 @@ class HiveMixin:
+@@ -802,7 +803,7 @@ class HiveMixin:
                      return 0
                  if time.monotonic() >= deadline or not self.anyHivePromptVisible(walking=True):
                      break
@@ -597,7 +588,7 @@ index 179551fb..fe9a4356 100644
                      self.keyboard.keyDown(direction, False)  # a text read stops the walk
                  time.sleep(0.01)
              # Walk until the next pad's claim/occupied prompt appears.
-@@ -807,7 +808,7 @@ class HiveMixin:
+@@ -812,7 +813,7 @@ class HiveMixin:
                  if time.monotonic() >= deadline:
                      self.logger.webhook("", f"Hive {slot} prompt not seen", "orange")
                      break
@@ -606,7 +597,7 @@ index 179551fb..fe9a4356 100644
                      self.keyboard.keyDown(direction, False)
                  if self.claimHivePromptVisible(walking=True):
                      self.keyboard.keyUp("a", False)
-@@ -935,7 +936,7 @@ class HiveMixin:
+@@ -940,7 +941,7 @@ class HiveMixin:
          # On Windows the 3D view scales with the window height around its centre, so use the band a 16:9 window
          # of this height would have. At 4:3, pad 1 was rejected, pad 5 read as 6, and pad 6 is out of view.
          view_w, view_left = band_w, 0.0
@@ -615,7 +606,7 @@ index 179551fb..fe9a4356 100644
              view_w = band_w * (16 * self.robloxWindow.mh) / (9 * self.robloxWindow.mw)
              view_left = (band_w - view_w) / 2
          min_area = 0.00004 * view_w ** 2  # small enough for a head half-covered by another player
-@@ -956,7 +957,7 @@ class HiveMixin:
+@@ -961,7 +962,7 @@ class HiveMixin:
              pad = ((xs[top] - view_left) / view_w - first_pad) / pad_pitch
              if 0 <= round(pad) <= 5 and abs(pad - round(pad)) < 0.4:
                  slots.add(6 - round(pad))
@@ -624,7 +615,7 @@ index 179551fb..fe9a4356 100644
                  bgr, self.robloxWindow.mw, self.robloxWindow.mh,
                  int(self.robloxWindow.mw * 0.01), int(self.robloxWindow.mh * 0.12)):
              slots.add(6)
-@@ -1016,7 +1017,7 @@ class HiveMixin:
+@@ -1021,7 +1022,7 @@ class HiveMixin:
              available = self.detectOpenHiveSlotsFromSpawn()
              # Some Windows joins start with the camera facing straight away from the hives, and the spin check
              # above never matches at spawn. A pad is always open here, so seeing none means look behind.
@@ -664,7 +655,7 @@ index 4890640b..79c7ab0f 100644
  
 -pynputKeyboard = Controller()
 diff --git a/src/modules/macro/quests.py b/src/modules/macro/quests.py
-index f77ffd09..fc8d5542 100644
+index d793b16b..026aa4ef 100644
 --- a/src/modules/macro/quests.py
 +++ b/src/modules/macro/quests.py
 @@ -19,6 +19,7 @@ from modules.quest_planning import (make_quest_objectives, objective_matches_tex
@@ -675,7 +666,7 @@ index f77ffd09..fc8d5542 100644
  
  
  # What the OCR tends to read in place of the number at the end of a numbered title ("Star Journey 3").
-@@ -1009,7 +1010,7 @@ class QuestMixin:
+@@ -1016,7 +1017,7 @@ class QuestMixin:
          try:
              titleFile = f"./images/quest/{questGiver}-{self.robloxWindow.display_type}.png"
              # Windows draws some of these names larger than the macOS 1x files, so it has its own crops
@@ -685,7 +676,7 @@ index f77ffd09..fc8d5542 100644
              questGiverImg = Image.open(titleFile).convert('RGBA')
              questGiverTemplates.extend(buildScaledTemplates(questGiverImg, primaryScales, self.robloxWindow.display_type))
 diff --git a/src/modules/macro/rejoin.py b/src/modules/macro/rejoin.py
-index 738fd489..b62a70e1 100644
+index 693a2b40..b441e4cc 100644
 --- a/src/modules/macro/rejoin.py
 +++ b/src/modules/macro/rejoin.py
 @@ -21,6 +21,7 @@ from modules.macro.game_data import (
@@ -696,16 +687,7 @@ index 738fd489..b62a70e1 100644
  
  
  class RejoinMixin:
-@@ -349,7 +350,7 @@ class RejoinMixin:
-         # On Windows and on macOS below 11 (where ocr.py uses EasyOCR) loading the text engine can take
-         # most of a minute. Left to the join loop's first read, it uses up the load time limit and the
-         # loading screen passes unseen.
--        if sys.platform == "win32" or ocr.mac_version < (10, 16):
-+        if WINDOWS_UI or ocr.mac_version < (10, 16):
-             ocr.loadOcrEngine()
- 
-         # Retry each configured private server in failover order, then use a
-@@ -433,7 +434,11 @@ class RejoinMixin:
+@@ -455,7 +456,11 @@ class RejoinMixin:
              watchFinished = self._loadWatchFinished = threading.Event()
              threading.Thread(target=self._watchLoadingScreen, args=(watchedLoad, watchFinished), daemon=True).start()
              # Joins from a closed Roblox have taken up to 43 seconds on Windows.
@@ -718,7 +700,7 @@ index 738fd489..b62a70e1 100644
              while not is_stopped() and time.time() - loadStartTime < loadTimeout and not watchedLoad.is_set():
                  if joinPS and self.skipServer is not None and self.skipServer.value == 1:
                      self.skipServer.value = 0
-@@ -751,7 +756,7 @@ class RejoinMixin:
+@@ -794,7 +799,7 @@ class RejoinMixin:
              else:
                  # The convert itself can travel (Auto Field Boost), and it starts on the claimed pad. Without
                  # this, Windows walked to the cannon as if the hive had never been found, and missed it.
@@ -748,7 +730,7 @@ index 21404b65..846eb5f0 100644
              # Item monitor: loot toast detection
              if (
 diff --git a/src/modules/misc/ai_gather_common.py b/src/modules/misc/ai_gather_common.py
-index ff3f5603..85432e9c 100644
+index 3dc88610..7c0bab2e 100644
 --- a/src/modules/misc/ai_gather_common.py
 +++ b/src/modules/misc/ai_gather_common.py
 @@ -7,6 +7,7 @@ import shutil
@@ -759,17 +741,17 @@ index ff3f5603..85432e9c 100644
  from pathlib import Path
  
  from modules.misc.modelManager import CoreMLModel, import_coreml
-@@ -343,6 +344,8 @@ def build_capture(viewport, capture_backend="auto"):
-     if virtual_display.active():
+@@ -357,6 +358,8 @@ def build_capture(viewport, capture_backend="auto"):
          virtual_display.state(require_window=True)
-         return {"backend": "fuzzy", "viewport": viewport, "width": 1920, "height": 1080}
+         width, height = virtual_display.size()
+         return {"backend": "fuzzy", "viewport": viewport, "width": width, "height": height}
 +    if sys.platform.startswith("linux"):  # BeeHive: Fuzzy's own screenshots read the game's screen
 +        return {"backend": "fuzzy", "viewport": viewport, "width": 1920, "height": 1080}
      if viewport is not None:
          left = int(getattr(viewport, "mx", 0))
          top = int(getattr(viewport, "my", 0))
 diff --git a/src/modules/misc/appManager.py b/src/modules/misc/appManager.py
-index 546e4125..14a60381 100644
+index 1aba0e60..63fd540d 100644
 --- a/src/modules/misc/appManager.py
 +++ b/src/modules/misc/appManager.py
 @@ -3,10 +3,15 @@ import os
@@ -1393,10 +1375,10 @@ index 96355d35..a61f34da 100644
      with mss.mss() as sct:
          monitor = {"left": int(x), "top": int(y), "width": int(mw if w is None else w), "height": int(mh if h is None else h)}
 diff --git a/src/modules/screen/virtual_display.py b/src/modules/screen/virtual_display.py
-index 3439bb01..dea1e9a9 100644
+index 153ffd98..4893d053 100644
 --- a/src/modules/screen/virtual_display.py
 +++ b/src/modules/screen/virtual_display.py
-@@ -5,6 +5,7 @@ import os
+@@ -6,6 +6,7 @@ import os
  from pathlib import Path
  import platform
  import subprocess
@@ -1404,10 +1386,10 @@ index 3439bb01..dea1e9a9 100644
  import tarfile
  import tempfile
  import time
-@@ -168,6 +169,9 @@ def to_local(x, y):
+@@ -187,6 +188,9 @@ def to_local(x, y):
  def screen_size():
      if active():
-         return WIDTH, HEIGHT
+         return size()
 +    if sys.platform.startswith("linux"):
 +        from modules import platformLinux
 +        return platformLinux.screenSize()
@@ -1493,7 +1475,7 @@ index c7d0c63c..34c5282a 100644
  import modules.controls.mouse as mouse
  import modules.misc.appManager as appManager
 diff --git a/src/modules/submacros/ssaRoller.py b/src/modules/submacros/ssaRoller.py
-index a0353971..df7f10ca 100644
+index 35ee6ef6..90da2cec 100644
 --- a/src/modules/submacros/ssaRoller.py
 +++ b/src/modules/submacros/ssaRoller.py
 @@ -4,7 +4,11 @@ import tempfile
@@ -1510,7 +1492,7 @@ index a0353971..df7f10ca 100644
  from modules.controls.keyboard import keys
  
 diff --git a/src/modules/submacros/stream.py b/src/modules/submacros/stream.py
-index 5f1a85be..d3daf884 100644
+index 52d0c334..d4a7b09b 100644
 --- a/src/modules/submacros/stream.py
 +++ b/src/modules/submacros/stream.py
 @@ -1,6 +1,8 @@
