@@ -33,6 +33,8 @@ pub struct Config {
     pub update_hours: f64,
     pub fuzzy_src: PathBuf,
     pub fuzzy_python: String,
+    /// The hub's text reader (honey for the statistics), run with `fuzzy_python`.
+    pub reader: String,
     /// Natro Macro and its bridge as the image carries them (`app/`, `bin/`).
     pub natro_dir: PathBuf,
     /// The Wine build Natro runs in.
@@ -108,6 +110,7 @@ impl Config {
             update_hours: number::<f64>("BEEHIVE_UPDATE_HOURS", 6.0)?.max(1.0),
             fuzzy_src: var("BEEHIVE_FUZZY_SRC", "/opt/fuzzy/app").into(),
             fuzzy_python: var("BEEHIVE_PYTHON", "/opt/beehive/venv/bin/python"),
+            reader: var("BEEHIVE_READER", "/opt/beehive/reader/beehive-read.py"),
             natro_dir: var("BEEHIVE_NATRO_DIR", "/opt/natro").into(),
             wine_dir: var("BEEHIVE_WINE_DIR", "/opt/wine").into(),
             fetch_bin: var("BEEHIVE_FETCH", "/usr/local/bin/beehive-fetch"),
@@ -140,6 +143,7 @@ impl Config {
             update_hours: 6.0,
             fuzzy_src: root.join("fuzzy"),
             fuzzy_python: "python3".into(),
+            reader: root.join("reader.py").display().to_string(),
             natro_dir: root.join("natro"),
             wine_dir: root.join("wine"),
             fetch_bin: root.join("fetch").display().to_string(),

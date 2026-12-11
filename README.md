@@ -26,6 +26,7 @@ BeeHive runs a Bee Swarm Simulator macro for each of your Roblox accounts, all i
 
 - **Many accounts, one container**: each account gets its own desktop, game and macro, restarted for you if they fall over.
 - **One dashboard**: add accounts, sign in on a live screen, and set the macro in its own layout.
+- **Statistics**: honey per hour, honey made, uptime, quests and kills for every account and the whole hive, kept for 60 days, the same for both macros.
 - **Roblox kept current**: checked against Roblox's signature, with a rollback if a new build won't start.
 - **GPU or CPU**: Intel, AMD and NVIDIA on Linux, any card on Windows through DirectX.
 - **Private servers**: paste a link and a running game moves there.

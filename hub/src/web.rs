@@ -34,10 +34,11 @@ use tokio_stream::wrappers::WatchStream;
 use crate::account::{Account, Phase};
 use crate::auth::{Auth, SESSION_TTL, SetupError};
 use crate::cordial::{self, normalize_join_link};
+use crate::history::{self, combine};
 use crate::hub::{Hub, is_fresh};
 use crate::macros::MacroKind;
 use crate::natro::library;
-use crate::util::blocking;
+use crate::util::{blocking, unix_now};
 
 pub const SESSION_COOKIE: &str = "bh_session";
 
@@ -72,7 +73,9 @@ pub fn router(app: App) -> Router {
         .route("/api/roblox/check", post(check_roblox))
         .route("/api/accounts", post(add_account))
         .route("/api/accounts/{name}", delete(remove_account))
+        .route("/api/history", get(hive_history))
         .route("/api/accounts/{name}/events", get(account_events))
+        .route("/api/accounts/{name}/history", get(account_history))
         .route("/api/accounts/{name}/logs", get(account_logs))
         .route("/api/accounts/{name}/screenshot.jpg", get(account_screenshot))
         .route("/api/accounts/{name}/screen", get(account_screen))
@@ -342,6 +345,57 @@ async fn account_events(
     };
     let after = query.get("after").and_then(|v| v.parse().ok()).unwrap_or(0);
     reply(StatusCode::OK, json!({"ok": true, "events": account.events.since(after, 200)}))
+}
+
+/// The window a statistics request asks for (`?range=1h|24h|7d|30d`), 24 hours by default.
+fn stats_window(query: &HashMap<String, String>) -> Result<(u64, u64, u64), Response> {
+    let range = query.get("range").map_or("24h", String::as_str);
+    history::window(range, unix_now() as u64)
+        .ok_or_else(|| error(StatusCode::BAD_REQUEST, "range is 1h, 24h, 7d or 30d"))
+}
+
+/// An account's statistics over a window: its charts, its totals, and the totals of the window before.
+async fn account_history(
+    State(app): State<App>,
+    UrlPath(name): UrlPath<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let (account, (from, to, step)) = match (account(&app, &name), stats_window(&query)) {
+        (Ok(account), Ok(window)) => (account, window),
+        (Err(response), _) | (_, Err(response)) => return response,
+    };
+    let (summary, before) = account.history.report(from, to, step).await;
+    reply(StatusCode::OK, json!({"ok": true, "summary": summary, "before": before, "now": account.game_now()}))
+}
+
+/// The whole hive over a window: every account's totals, and their charts added up.
+async fn hive_history(State(app): State<App>, Query(query): Query<HashMap<String, String>>) -> Response {
+    let (from, to, step) = match stats_window(&query) {
+        Ok(window) => window,
+        Err(response) => return response,
+    };
+    let (mut summaries, mut befores, mut names, mut nows) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for account in app.hub.accounts() {
+        let (summary, before) = account.history.report(from, to, step).await;
+        summaries.push(summary);
+        befores.push(before);
+        names.push(account.name.clone());
+        nows.push(account.game_now());
+    }
+    let accounts: Vec<Value> = names
+        .iter()
+        .zip(&summaries)
+        .zip(nows)
+        .map(|((name, s), now)| {
+            let spark: Vec<u64> = s.points.iter().map(|p| p.gained).collect();
+            json!({"name": name, "totals": s.totals, "spark": spark, "now": now})
+        })
+        .collect();
+    let before = combine(
+        &befores.into_iter().map(|totals| history::Summary { totals, ..Default::default() }).collect::<Vec<_>>(),
+    )
+    .totals;
+    reply(StatusCode::OK, json!({"ok": true, "summary": combine(&summaries), "before": before, "accounts": accounts}))
 }
 
 async fn account_logs(

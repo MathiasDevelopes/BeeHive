@@ -374,3 +374,30 @@ fn natros_layout_names_settings_natro_has_with_its_defaults() {
     }
     assert!(ids.contains("FieldName1") && ids.contains("HiveSlot"));
 }
+
+#[tokio::test]
+async fn statistics_of_an_account_and_of_the_hive() {
+    let mut d = Dashboard::new().await;
+    assert_eq!(d.get("/api/history").await.status, 401);
+    d.first_start().await;
+    let now = unix_now() as u64 / 60 * 60;
+    for m in (0..30).rev() {
+        let mut sample = d.main().sample(now - m * 60, Some(1_000 + (30 - m) * 100)).await;
+        sample.state = "running".into();
+        d.main().history.record(sample).await;
+    }
+    // the hub sampled it, so nothing was read: the stopped account's reader never started
+    d.app.hub.sample_all(now + 60).await;
+    assert!(!d.app.hub.reader.proc.want());
+    let one = d.get("/api/accounts/main/history?range=1h").await.json();
+    assert_eq!(one["summary"]["step"], 60);
+    assert_eq!(one["summary"]["points"].as_array().unwrap().len(), 60);
+    assert_eq!(one["summary"]["totals"]["honey_gained"], 2_900);
+    assert_eq!(one["before"]["honey_gained"], 0);
+    assert_eq!(one["now"]["planters"], json!([])); // what the game is up to: nothing reported yet
+    let hive = d.get("/api/history?range=24h").await.json();
+    assert_eq!(hive["summary"]["totals"]["honey_gained"], 2_900);
+    assert_eq!(hive["accounts"][0]["name"], "main");
+    assert_eq!(d.get("/api/history?range=forever").await.status, 400);
+    assert_eq!(d.get("/api/accounts/nobody/history").await.status, 404);
+}

@@ -35,7 +35,7 @@ ARG CORDIAL_RELEASES=https://github.com/luohoa97/cordial/releases/download
 ARG CORDIAL_SRC_REPO=https://github.com/luohoa97/cordial.git
 ARG CORDIAL_SRC_COMMIT=521f327460e8edbd49de2cb755f2b0e58eede1e3
 ARG FUZZY_REPO=https://github.com/Fuzzy-Team/Fuzzy-Macro.git
-ARG FUZZY_COMMIT=b8a8e316b3144be2f54434d81b859687a26a8887
+ARG FUZZY_COMMIT=7174c8cc7cdaad04eab6901a7e3465bd8d561241
 ARG NATRO_REPO=https://github.com/NatroTeam/NatroMacro.git
 ARG NATRO_COMMIT=094f9c7b97e27f05e23f04beebecb7396bff5fd9
 # Wine from WineHQ's own git, by release tag, checked against the tag's commit before anything is built.
@@ -385,6 +385,7 @@ COPY --from=wine /out/opt/wine /opt/wine
 COPY --from=natro /src/natro /opt/natro/app
 COPY --from=natro /out/bin/ /opt/natro/bin/
 COPY hub/web /opt/beehive/web
+COPY hub/reader/ /opt/beehive/reader/
 # the macro's own item pictures (hotbar, planters, nectars) for its settings page, with its licence
 COPY --from=fuzzy-src /src/fuzzy/src/webapp/assets/icons /opt/beehive/web/static/macro/icons
 COPY --from=fuzzy-src /src/fuzzy/LICENSE /opt/beehive/web/static/macro/icons/LICENSE.txt
