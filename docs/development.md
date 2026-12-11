@@ -140,7 +140,7 @@ dashboard asks `/api/accounts/<name>/history?range=1h|24h|7d|30d` and
 `/api/history` (the hive), and draws the charts itself (`static/stats.js`, SVG).
 The main chart is one timeline: honey made, what the macro was doing (each
 step's gathering and converting seconds, from the macro's totals), the honey
-counter, the backpack, CPU and each buff's uptime, in lanes on one time axis
+counter, the backpack and each buff's uptime, in lanes on one time axis
 with one crosshair and one readout, so a dip lines up with its cause. The
 idea comes from Natro's hourly report; here it is live, interactive and the
 same for every macro.

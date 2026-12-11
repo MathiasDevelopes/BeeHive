@@ -585,4 +585,3 @@ a.brand { color: var(--text); text-decoration: none; }
 .stat-list li > span { color: var(--muted); }
 .stat-list b { font-size: 16px; font-variant-numeric: tabular-nums; }
 .stat-list small { text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
-.timeline .line.thin { stroke-width: 1.5; stroke: var(--muted); }

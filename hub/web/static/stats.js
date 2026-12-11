@@ -170,9 +170,6 @@ export function Timeline({ points, step, seats = 1, label }) {
   const at = { made: lane(140, 14), act: lane(22, 16) };
   if (showHoney) at.honey = lane(70, 16);
   if (hasBackpack) at.backpack = lane(44, 16);
-  const cpu = points.map((p) => p.cpu);
-  const cpuTop = niceMax(Math.max(0, ...cpu.filter((v) => v != null)));
-  if (cpu.some((v) => v != null)) at.cpu = lane(36, 16);
   at.buffs = shown.map(() => lane(12, 5));
   const axis = next + (shown.length ? 4 : -8);
   const height = axis + 20;
@@ -180,7 +177,6 @@ export function Timeline({ points, step, seats = 1, label }) {
   const madeY = (v) => at.made + 140 - (v / madeTop) * 140;
   const honeyLine = known.length ? linePaths(honey, cx, at.honey, 70, Math.min(...known), Math.max(...known)) : null;
   const bagLine = hasBackpack ? linePaths(backpack, cx, at.backpack, 44, 0, 100) : null;
-  const cpuLine = at.cpu != null ? linePaths(cpu, cx, at.cpu, 36, 0, cpuTop) : null;
   const ticksAt = tickIndexes(points, step, Math.floor(w / 90));
   const pick = (e) => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -225,10 +221,6 @@ export function Timeline({ points, step, seats = 1, label }) {
         <line class="grid" x1=${GUTTER} x2=${width - 8} y1=${at.backpack + 44} y2=${at.backpack + 44} />
         <path class="area" d=${bagLine.area} /><path class="line" d=${bagLine.d} />`}
 
-      ${cpuLine && html`${name(at.cpu, "CPU", `${cpuTop} cores`)}
-        <line class="grid" x1=${GUTTER} x2=${width - 8} y1=${at.cpu + 36} y2=${at.cpu + 36} />
-        <path class="line thin" d=${cpuLine.d} />`}
-
       ${shown.map((b, r) => html`<g key=${b.k}>
         ${name(at.buffs[r] - 1, shortName(prettyName(b.k), 13), fmtPct(b.avg))}
         <rect class="buff-row" x=${GUTTER} y=${at.buffs[r]} width=${w} height="12" rx="3" />
@@ -240,8 +232,7 @@ export function Timeline({ points, step, seats = 1, label }) {
 
       ${hover != null && html`<line class="cross" x1=${cx(hover)} x2=${cx(hover)} y1=${at.made} y2=${axis} />
         ${honeyLine && honey[hover] != null && html`<circle class="dot" cx=${cx(hover)} cy=${honeyLine.y(honey[hover])} r="4" />`}
-        ${bagLine && backpack[hover] != null && html`<circle class="dot" cx=${cx(hover)} cy=${bagLine.y(backpack[hover])} r="4" />`}
-        ${cpuLine && cpu[hover] != null && html`<circle class="dot" cx=${cx(hover)} cy=${cpuLine.y(cpu[hover])} r="4" />`}`}
+        ${bagLine && backpack[hover] != null && html`<circle class="dot" cx=${cx(hover)} cy=${bagLine.y(backpack[hover])} r="4" />`}`}
       ${points.map((p, i) => ticksAt.has(i) && html`<text key=${`x${p.t}`} class="tick" x=${cx(i)} y=${axis + 14} text-anchor=${anchorAt(cx(i), width)}>${fmtTick(p.t, step)}</text>`)}
     </svg>
     ${hover != null && html`<${Readout} p=${points[hover]} step=${step} act=${activity[hover]} buffs=${shown}
@@ -263,7 +254,6 @@ function Readout({ p, step, act, buffs, side }) {
     ${ACTIVITY.filter(([key]) => act.parts[key] > 0).map(([key, label, cls]) => html`<div class="readout-row" key=${key}>
       <span><i class=${cls}></i>${label}</span><b>${minutes(act.parts[key])}</b></div>`)}
     ${p.backpack != null && html`<div class="readout-row"><span>Backpack</span><b>${Math.round(p.backpack)}%</b></div>`}
-    ${p.cpu != null && html`<div class="readout-row"><span>CPU</span><b>${p.cpu.toFixed(1)} cores</b></div>`}
     ${buffs.filter((b) => p.buffs?.[b.k] != null).map((b) => html`<div class="readout-row" key=${b.k}>
       <span>${prettyName(b.k)}</span><b>${fmtPct(p.buffs[b.k])}</b></div>`)}
   </div>`;
