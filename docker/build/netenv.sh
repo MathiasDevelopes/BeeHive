@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Sourced at the start of RUN steps that download things.
 #
 # Normal builds need nothing from this file except `curl_or_python`. It only

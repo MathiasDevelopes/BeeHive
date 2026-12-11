@@ -34,6 +34,11 @@ jobs:
           cargo fmt --check --manifest-path ../fetch/Cargo.toml
           cargo clippy --all-targets --locked --manifest-path ../fetch/Cargo.toml -- -D warnings
       - run: scripts/patches.sh fuzzy check && scripts/patches.sh cordial check && scripts/patches.sh natro check
+      # our shell scripts and our own Python (the macros' Python is upstream's, checked in their patches)
+      - name: scripts
+        run: |
+          shellcheck scripts/*.sh docker/build/netenv.sh
+          pipx run ruff==0.16.9 check --isolated hub/reader
 
   image:
     needs: test

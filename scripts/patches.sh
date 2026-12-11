@@ -6,12 +6,13 @@
 #   patches.sh <project> refresh    write .work/<project>'s commits back out as patches
 #   patches.sh <project> check      apply the patches to a clean checkout of the pin (what the image build does)
 #   patches.sh <project> bump SHA   move the pin to SHA and rebase the patches onto it
+# shellcheck disable=SC2154  # repo and commit are set by patches/<project>/UPSTREAM
 set -euo pipefail
 cd "$(dirname "$0")/.."
 project="${1:?project: fuzzy, cordial, natro or wine}"; action="${2:-}"
 PATCHES="patches/$project"
 [ -f "$PATCHES/UPSTREAM" ] || { echo "no $PATCHES/UPSTREAM" >&2; exit 2; }
-# shellcheck disable=SC1090
+# shellcheck source=/dev/null
 . "$PATCHES/UPSTREAM"
 WORK=".work/$project"
 git_work() { git -C "$WORK" -c user.name=beehive -c user.email=beehive@localhost "$@"; }
@@ -21,20 +22,20 @@ case "$action" in
     rm -rf "$WORK"; mkdir -p .work
     git clone --quiet "$repo" "$WORK"
     git_work checkout --quiet -b beehive "$commit"
-    git_work am --keep-cr --quiet "$PWD"/$PATCHES/*.patch
+    git_work am --keep-cr --quiet "$PWD/$PATCHES"/*.patch
     echo "ready: $WORK (branch beehive, $(git_work rev-list --count "$commit"..HEAD) patches on $commit)"
     ;;
   refresh)
-    rm -f $PATCHES/*.patch
+    rm -f "$PATCHES"/*.patch
     git_work format-patch --quiet --no-signature --zero-commit -N "$commit"..beehive -o "$PWD/$PATCHES"
-    ls $PATCHES/*.patch
+    ls "$PATCHES"/*.patch
     ;;
   check)
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
     git clone --quiet "$repo" "$tmp/src"
     git -C "$tmp/src" checkout --quiet "$commit"
     # in order, like the image build: a patch may build on the one before it
-    for p in $PATCHES/*.patch; do
+    for p in "$PATCHES"/*.patch; do
       git -C "$tmp/src" apply --whitespace=nowarn "$PWD/$p" || { echo "FAIL $(basename "$p")" >&2; exit 1; }
       echo "ok  $(basename "$p")"
     done

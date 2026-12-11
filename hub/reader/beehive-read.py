@@ -53,7 +53,7 @@ def answer(line):
         # text boxes first split a counter like 12,345,678 into overlapping pieces.
         result, _ = reader(image, use_det=False, use_cls=False, use_rec=True)
         return {"ok": True, "text": " ".join(str(r[0]) for r in result or [])}
-    except Exception as e:  # one bad read must not end the reader
+    except Exception as e:  # noqa: BLE001  # why: one bad read must not end the reader
         return {"ok": False, "error": str(e)[:200]}
 
 
