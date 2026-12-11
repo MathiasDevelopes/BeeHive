@@ -554,13 +554,18 @@ pub(crate) mod tests {
     }
 
     pub(crate) async fn wait_for_holder(profile: &Path) {
+        wait_for_holders(profile, 1).await;
+    }
+
+    /// Each stand-in opens the lock on its own schedule: wait until `count` of them have.
+    async fn wait_for_holders(profile: &Path, count: usize) {
         for _ in 0..50 {
-            if !profile_holders(profile).is_empty() {
+            if profile_holders(profile).len() >= count {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        panic!("the stand-in client never opened the lock");
+        panic!("the stand-in clients never opened the lock");
     }
 
     #[tokio::test]
@@ -569,7 +574,7 @@ pub(crate) mod tests {
         fs::write(tmp.path().join(".lock"), "").unwrap();
         let mut polite = client_holding(tmp.path(), false);
         let mut stubborn = client_holding(tmp.path(), true);
-        wait_for_holder(tmp.path()).await;
+        wait_for_holders(tmp.path(), 2).await;
         assert_eq!(profile_holders(tmp.path()).len(), 2);
 
         close_client(tmp.path(), Duration::from_millis(500)).await;
