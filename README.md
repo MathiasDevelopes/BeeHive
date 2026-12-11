@@ -13,6 +13,8 @@
 
 [Features](#features) • [Getting started](#getting-started) • [Usage](#usage) • [Configuration](#configuration) • [How it works](#how-it-works)
 
+![The hive: one card per account, each with its game, macro state and resources](docs/screenshots/hive.webp)
+
 </div>
 
 BeeHive runs a Bee Swarm Simulator macro for each of your Roblox accounts, all in one Docker container behind one dashboard. It downloads Roblox for you, keeps it updated, and gives every account its own headless screen, game and macro. No Windows, no display.
@@ -28,6 +30,15 @@ BeeHive runs a Bee Swarm Simulator macro for each of your Roblox accounts, all i
 - **GPU or CPU**: Intel, AMD and NVIDIA on Linux, any card on Windows through DirectX.
 - **Private servers**: paste a link and a running game moves there.
 - **Locked down**: one loopback port, non-root, read-only, and every dependency pinned and verified.
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/overview.webp" alt="An account's overview: the live game, its status and resources" /></td>
+    <td><img src="docs/screenshots/macro.webp" alt="The Macro tab: Fuzzy Macro's fields and gather settings" /></td>
+  </tr>
+</table>
+
+<sub>Screenshots use made-up accounts; the game picture is a stand-in.</sub>
 
 ## Getting started
 
