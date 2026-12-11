@@ -44,6 +44,25 @@ impl MacroKind {
     }
 }
 
+/// What a macro is doing, as both macros report it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunState {
+    Starting,
+    Running,
+    Paused,
+    Stopping,
+    Stopped,
+    Disconnected,
+}
+
+impl RunState {
+    /// Running or paused: the macro is in a session that only it or the user ends.
+    pub fn is_active(self) -> bool {
+        matches!(self, RunState::Running | RunState::Paused)
+    }
+}
+
 /// Copy a macro as the image carries it to its folder on /data, on first start and after an image update.
 ///
 /// Both macros write next to their own code (settings, logs), and the image's /opt is read-only,

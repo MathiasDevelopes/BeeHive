@@ -113,10 +113,10 @@ impl Account {
         }
         let (held, stopped_itself, start_due) = {
             let s = self.state();
-            let stopped_itself = matches!(s.macro_was, Some("running" | "paused")) && state == Some("stopped");
+            let stopped_itself = s.macro_was.is_some_and(RunState::is_active) && state == Some(RunState::Stopped);
             (s.held(), stopped_itself, s.start_sent_long_ago())
         };
-        if state == Some("stopped") && !stopped_itself && !self.roblox.running() && !held && start_due {
+        if state == Some(RunState::Stopped) && !stopped_itself && !self.roblox.running() && !held && start_due {
             // The macro opens the game itself: it starts with a rejoin, which claims a hive. Opening the game
             // first only had it closed again a second later and loaded twice. If it does not ask in time, we open it.
             self.start_macro().await;
@@ -141,7 +141,7 @@ impl Account {
             // the macro stopped by itself (its own timer, an error): that ends the session, as Stop would
             self.events.add("macro.stopped", json!({"by": "macro"}));
             self.set_macro(false);
-        } else if state == Some("stopped") && self.control.in_game() {
+        } else if state == Some(RunState::Stopped) && self.control.in_game() {
             let due = {
                 let s = self.state();
                 !s.held() && s.start_sent_long_ago()

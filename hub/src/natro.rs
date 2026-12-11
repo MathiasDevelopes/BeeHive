@@ -31,7 +31,7 @@ use tokio::process::Command;
 use tokio::sync::mpsc;
 
 use crate::history::{Planter, Quest, Report, short_text};
-use crate::macros::install;
+use crate::macros::{RunState, install};
 use crate::procs::{Events, Managed};
 use crate::util::{blocking, lock};
 
@@ -160,7 +160,7 @@ pub enum Heard {
 
 #[derive(Default)]
 struct Seen {
-    run_state: Option<&'static str>,
+    run_state: Option<RunState>,
     status: String,
 }
 
@@ -202,8 +202,8 @@ impl Natro {
         lock(&self.lines).take()
     }
 
-    /// starting | running | paused | stopped, or `None` while Natro isn't up.
-    pub fn run_state(&self) -> Option<&'static str> {
+    /// `None` while Natro isn't up.
+    pub fn run_state(&self) -> Option<RunState> {
         if !self.proc.running() {
             return None;
         }
@@ -225,11 +225,10 @@ impl Natro {
         match (word, rest) {
             // Natro is up and takes Start (it says so once its Start button is on; a Start before that is
             // dropped, and the hub waited a minute to send it again), or it is back after its Stop reloaded it
-            ("state", "ready") | ("reload", _) => seen.run_state = Some("stopped"),
-            ("state", "starting") => seen.run_state = Some("starting"),
-            ("state", "running") => seen.run_state = Some("running"),
-            ("state", "paused") => seen.run_state = Some("paused"),
-            ("state", "stopped") => seen.run_state = Some("stopped"),
+            ("state", "ready" | "stopped") | ("reload", _) => seen.run_state = Some(RunState::Stopped),
+            ("state", "starting") => seen.run_state = Some(RunState::Starting),
+            ("state", "running") => seen.run_state = Some(RunState::Running),
+            ("state", "paused") => seen.run_state = Some(RunState::Paused),
             ("status", text) => seen.status = text.chars().take(200).collect(),
             ("game", "stop") => return Heard::GameStopped,
             ("game", join) if join.starts_with("join ") => return Heard::Join(join["join ".len()..].to_string()),

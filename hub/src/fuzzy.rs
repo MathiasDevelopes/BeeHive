@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
-use crate::macros::install;
+use crate::macros::{RunState, install};
 use crate::procs::{Events, Managed, read_line_capped};
 use crate::util::{blocking, lock};
 
@@ -30,15 +30,15 @@ pub const MACRO_THREADS: u32 = 2;
 /// Largest reply the macro sends (its settings, with every profile's values).
 const REPLY_MAX: usize = 4 * 1024 * 1024;
 
-/// Fuzzy's run states, in the words the dashboard uses.
-pub fn run_state_name(code: i64) -> Option<&'static str> {
+/// Fuzzy's run state codes.
+pub fn run_state_of(code: i64) -> Option<RunState> {
     match code {
-        0 => Some("stopping"),
-        1 => Some("starting"),
-        2 => Some("running"),
-        3 => Some("stopped"),
-        4 => Some("disconnected"),
-        6 => Some("paused"),
+        0 => Some(RunState::Stopping),
+        1 => Some(RunState::Starting),
+        2 => Some(RunState::Running),
+        3 => Some(RunState::Stopped),
+        4 => Some(RunState::Disconnected),
+        6 => Some(RunState::Paused),
         _ => None,
     }
 }
@@ -106,12 +106,12 @@ impl Macro {
     }
 
     /// running | paused | starting | stopping | stopped, or `None` while the macro can't be asked.
-    pub fn run_state(&self) -> Option<&'static str> {
+    pub fn run_state(&self) -> Option<RunState> {
         let state = lock(&self.state);
         if state.get("ok").and_then(Value::as_bool) != Some(true) {
             return None;
         }
-        state.get("run_state").and_then(Value::as_i64).and_then(run_state_name)
+        state.get("run_state").and_then(Value::as_i64).and_then(run_state_of)
     }
 
     // ---- process ----
