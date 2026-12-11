@@ -85,5 +85,4 @@ just patch-check fuzzy   # patches still apply to the pinned commit?
 
 ### Tests and commits
 - `just test` passes before every commit. New behaviour in the hub gets a unit test next to it (`#[cfg(test)]`). Tests drive real processes and sockets through stand-ins (`testing.rs`): a shell script on the test PATH, a Unix socket that answers.
-- Things only a live Roblox session can show are listed under "Status" in `README.md`. Keep that list honest.
 - Commit messages: imperative subject, a body that says why.
