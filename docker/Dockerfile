@@ -78,11 +78,14 @@ RUN --mount=type=secret,id=build_ca,required=false \
       /deb/cordial.deb
 
 # ---- Rust: patched cordial-run, our helpers (fetch/) and the hub (hub/) ------
-FROM ${RUST_IMAGE} AS rust
+# Three stages, so that each one rebuilds only when its own source changes, and
+# the hub (which changes most) needs no system libraries at all.
+FROM ${RUST_IMAGE} AS cordial-run
 ARG CORDIAL_SRC_REPO
 ARG CORDIAL_SRC_COMMIT
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+# cordial-run is built without Cordial's `webview` feature, so no WebKit headers
 RUN --mount=type=secret,id=build_ca,required=false \
     --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
@@ -92,7 +95,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
  && apt-get install -y --no-install-recommends \
       git ca-certificates build-essential clang lld cmake pkg-config \
       libssl-dev zlib1g-dev libglib2.0-dev \
-      libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev \
+      libgtk-4-dev libadwaita-1-dev \
       libpipewire-0.3-dev libpulse-dev libasound2-dev \
       libwayland-dev libvulkan-dev libxkbcommon-dev libdbus-1-dev
 # BuildKit fetches the exact commit and its submodules (bionic linker, libjnivm)
@@ -103,13 +106,26 @@ RUN for p in /src/patches/*.patch; do \
       echo "applying $(basename "$p")"; \
       git apply --whitespace=nowarn --verbose "$p" || { echo "patch $(basename "$p") does not apply to ${CORDIAL_SRC_COMMIT}" >&2; exit 1; }; \
     done
+# Cordial's release profile asks for full debug info, which we strip anyway: not
+# generating it makes the same binary in less time and a tenth of the disk.
 RUN --mount=type=secret,id=build_ca,required=false \
     --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/cordial/target \
     . /usr/local/lib/beehive/netenv.sh \
- && cargo build --release --locked -p cordial-runtime --bin cordial-run \
+ && CARGO_PROFILE_RELEASE_DEBUG=false cargo build --release --locked -p cordial-runtime --bin cordial-run \
  && install -D -m 0755 target/release/cordial-run /out/cordial-run \
  && strip --strip-debug /out/cordial-run
+
+FROM ${RUST_IMAGE} AS helpers
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
+RUN --mount=type=secret,id=build_ca,required=false \
+    --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    . /usr/local/lib/beehive/netenv.sh \
+ && rm -f /etc/apt/apt.conf.d/docker-clean \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends pkg-config libwayland-dev libxkbcommon-dev
 COPY fetch/ /src/fetch/
 WORKDIR /src/fetch
 RUN --mount=type=secret,id=build_ca,required=false \
@@ -121,7 +137,11 @@ RUN --mount=type=secret,id=build_ca,required=false \
  && install -D -m 0755 target/release/beehive-fetch /out/beehive-fetch \
  && install -D -m 0755 target/release/beehive-seat /out/beehive-seat \
  && install -D -m 0755 target/release/beehive-capture /out/beehive-capture
-# the hub
+
+# the hub: plain Rust crates only
+FROM ${RUST_IMAGE} AS hub
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
 COPY hub/Cargo.toml hub/Cargo.lock /src/hub/
 COPY hub/src/ /src/hub/src/
 WORKDIR /src/hub
@@ -157,10 +177,8 @@ RUN for p in /src/patches/*.patch; do \
  && echo "${FUZZY_COMMIT}+$(cat /src/patches/*.patch | sha256sum | cut -c1-12)" > .beehive-build
 
 # ---- Wine: only what Natro needs (no display, GL, Vulkan, sound, media; see wine-modules.txt)
-FROM ${PYTHON_IMAGE} AS wine
-ARG WINE_REPO
-ARG WINE_TAG
-ARG WINE_COMMIT
+# (the natro stage compiles our bridge with the same MinGW, so it starts from wine-tools too)
+FROM ${PYTHON_IMAGE} AS wine-tools
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
 RUN --mount=type=secret,id=build_ca,required=false \
@@ -171,6 +189,11 @@ RUN --mount=type=secret,id=build_ca,required=false \
  && apt-get update && apt-get install -y --no-install-recommends \
       git ca-certificates gcc libc6-dev make flex bison pkg-config \
       gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 libfreetype-dev libgnutls28-dev
+
+FROM wine-tools AS wine
+ARG WINE_REPO
+ARG WINE_TAG
+ARG WINE_COMMIT
 ADD --keep-git-dir=true ${WINE_REPO}#${WINE_TAG} /src/wine
 COPY patches/wine/ /src/patches/
 COPY docker/natro/wine-modules.txt /src/wine-modules.txt
@@ -205,17 +228,9 @@ RUN keep=$(grep -v '^#' /src/wine-modules.txt | tr -s ' ' '\n' | grep . | sort -
     rm -rf /out/opt/wine/share/man /out/opt/wine/include
 
 # ---- Natro Macro at its pin + patches/natro, and our bridge (beehive-natro.exe) -
-FROM ${PYTHON_IMAGE} AS natro
+FROM wine-tools AS natro
 ARG NATRO_REPO
 ARG NATRO_COMMIT
-SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
-RUN --mount=type=secret,id=build_ca,required=false \
-    --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
-    . /usr/local/lib/beehive/netenv.sh \
- && rm -f /etc/apt/apt.conf.d/docker-clean \
- && apt-get update && apt-get install -y --no-install-recommends git ca-certificates gcc-mingw-w64-i686
 # with .git: Natro checks .ahk files out as CRLF (.gitattributes), and git apply needs that to match our LF patches
 ADD --keep-git-dir=true ${NATRO_REPO}#${NATRO_COMMIT} /src/natro
 COPY patches/natro/ /src/natro-patches/
@@ -231,7 +246,9 @@ RUN for p in /src/natro-patches/*.patch; do \
  && mkdir -p /out/bin \
  && i686-w64-mingw32-gcc -municode -mwindows -O2 -s -Wall -o /out/bin/beehive-natro.exe /src/bridge/beehive-natro.c -luser32
 
-# ---- the macro's Python environment (built with compilers, copied without them)
+# ---- the macro's Python environment ----------------------------------------
+# Every package with C code comes as a wheel; the two that don't (eel and its
+# bottle-websocket) are plain Python, so no compiler: only strip, for the trim below.
 FROM ${PYTHON_IMAGE} AS venv
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY docker/build/netenv.sh /usr/local/lib/beehive/netenv.sh
@@ -240,7 +257,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     . /usr/local/lib/beehive/netenv.sh \
  && rm -f /etc/apt/apt.conf.d/docker-clean \
- && apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev linux-libc-dev
+ && apt-get update && apt-get install -y --no-install-recommends binutils
 COPY docker/macro/requirements.txt docker/macro/requirements-nodeps.txt /tmp/
 RUN --mount=type=secret,id=build_ca,required=false \
     --mount=type=cache,target=/root/.cache/pip \
@@ -346,11 +363,11 @@ RUN --mount=type=secret,id=build_ca,required=false \
       libfreetype6 \
  && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/locale/*
 
-COPY --from=rust /out/cordial-run /usr/bin/cordial-run
-COPY --from=rust /out/beehive-fetch /usr/local/bin/beehive-fetch
-COPY --from=rust /out/beehive-seat /usr/local/bin/beehive-seat
-COPY --from=rust /out/beehive-capture /usr/local/bin/beehive-capture
-COPY --from=rust /out/beehive /usr/local/bin/beehive
+COPY --from=cordial-run /out/cordial-run /usr/bin/cordial-run
+COPY --from=helpers /out/beehive-fetch /usr/local/bin/beehive-fetch
+COPY --from=helpers /out/beehive-seat /usr/local/bin/beehive-seat
+COPY --from=helpers /out/beehive-capture /usr/local/bin/beehive-capture
+COPY --from=hub /out/beehive /usr/local/bin/beehive
 COPY --from=vnc /out/root/ /
 COPY --from=venv /opt/beehive/venv /opt/beehive/venv
 COPY --from=fuzzy-src /src/fuzzy /opt/fuzzy/app
