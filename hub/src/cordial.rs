@@ -2,6 +2,7 @@
 //! the engine's log, the lines Cordial prints, and its two sockets (the runtime
 //! control socket for game events, the dev control socket for input and joins).
 
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -14,17 +15,17 @@ use tokio::net::UnixStream;
 use tokio::task::JoinHandle;
 
 use crate::procs::{Events, Halt, Managed, read_line_capped};
-use crate::util::{self, lock, write_atomic};
+use crate::util::{self, lock, pattern, write_atomic};
 
 // Files Cordial keeps in a profile directory (cordial-shell/src/profile.rs, secrets.rs).
 /// A profile pinned to one build.
 pub const PIN_FILE: &str = "roblox-version";
 /// The build the profile last started.
 pub const LAST_BUILD_FILE: &str = "last-roblox-version";
-/// The 0600 session jar with CORDIAL_SECRET_STORE=file.
+/// The 0600 session jar with `CORDIAL_SECRET_STORE=file`.
 pub const COOKIES_FILE: &str = "cookies";
 
-static VERSION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9]{1,4}(\.[0-9]{1,9}){2,3}$").unwrap());
+static VERSION: LazyLock<Regex> = LazyLock::new(|| pattern(r"^[0-9]{1,4}(\.[0-9]{1,9}){2,3}$"));
 
 pub fn is_version(text: &str) -> bool {
     VERSION.is_match(text)
@@ -38,26 +39,25 @@ const ALLOWED_PARAMS: [&str; 3] = ["gameInstanceId", "linkCode", "accessCode"];
 
 static LINK_PATTERNS: LazyLock<[Regex; 2]> = LazyLock::new(|| {
     [
-        Regex::new(&format!(r"^roblox://place[Ii][Dd]={PLACE}{REST}$")).unwrap(),
-        Regex::new(&format!(r"^roblox://experiences/start\?place[Ii]d={PLACE}{REST}$")).unwrap(),
+        pattern(&format!(r"^roblox://place[Ii][Dd]={PLACE}{REST}$")),
+        pattern(&format!(r"^roblox://experiences/start\?place[Ii]d={PLACE}{REST}$")),
     ]
 });
 static SHARE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^roblox://navigation/share_links\?code=[A-Za-z0-9_\-]{1,128}&type=(Server|ExperienceInvite|ExperienceDetails)$")
-        .unwrap()
+    pattern(
+        r"^roblox://navigation/share_links\?code=[A-Za-z0-9_\-]{1,128}&type=(Server|ExperienceInvite|ExperienceDetails)$",
+    )
 });
 // What people copy from roblox.com: a game page, maybe with a private server's link code, or a share link.
 static WEB_GAME: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
+    pattern(&format!(
         r"^https://(www\.)?roblox\.com/games/{PLACE}(/[A-Za-z0-9_\-]{{0,100}})?/?(\?privateServerLinkCode=(?P<code>[A-Za-z0-9_\-]{{1,128}}))?$"
     ))
-    .unwrap()
 });
 static WEB_SHARE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
+    pattern(
         r"^https://(www\.)?roblox\.com/share\?code=(?P<code>[A-Za-z0-9_\-]{1,128})&type=(?P<type>Server|ExperienceInvite|ExperienceDetails)$",
     )
-    .unwrap()
 });
 
 /// A join link in the one shape the Android engine was measured to act on
@@ -69,7 +69,7 @@ pub fn normalize_join_link(link: &str) -> Result<(String, Option<u64>), String> 
         let place = &m["place"];
         let mut out = format!("roblox://experiences/start?placeId={place}");
         if let Some(code) = m.name("code") {
-            out += &format!("&linkCode={}", code.as_str());
+            let _ = write!(out, "&linkCode={}", code.as_str());
         }
         return Ok((out, place.parse().ok()));
     }
@@ -82,7 +82,7 @@ pub fn normalize_join_link(link: &str) -> Result<(String, Option<u64>), String> 
         None => link,
     };
     if SHARE.is_match(link) {
-        return Ok((link.to_string(), None));
+        return Ok((link.to_owned(), None));
     }
     for pattern in LINK_PATTERNS.iter() {
         let Some(m) = pattern.captures(link) else { continue };
@@ -95,7 +95,7 @@ pub fn normalize_join_link(link: &str) -> Result<(String, Option<u64>), String> 
             let Some(key) = ALLOWED_PARAMS.iter().find(|k| k.eq_ignore_ascii_case(key)) else {
                 return Err("join link has parameters beehive does not pass on".into());
             };
-            out += &format!("&{key}={value}");
+            let _ = write!(out, "&{key}={value}");
         }
         return Ok((out, place.parse().ok()));
     }
@@ -107,14 +107,13 @@ pub fn normalize_join_link(link: &str) -> Result<(String, Option<u64>), String> 
 /// A saved Roblox session in the profile (the file store Cordial uses in a container).
 pub fn signed_in(profile_dir: &Path) -> bool {
     fs::read(profile_dir.join(COOKIES_FILE))
-        .map(|bytes| String::from_utf8_lossy(&bytes).contains(".ROBLOSECURITY"))
-        .unwrap_or(false)
+        .is_ok_and(|bytes| String::from_utf8_lossy(&bytes).contains(".ROBLOSECURITY"))
 }
 
 pub fn read_version(path: &Path) -> Option<String> {
     let text = fs::read_to_string(path).ok()?;
     let text = text.trim();
-    is_version(text).then(|| text.to_string())
+    is_version(text).then(|| text.to_owned())
 }
 
 /// Pin a profile to one Roblox build (Cordial's own rollback), or clear the pin with `None`.
@@ -127,7 +126,7 @@ pub fn set_pin(profile_dir: &Path, version: Option<&str>) -> Result<(), String> 
     if !is_version(version) {
         return Err(format!("{version:?} is not a Roblox version"));
     }
-    fs::create_dir_all(profile_dir).and_then(|_| fs::write(path, version)).map_err(|e| e.to_string())
+    fs::create_dir_all(profile_dir).and_then(|()| fs::write(path, version)).map_err(|e| e.to_string())
 }
 
 /// Versions in the shared build store, oldest first (by number, not text).
@@ -154,13 +153,14 @@ pub fn apply_flags(
     let path = profile_dir.join("flags.json");
     let mut current = match fs::read_to_string(&path) {
         Ok(text) if text.trim().is_empty() => Map::new(),
-        Ok(text) => match serde_json::from_str::<Map<String, Value>>(&text) {
-            Ok(map) => map,
-            Err(_) => {
+        Ok(text) => {
+            if let Ok(map) = serde_json::from_str::<Map<String, Value>>(&text) {
+                map
+            } else {
                 events.add("flags.unreadable", json!({"path": path.display().to_string()}));
                 return Ok(());
             }
-        },
+        }
         Err(_) => Map::new(),
     };
     let state_path = profile_dir.join(".beehive-managed-flags.json");
@@ -184,7 +184,7 @@ pub fn apply_flags(
 
 /// Hide Cordial's title bar in its own settings file.
 ///
-/// CORDIAL_TITLE_BAR=hidden only sets the start: Cordial's launcher then pushes
+/// `CORDIAL_TITLE_BAR=hidden` only sets the start: Cordial's launcher then pushes
 /// shell.json's choice into the running game, and its default puts a 46 px bar
 /// back over the game, so the game no longer fills the desktop the macro reads.
 pub fn apply_shell_settings(config_dir: &Path) -> std::io::Result<()> {
@@ -238,7 +238,7 @@ pub enum Load {
     ///
     /// On some cold starts the engine joins from its home screen before Cordial has started the
     /// app shell; starting the shell then finalizes that join halfway ("Forcing finalize experience
-    /// coordinator") and the client disconnects itself (DisconnectClientInitiated).
+    /// coordinator") and the client disconnects itself (`DisconnectClientInitiated`).
     Dropped,
     /// The engine froze tearing that early join down: it began the finalize's blocking stop and never
     /// finished it (no `~UgcExperienceController`), and its log went quiet.
@@ -254,7 +254,7 @@ pub const QUIET_FOR: Duration = Duration::from_secs(5);
 
 /// Blocking (reads a file).
 pub fn game_load(profile_dir: &Path, since: SystemTime) -> Load {
-    static LOADED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"onGameLoaded: placeId:[1-9]").unwrap());
+    static LOADED: LazyLock<Regex> = LazyLock::new(|| pattern(r"onGameLoaded: placeId:[1-9]"));
     const FINALIZE: &str = "Forcing finalize experience coordinator";
     let newest = engine_logs(profile_dir).into_iter().filter(|(_, t)| *t >= since).max_by_key(|(_, t)| *t);
     let Some((newest, written)) = newest else { return Load::NoLog };
@@ -282,7 +282,7 @@ pub fn game_log_tail(profile_dir: &Path, limit: usize) -> Vec<String> {
     let bytes = read_tail(&newest, 256 * 1024).unwrap_or_default();
     let text = String::from_utf8_lossy(&bytes);
     let lines: Vec<&str> = text.lines().collect();
-    lines[lines.len().saturating_sub(limit)..].iter().map(|l| l.to_string()).collect()
+    lines[lines.len().saturating_sub(limit)..].iter().map(ToString::to_string).collect()
 }
 
 fn read_head(path: &Path, max: u64) -> std::io::Result<Vec<u8>> {
@@ -326,7 +326,7 @@ pub async fn devctl(path: &Path, line: &str, timeout: Duration) -> Option<String
         read_line_capped(&mut reader, 4096).await.ok().flatten()
     };
     // one deadline for connecting and one for the answer, as the Python hub had
-    tokio::time::timeout(timeout * 2, exchange).await.ok().flatten().map(|l| l.trim().to_string())
+    tokio::time::timeout(timeout * 2, exchange).await.ok().flatten().map(|l| l.trim().to_owned())
 }
 
 // ---- the runtime control socket ----
@@ -570,6 +570,8 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn a_client_left_holding_the_profile_is_closed() {
+        use std::os::unix::process::ExitStatusExt;
+
         let tmp = tempfile::tempdir().unwrap();
         fs::write(tmp.path().join(".lock"), "").unwrap();
         let mut polite = client_holding(tmp.path(), false);
@@ -579,7 +581,6 @@ pub(crate) mod tests {
 
         close_client(tmp.path(), Duration::from_millis(500)).await;
 
-        use std::os::unix::process::ExitStatusExt;
         assert_eq!(polite.wait().unwrap().signal(), Some(15), "TERM first");
         assert_eq!(stubborn.wait().unwrap().signal(), Some(9), "KILL after the grace");
         assert!(profile_holders(tmp.path()).is_empty());
@@ -597,7 +598,7 @@ pub(crate) mod tests {
     fn desktop_place_link_becomes_android_form() {
         assert_eq!(
             normalize_join_link("roblox://placeID=1537690962"),
-            Ok(("roblox://experiences/start?placeId=1537690962".into(), Some(1537690962)))
+            Ok(("roblox://experiences/start?placeId=1537690962".into(), Some(1_537_690_962)))
         );
     }
 
@@ -626,7 +627,7 @@ pub(crate) mod tests {
     #[test]
     fn share_links_pass_through() {
         let link = "roblox://navigation/share_links?code=abcDEF123&type=Server";
-        assert_eq!(normalize_join_link(link), Ok((link.to_string(), None)));
+        assert_eq!(normalize_join_link(link), Ok((link.to_owned(), None)));
     }
 
     #[test]
@@ -713,7 +714,7 @@ pub(crate) mod tests {
     }
 
     /// The lines of a join the engine dropped itself, from a live log (2026-12-04).
-    pub const DROPPED_JOIN: &str = "\
+    pub(crate) const DROPPED_JOIN: &str = "\
 [FLog::SingleSurfaceApp] Forcing finalize experience coordinator with state 1
 [DFLog::NetworkClient] Client:Disconnect
 [FLog::Network] Sending disconnect with reason: 1
@@ -740,7 +741,7 @@ pub(crate) mod tests {
     }
 
     /// The lines of a start that froze in the finalize's stop, from Jan's live log (2026-12-07).
-    pub const FROZEN_START: &str = "\
+    pub(crate) const FROZEN_START: &str = "\
 [FLog::DataModelBindings] onGameLoaded: placeId:0.
 [FLog::Graphics] RenderView destroyed[1]
 [FLog::UgcExperienceController] UgcExperienceController: join: initialized dm 0x7f257c672218
@@ -798,7 +799,7 @@ pub(crate) mod tests {
             let mut lines = BufReader::new(read).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 if line.contains("state.get") {
-                    let state = json!({"id": 2, "ok": true, "p": {"game_joined": {"place_id": 1537690962}}});
+                    let state = json!({"id": 2, "ok": true, "p": {"game_joined": {"place_id": 1_537_690_962}}});
                     write.write_all(format!("{state}\n").as_bytes()).await.unwrap();
                     break;
                 }
@@ -806,10 +807,10 @@ pub(crate) mod tests {
             let _ = client_gone.await; // then the connection closes, as when the client exits
         });
         let events = Arc::new(Events::default());
-        let cordial = Managed::new("roblox", events.clone());
+        let cordial = Managed::new("roblox", Arc::clone(&events));
         cordial.configure(&["sleep", "30"], [("PATH".into(), "/usr/bin:/bin".into())].into(), None);
-        cordial.start().await;
-        let control = RuntimeControl::new(profile, events, cordial.clone());
+        cordial.start();
+        let control = RuntimeControl::new(profile, events, Arc::clone(&cordial));
         control.watch();
         let eventually = async |want: bool| {
             for _ in 0..50 {

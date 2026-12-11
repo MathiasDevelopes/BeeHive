@@ -54,7 +54,7 @@ mod desktop;
 mod game;
 
 pub use desktop::{directx, graphics, ppm_to_jpeg, render_node};
-pub use game::hover_while_loading;
+pub use game::{HoverTimes, hover_while_loading};
 
 const TICK: Duration = Duration::from_secs(3);
 /// A join sent into the running client must land within this, or the client restarts.
@@ -198,7 +198,7 @@ pub(crate) struct State {
 }
 
 impl State {
-    pub fn held(&self) -> bool {
+    pub(crate) fn held(&self) -> bool {
         self.held_until.is_some_and(|t| Instant::now() < t)
     }
 
@@ -248,7 +248,8 @@ impl Account {
         let run_dir = cfg.run.join(&record.name);
         let profile = record.name.clone();
         let profile_dir = cfg.profile_dir(&profile);
-        let roblox = Managed::build("roblox", events.clone(), true, Duration::from_secs(60), Some(cordial::watch_line));
+        let roblox =
+            Managed::build("roblox", Arc::clone(&events), true, Duration::from_secs(60), Some(cordial::watch_line));
         let ipc_token = random_hex(32);
         let xdg_runtime = run_dir.join("xdg");
         let devctl_socket = run_dir.join("devctl.sock");
@@ -261,14 +262,14 @@ impl Account {
                 src: cfg.fuzzy_src.clone(),
                 app: account_dir.join("macro"),
                 run_dir: run_dir.clone(),
-                xdg_runtime: xdg_runtime.clone(),
+                xdg_runtime,
                 devctl_socket: devctl_socket.clone(),
+                python: cfg.fuzzy_python.clone(),
             },
             (cfg.width, cfg.height),
             ipc_token.clone(),
-            cfg.fuzzy_python.clone(),
             macro_env.clone(),
-            events.clone(),
+            Arc::clone(&events),
         );
         let natro = Natro::new(
             NatroPaths {
@@ -283,18 +284,18 @@ impl Account {
                 ("BEEHIVE_DEVCTL_SOCKET", devctl_socket.display().to_string()),
                 ("BEEHIVE_RESOLUTION", format!("{}x{}", cfg.width, cfg.height)),
             ],
-            events.clone(),
+            Arc::clone(&events),
         );
         Arc::new(Account {
             name: record.name.clone(),
             slot: record.slot,
             vnc_port: 5900 + record.slot,
-            control: RuntimeControl::new(profile_dir.clone(), events.clone(), roblox.clone()),
-            desktop: Managed::new("desktop", events.clone()),
-            vnc: Managed::new("screen", events.clone()),
-            audio: Managed::new("audio", events.clone()),
-            seat: Managed::new("seat", events.clone()),
-            capture: Managed::new("capture", events.clone()),
+            control: RuntimeControl::new(profile_dir.clone(), Arc::clone(&events), Arc::clone(&roblox)),
+            desktop: Managed::new("desktop", Arc::clone(&events)),
+            vnc: Managed::new("screen", Arc::clone(&events)),
+            audio: Managed::new("audio", Arc::clone(&events)),
+            seat: Managed::new("seat", Arc::clone(&events)),
+            capture: Managed::new("capture", Arc::clone(&events)),
             roblox,
             fuzzy,
             natro,
@@ -426,7 +427,7 @@ impl Account {
 
     // ---- lifecycle ----
 
-    pub async fn start(self: &Arc<Self>) {
+    pub fn start(self: &Arc<Self>) {
         if let Err(e) = make_private_dir(&self.xdg_runtime()) {
             tracing::error!("{}: cannot create {}: {e}", self.name, self.run_dir.display());
         }
@@ -438,7 +439,7 @@ impl Account {
             None,
         );
         let mut tasks = Vec::new();
-        match ipc::serve(self).await {
+        match ipc::serve(self) {
             Ok(task) => tasks.push(task),
             Err(e) => tracing::error!("{}: the macro's socket did not open: {e}", self.name),
         }
@@ -572,7 +573,7 @@ impl Account {
             let s = self.state();
             (s.phase, s.problem.clone(), s.held(), s.join.is_some())
         };
-        let say = |key, label: &str| Activity { key, label: label.to_string() };
+        let say = |key, label: &str| Activity { key, label: label.to_owned() };
         match phase {
             Phase::Stopped => return say(Doing::Stopped, "Switched off"),
             Phase::Blocked => {
@@ -749,7 +750,7 @@ impl Account {
         s.last_cpu = Some((t, cpu_seconds));
         let sample = Sample {
             t,
-            state: doing.as_str().to_string(),
+            state: doing.as_str().to_owned(),
             on: s.record.macro_on,
             honey,
             backpack: report.backpack,
@@ -779,15 +780,15 @@ impl Account {
         let running = self.macro_proc().running();
         let macro_status = match kind {
             MacroKind::Fuzzy => {
-                let state = self.fuzzy.state();
-                json!({"status": state.get("status"), "profile": state.get("profile"), "version": state.get("version")})
+                let fuzzy = self.fuzzy.state();
+                json!({"status": fuzzy.get("status"), "profile": fuzzy.get("profile"), "version": fuzzy.get("version")})
             }
             MacroKind::Natro => json!({"status": Some(self.natro.status()).filter(|s| !s.is_empty())}),
         };
         let resources: serde_json::Map<String, Value> = self
             .processes()
             .into_iter()
-            .filter_map(|(name, p)| p.pid().map(|pid| (name.to_string(), stats.process(pid))))
+            .filter_map(|(name, p)| p.pid().map(|pid| (name.to_owned(), stats.process(pid))))
             .collect();
         let s = self.state(); // last: everything above locks it too
         let graphics = graphics(&self.cfg, s.gpu_failed);
@@ -796,7 +797,7 @@ impl Account {
             "phase": s.phase,
             "activity": activity,
             "macro_on": s.record.macro_on,
-            "problem": s.problem.clone().or_else(|| self.roblox.halt().map(|h| h.reason.to_string())),
+            "problem": s.problem.clone().or_else(|| self.roblox.halt().map(|h| h.reason.to_owned())),
             "uptime_seconds": self.started.elapsed().as_secs(),
             "graphics": graphics,
             "game": self.control.game(),

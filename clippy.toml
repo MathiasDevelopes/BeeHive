@@ -1,0 +1,6 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+too-many-arguments-threshold = 5
+# names in our docs that are not code
+doc-valid-idents = ["BeeHive", "FastFlag", "FastFlags", "AutoHotkey", "RapidOCR", "PulseAudio", "NetworkManager", "HttpOnly", "MasterControl", ".."]

@@ -15,7 +15,7 @@
 //!
 //! Each account has its own Wine prefix and its own copy of Natro under /data/accounts/<name>/natro,
 //! and so its own wineserver: stopping the macro ends that account's Wine session and nothing else.
-//! Natro reads its settings (settings/nm_config.ini) when it starts, so the dashboard changes that
+//! Natro reads its settings (`settings/nm_config.ini`) when it starts, so the dashboard changes that
 //! file while the macro is off.
 
 use std::collections::BTreeMap;
@@ -43,7 +43,7 @@ const SETTINGS: &str = "settings/nm_config.ini";
 /// Natro keeps its manual planter cycles in a file of their own.
 const MANUAL_PLANTERS: &str = "settings/manual_planters.ini";
 const LOG: &str = "settings/debug_log.txt";
-/// Natro's session totals in [Status] of nm_config.ini, and their names in the statistics. Times are seconds.
+/// Natro's session totals in [Status] of `nm_config.ini`, and their names in the statistics. Times are seconds.
 const SESSION_TOTALS: [(&str, &str); 8] = [
     ("SessionBossKills", "bosses"),
     ("SessionViciousKills", "vicious"),
@@ -54,7 +54,7 @@ const SESSION_TOTALS: [(&str, &str); 8] = [
     ("SessionGatherTime", "gather_seconds"),
     ("SessionConvertTime", "convert_seconds"),
 ];
-/// When Natro last did each timed thing, in [Collect] and friends of nm_config.ini (Unix seconds),
+/// When Natro last did each timed thing, in [Collect] and friends of `nm_config.ini` (Unix seconds),
 /// by the names Fuzzy uses for the same thing, so the statistics count them alike.
 const DONE: [(&str, &str); 38] = [
     ("LastClock", "wealth_clock"),
@@ -189,7 +189,7 @@ impl Natro {
         for (key, value) in sockets {
             env.insert(key.into(), value);
         }
-        let (proc, lines) = Managed::talking("macro", events.clone(), Duration::from_secs(120));
+        let (proc, lines) = Managed::talking("macro", Arc::clone(&events), Duration::from_secs(120));
         Natro { paths, env, events, proc, lines: Mutex::new(Some(lines)), seen: Mutex::default() }
     }
 
@@ -253,7 +253,7 @@ impl Natro {
         let app = windows_path(&self.paths.app());
         let wine = self.paths.wine_bin("wine");
         self.proc.configure(&[&wine, r"C:\beehive\beehive-natro.exe", &app], self.env(), Some(self.paths.home.clone()));
-        self.proc.start().await;
+        self.proc.start();
     }
 
     /// Stop Natro and end the account's Wine session with it: nothing is left running.
@@ -279,7 +279,7 @@ impl Natro {
 
     /// Natro's copy and the account's Wine prefix, made once and after an image update.
     async fn prepare(&self) -> Result<(), String> {
-        let (src, app, events) = (self.paths.image.join("app"), self.paths.app(), self.events.clone());
+        let (src, app, events) = (self.paths.image.join("app"), self.paths.app(), Arc::clone(&self.events));
         let library = self.paths.library.clone();
         blocking(move || install(&src, &app, &PERSISTENT, &events).and_then(|()| library::apply(&library, &app)))
             .await
@@ -340,7 +340,7 @@ impl Natro {
 
     // ---- settings and log ----
 
-    /// Natro's settings as it reads them: every key of nm_config.ini and manual_planters.ini, numbers
+    /// Natro's settings as it reads them: every key of `nm_config.ini` and `manual_planters.ini`, numbers
     /// as numbers. Blocking.
     pub fn settings(&self) -> Map<String, Value> {
         let read = |file| read_ini(&fs::read_to_string(self.paths.app().join(file)).unwrap_or_default());
@@ -423,7 +423,7 @@ fn is_key(key: &str) -> bool {
 /// A value as one INI line holds it: switches are 1 or 0, text has no line breaks.
 fn ini_value(value: &Value) -> Result<String, String> {
     let text = match value {
-        Value::Bool(on) => if *on { "1" } else { "0" }.to_string(),
+        Value::Bool(on) => if *on { "1" } else { "0" }.to_owned(),
         Value::Number(n) => n.to_string(),
         Value::String(s) => s.clone(),
         _ => return Err("A Natro setting is a switch, a number or text.".into()),
@@ -434,7 +434,7 @@ fn ini_value(value: &Value) -> Result<String, String> {
     Ok(text)
 }
 
-/// `key=value` lines, sections ignored, as Natro's own nm_ReadIni reads them.
+/// `key=value` lines, sections ignored, as Natro's own `nm_ReadIni` reads them.
 pub fn read_ini(text: &str) -> Map<String, Value> {
     let mut out = Map::new();
     for line in text.lines() {
@@ -447,7 +447,7 @@ pub fn read_ini(text: &str) -> Map<String, Value> {
                 Ok(n) => Value::from(n),
                 Err(_) => Value::from(value),
             };
-            out.insert(key.to_string(), value);
+            out.insert(key.to_owned(), value);
         }
     }
     out
@@ -464,7 +464,7 @@ pub fn set_ini(text: &str, key: &str, value: &str) -> String {
                 found = true;
                 format!("{key}={value}")
             }
-            _ => line.to_string(),
+            _ => line.to_owned(),
         })
         .collect();
     if !found {
@@ -482,7 +482,7 @@ fn tail(path: &Path, limit: usize) -> Vec<String> {
     let _ = file.read_to_end(&mut bytes);
     let text = String::from_utf8_lossy(&bytes);
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
-    lines[lines.len().saturating_sub(limit)..].iter().map(|l| l.to_string()).collect()
+    lines[lines.len().saturating_sub(limit)..].iter().map(ToString::to_string).collect()
 }
 
 #[cfg(test)]

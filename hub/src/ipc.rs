@@ -27,7 +27,7 @@ use crate::util::same_secret;
 type Shared = Weak<Account>;
 
 /// Listen on the account's hub.sock. The task ends when the returned handle is aborted.
-pub async fn serve(account: &Arc<Account>) -> std::io::Result<AbortHandle> {
+pub fn serve(account: &Arc<Account>) -> std::io::Result<AbortHandle> {
     let path = account.fuzzy.hub_socket.clone();
     let _ = fs::remove_file(&path);
     let listener = UnixListener::bind(&path)?;
@@ -69,7 +69,7 @@ pub fn router(account: Shared) -> Router {
         .route("/local/client/stop", post(stop))
         .route("/local/event", post(event))
         .route("/local/stats", post(stats))
-        .layer(middleware::from_fn_with_state(account.clone(), check_token))
+        .layer(middleware::from_fn_with_state(Weak::clone(&account), check_token))
         .layer(DefaultBodyLimit::max(64 * 1024))
         .with_state(account)
 }
@@ -145,7 +145,7 @@ async fn event(State(account): State<Shared>, body: axum::body::Bytes) -> Respon
     if let Some(account) = account.upgrade() {
         let body = object(&body);
         let kind = match text(&body, "kind", 64) {
-            k if k.is_empty() => "macro.event".to_string(),
+            k if k.is_empty() => "macro.event".to_owned(),
             k => k,
         };
         account.events.add(&kind, json!({"title": text(&body, "title", 200), "text": text(&body, "text", 2000)}));

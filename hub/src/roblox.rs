@@ -42,7 +42,8 @@ pub struct Snapshot {
     pub checked_at: Option<f64>,
 }
 
-struct Progress {
+/// Where the Roblox download stands; `Snapshot` is what the dashboard sees of it.
+struct Download {
     state: &'static str,
     progress: Option<u64>,
     error: Option<String>,
@@ -59,13 +60,13 @@ pub struct Builds {
     protected: Protected,
     /// Called when a new build lands.
     on_new_build: OnNewBuild,
-    now: Mutex<Progress>,
+    now: Mutex<Download>,
     wake: Notify,
 }
 
 impl Builds {
     pub fn new(cfg: Arc<Config>, events: Arc<Events>, protected: Protected, on_new_build: OnNewBuild) -> Arc<Builds> {
-        let now = Progress { state: "idle", progress: None, error: None, checked_at: None };
+        let now = Download { state: "idle", progress: None, error: None, checked_at: None };
         Arc::new(Builds { cfg, events, protected, on_new_build, now: Mutex::new(now), wake: Notify::new() })
     }
 
@@ -152,7 +153,7 @@ impl Builds {
                 p.state = "idle";
                 p.progress = None;
             });
-            let version = last.get("version").and_then(Value::as_str).map(str::to_string);
+            let version = last.get("version").and_then(Value::as_str).map(str::to_owned);
             if version != before {
                 self.events.add("roblox.updated", json!({"version": version, "previous": before}));
                 if let Some(version) = version {
@@ -162,7 +163,7 @@ impl Builds {
         } else {
             let kind = last.get("kind").and_then(Value::as_str).unwrap_or("unavailable");
             let detail = match last.get("error").and_then(Value::as_str) {
-                Some(error) => error.to_string(),
+                Some(error) => error.to_owned(),
                 None => match status.ok().and_then(|s| s.code()) {
                     Some(code) => format!("exit code {code}"),
                     None => "stopped by a signal".into(),
@@ -172,7 +173,7 @@ impl Builds {
         }
     }
 
-    fn set(&self, change: impl FnOnce(&mut Progress)) {
+    fn set(&self, change: impl FnOnce(&mut Download)) {
         change(&mut lock(&self.now));
     }
 
@@ -198,7 +199,7 @@ impl Builds {
         self.set(|p| {
             p.state = "failed";
             p.progress = None;
-            p.error = Some(plain(kind).to_string());
+            p.error = Some(plain(kind).to_owned());
         });
         tracing::warn!("roblox update failed ({kind}): {detail}");
         let detail: String = detail.chars().take(300).collect();
@@ -231,7 +232,7 @@ mod tests {
 
     fn builds(dir: &Path, protected: Vec<String>, seen: Arc<Mutex<Vec<String>>>) -> Arc<Builds> {
         let cfg = Arc::new(Config::for_tests(dir));
-        let on_new: OnNewBuild = Box::new(move |v| lock(&seen).push(v.to_string()));
+        let on_new: OnNewBuild = Box::new(move |v| lock(&seen).push(v.to_owned()));
         Builds::new(cfg, Arc::default(), Box::new(move || protected.clone()), on_new)
     }
 
@@ -248,7 +249,7 @@ mod tests {
             0,
         );
         let seen = Arc::new(Mutex::new(Vec::new()));
-        let b = builds(tmp.path(), vec!["2.700.0.1".into()], seen.clone());
+        let b = builds(tmp.path(), vec!["2.700.0.1".into()], Arc::clone(&seen));
         b.update().await;
         assert_eq!(b.snapshot().state, "idle");
         assert_eq!(*lock(&seen), ["2.748.0.1"]);

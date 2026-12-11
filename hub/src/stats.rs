@@ -13,11 +13,12 @@ use crate::util::{lock, round};
 
 const CGROUP: &str = "/sys/fs/cgroup";
 
-static PAGE: LazyLock<u64> = LazyLock::new(|| sysconf(SysconfVar::PAGE_SIZE).ok().flatten().map_or(4096, |v| v as u64));
+static PAGE: LazyLock<u64> =
+    LazyLock::new(|| sysconf(SysconfVar::PAGE_SIZE).ok().flatten().and_then(|v| u64::try_from(v).ok()).unwrap_or(4096));
 static TICKS: LazyLock<f64> = LazyLock::new(|| sysconf(SysconfVar::CLK_TCK).ok().flatten().map_or(100.0, |v| v as f64));
 
 fn read(path: impl AsRef<Path>) -> Option<String> {
-    fs::read_to_string(path).ok().map(|s| s.trim().to_string())
+    fs::read_to_string(path).ok().map(|s| s.trim().to_owned())
 }
 
 fn int(path: impl AsRef<Path>) -> Option<u64> {
@@ -112,7 +113,7 @@ pub fn cpu_and_memory(pids: impl IntoIterator<Item = u32>) -> (f64, u64) {
 
 /// The fields of /proc/<pid>/stat after the command name, which may itself hold spaces and parentheses.
 fn after_comm(stat: &str) -> Vec<&str> {
-    stat.rsplit_once(')').map(|(_, rest)| rest.split_whitespace().collect()).unwrap_or_default()
+    stat.rsplit_once(')').map_or_default(|(_, rest)| rest.split_whitespace().collect())
 }
 
 fn cgroup_v2(root: &Path) -> Cgroup {

@@ -1,5 +1,6 @@
 //! The dashboard's auth, request guards and headers, over a real socket.
 
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -43,7 +44,7 @@ impl Dashboard {
     async fn new() -> Dashboard {
         let tmp = tempfile::tempdir().unwrap();
         let cfg = Arc::new(Config::for_tests(tmp.path()));
-        let hub = Hub::new(cfg.clone());
+        let hub = Hub::new(Arc::clone(&cfg));
         let main = hub.add_record("main").unwrap();
         fake_socket(&main.fuzzy.socket, |line| {
             let call: Value = serde_json::from_str(line).unwrap();
@@ -68,22 +69,22 @@ impl Dashboard {
 
     async fn send(&self, method: &str, path: &str, headers: &[(&str, &str)], body: Option<Value>) -> Reply {
         let mut stream = TcpStream::connect(self.addr).await.unwrap();
-        let body = body.map(|b| b.to_string()).unwrap_or_default();
+        let body = body.map_or_default(|b| b.to_string());
         let mut request = format!("{method} {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n", self.addr);
         if let Some(cookie) = &self.cookie {
-            request += &format!("Cookie: {cookie}\r\n");
+            let _ = write!(request, "Cookie: {cookie}\r\n");
         }
         for (k, v) in headers {
-            request += &format!("{k}: {v}\r\n");
+            let _ = write!(request, "{k}: {v}\r\n");
         }
-        request += &format!("Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+        let _ = write!(request, "Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len());
         stream.write_all(request.as_bytes()).await.unwrap();
         let mut raw = Vec::new();
         stream.read_to_end(&mut raw).await.unwrap();
         let raw = String::from_utf8_lossy(&raw).into_owned();
         let (head, body) = raw.split_once("\r\n\r\n").unwrap();
         let status = head.split_whitespace().nth(1).unwrap().parse().unwrap();
-        Reply { status, head: head.to_string(), body: body.to_string() }
+        Reply { status, head: head.to_owned(), body: body.to_owned() }
     }
 
     async fn get(&self, path: &str) -> Reply {
@@ -99,7 +100,7 @@ impl Dashboard {
         let reply = self.post("/api/setup", json!({"code": code, "password": PASSWORD})).await;
         assert_eq!(reply.status, 200, "{}", reply.body);
         let cookie = reply.header("Set-Cookie").unwrap();
-        self.cookie = Some(cookie.split(';').next().unwrap().to_string());
+        self.cookie = Some(cookie.split(';').next().unwrap().to_owned());
     }
 }
 
@@ -171,7 +172,7 @@ async fn join_links_are_checked() {
     let mut d = Dashboard::new().await;
     d.first_start().await;
     assert_eq!(d.post("/api/accounts/main/join", json!({"link": "https://evil.example"})).await.status, 400);
-    assert_eq!(d.post("/api/accounts/main/join", json!({"place_id": 1537690962})).await.status, 200);
+    assert_eq!(d.post("/api/accounts/main/join", json!({"place_id": 1_537_690_962})).await.status, 200);
     let link = || d.main().state().join_link.clone().unwrap();
     assert_eq!(link(), "roblox://experiences/start?placeId=1537690962");
     let web = "https://www.roblox.com/games/1537690962/Bee-Swarm-Simulator?privateServerLinkCode=abc123";
@@ -363,7 +364,7 @@ fn natros_layout_names_settings_natro_has_with_its_defaults() {
         for setting in groups.flat_map(|g| all(&g["settings"])) {
             let id = setting["id"].as_str().unwrap();
             assert!(id.chars().all(|c| c.is_ascii_alphanumeric()), "{id}"); // a key nm_config.ini has
-            assert!(ids.insert(id.to_string()), "{id} twice");
+            assert!(ids.insert(id.to_owned()), "{id} twice");
             assert!(["checkbox", "dropdown", "textbox"].contains(&setting["kind"].as_str().unwrap()), "{id}");
             let default = &setting["default"];
             assert!(!default.is_null(), "{id} has no default");
@@ -380,7 +381,7 @@ async fn statistics_of_an_account_and_of_the_hive() {
     let mut d = Dashboard::new().await;
     assert_eq!(d.get("/api/history").await.status, 401);
     d.first_start().await;
-    let now = unix_now() as u64 / 60 * 60;
+    let now = unix_secs() / 60 * 60;
     for m in (0..30).rev() {
         let mut sample = d.main().sample(now - m * 60, Some(1_000 + (30 - m) * 100)).await;
         sample.state = "running".into();

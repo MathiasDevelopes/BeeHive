@@ -57,6 +57,8 @@ pub struct MacroPaths {
     pub run_dir: PathBuf,
     pub xdg_runtime: PathBuf,
     pub devctl_socket: PathBuf,
+    /// The Python that runs it.
+    pub python: String,
 }
 
 pub struct Macro {
@@ -66,7 +68,6 @@ pub struct Macro {
     pub capture_socket: PathBuf,
     resolution: (u32, u32),
     ipc_token: String,
-    python: String,
     /// What the macro inherits from the hub (no BEEHIVE_ settings), with PATH.
     inherited: BTreeMap<String, String>,
     events: Arc<Events>,
@@ -82,7 +83,6 @@ impl Macro {
         paths: MacroPaths,
         resolution: (u32, u32),
         ipc_token: String,
-        python: String,
         inherited: BTreeMap<String, String>,
         events: Arc<Events>,
     ) -> Macro {
@@ -93,9 +93,8 @@ impl Macro {
             paths,
             resolution,
             ipc_token,
-            python,
             inherited,
-            proc: Managed::build("macro", events.clone(), true, Duration::from_secs(120), None),
+            proc: Managed::build("macro", Arc::clone(&events), true, Duration::from_secs(120), None),
             events,
             state: Mutex::default(),
             call_lock: tokio::sync::Mutex::new(()),
@@ -107,7 +106,7 @@ impl Macro {
     }
 
     #[cfg(test)]
-    pub fn set_state(&self, state: Value) {
+    pub fn set_state(&self, state: &Value) {
         *lock(&self.state) = state.as_object().cloned().unwrap_or_default();
     }
 
@@ -126,7 +125,7 @@ impl Macro {
         let mut env = self.inherited.clone();
         let p = &self.paths;
         let set = |env: &mut BTreeMap<String, String>, k: &str, v: String| {
-            env.insert(k.to_string(), v);
+            env.insert(k.to_owned(), v);
         };
         // eyes: beehive-capture reads the account's desktop; hands: Cordial's control socket
         set(&mut env, "XDG_RUNTIME_DIR", p.xdg_runtime.display().to_string());
@@ -157,13 +156,13 @@ impl Macro {
         if self.proc.want() {
             return;
         }
-        let (src, app, events) = (self.paths.src.clone(), self.paths.app.clone(), self.events.clone());
+        let (src, app, events) = (self.paths.src.clone(), self.paths.app.clone(), Arc::clone(&self.events));
         if let Err(e) = blocking(move || install(&src, &app, &PERSISTENT, &events)).await {
             tracing::warn!("could not install the macro in {}: {e}", self.paths.app.display());
         }
-        let python = self.python.clone();
+        let python = self.paths.python.clone();
         self.proc.configure(&[python.as_str(), "main.py"], self.env(), Some(self.paths.app.join("src")));
-        self.proc.start().await;
+        self.proc.start();
     }
 
     pub async fn stop(&self) {
@@ -199,9 +198,8 @@ impl Macro {
     pub async fn call(&self, cmd: &str, args: Value, timeout: Duration) -> Value {
         let _one_at_a_time = self.call_lock.lock().await;
         let args = if args.is_null() { json!({}) } else { args };
-        let stream = match tokio::time::timeout(timeout, UnixStream::connect(&self.socket)).await {
-            Ok(Ok(stream)) => stream,
-            _ => return json!({"ok": false, "error": "the macro is starting"}),
+        let Ok(Ok(stream)) = tokio::time::timeout(timeout, UnixStream::connect(&self.socket)).await else {
+            return json!({"ok": false, "error": "the macro is starting"});
         };
         let exchange = async {
             let (read, mut write) = stream.into_split();

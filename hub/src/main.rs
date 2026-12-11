@@ -39,9 +39,10 @@ async fn main() -> ExitCode {
 }
 
 async fn run(cfg: Arc<Config>) -> std::io::Result<()> {
-    let hub = Hub::new(cfg.clone());
+    let hub = Hub::new(Arc::clone(&cfg));
     let auth = Arc::new(Auth::new(cfg.hub_dir().join("admin.hash")));
-    let app = web::router(App { hub: hub.clone(), auth, web_dir: cfg.web.clone(), cookie_secure: cfg.cookie_secure });
+    let app =
+        web::router(App { hub: Arc::clone(&hub), auth, web_dir: cfg.web.clone(), cookie_secure: cfg.cookie_secure });
     hub.start().await?;
     let listener = tokio::net::TcpListener::bind((cfg.listen_host.as_str(), cfg.listen_port)).await?;
     tracing::info!("BeeHive is up on port {} with {} account(s)", cfg.listen_port, hub.accounts().len());
