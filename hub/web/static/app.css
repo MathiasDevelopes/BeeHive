@@ -37,7 +37,7 @@
 html, body { margin: 0; height: 100%; }
 body {
   background:
-    radial-gradient(1200px 500px at 10% -10%, color-mix(in oklab, var(--honey) 9%, transparent), transparent 60%),
+    radial-gradient(1200px 500px at 10% -10%, color-mix(in oklab, var(--honey) 9%, transparent), transparent 60%) no-repeat,
     var(--bg);
   color: var(--text);
   font: 14px/1.45 var(--sans);
