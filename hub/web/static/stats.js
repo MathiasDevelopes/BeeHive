@@ -112,79 +112,174 @@ export function Tile({ label, value, now, before, hero, lowerIsBetter }) {
   </div>`;
 }
 
-// Columns from one baseline, one per step: 4px rounded tops, at most 24px wide, hover readout.
-export function Columns({ points, value, fmt, step, label, height = 180 }) {
+// ---------- the timeline ----------
+// Everything on one clock: honey made, what the macro was doing, the honey counter, the backpack
+// and each buff, stacked in lanes that share the time axis, one crosshair and one readout. So a dip
+// in honey lines up with its cause (a long convert, a rejoin, Haste running out).
+const GUTTER = 118;
+const ACTIVITY = [["gather", "Gathering", "v1"], ["convert", "Converting", "v2"], ["other", "Other tasks", "v3"], ["idle", "Not playing", "v0"]];
+
+// A step's time, in seconds, by what the macro did. `seats`: accounts in it (the hive adds them up).
+function activityOf(p, seats) {
+  const gather = Math.min(p.gather || 0, p.running * 60);
+  const convert = Math.min(p.convert || 0, p.running * 60 - gather);
+  const parts = { gather, convert, other: p.running * 60 - gather - convert, idle: Math.max(0, p.on - p.running) * 60 };
+  const whole = Math.max(gather + convert + parts.other + parts.idle, p.minutes * 60 * seats);
+  return { parts, whole };
+}
+
+// The path of a line through the known values, and the wash under it, in a lane `top`..`top + h`.
+function linePaths(values, cx, top, h, lo, hi) {
+  const y = (v) => top + h - ((v - lo) / (hi - lo || 1)) * h;
+  const known = values.map((v, i) => [i, v]).filter(([, v]) => v != null);
+  if (!known.length) return null;
+  const d = known.map(([i, v], k) => `${k ? "L" : "M"}${cx(i)},${y(v)}`).join("");
+  return { d, area: `${d}L${cx(known.at(-1)[0])},${top + h}L${cx(known[0][0])},${top + h}Z`, y };
+}
+
+const shortName = (name, room) => (name.length > room ? `${name.slice(0, room - 1)}…` : name);
+
+export function Timeline({ points, step, seats = 1, label }) {
   const [ref, width] = useWidth();
   const [hover, setHover] = useState(null);
-  const pad = { l: 44, r: 8, t: 10, b: 22 };
-  const w = width - pad.l - pad.r, h = height - pad.t - pad.b;
-  const values = points.map(value);
-  const top = niceMax(Math.max(0, ...values.filter((v) => v != null)));
-  const slot = w / Math.max(1, points.length);
-  // a 2px gap between columns, unless they are so many that the gaps would be all you see
+  const [allBuffs, setAllBuffs] = useState(false);
+  const n = Math.max(1, points.length);
+  const w = width - GUTTER - 8, slot = w / n;
+  const x = (i) => GUTTER + i * slot;
+  const cx = (i) => x(i) + slot / 2;
   const bar = slot >= 5 ? Math.min(24, slot - 2) : slot;
-  const y = (v) => pad.t + h - (v / top) * h;
-  const ticks = [0, top / 2, top];
+
+  const made = points.map((p) => p.gained);
+  const madeTop = niceMax(Math.max(0, ...made));
+  const honey = points.map((p) => p.honey);
+  const known = honey.filter((v) => v != null);
+  const backpack = points.map((p) => p.backpack);
+  const hasBackpack = backpack.some((v) => v != null);
+  const activity = points.map((p) => activityOf(p, seats));
+  const buffs = [...new Set(points.flatMap((p) => Object.keys(p.buffs || {})))].map((k) => {
+    const up = points.map((p) => p.buffs?.[k]).filter((v) => v != null);
+    return { k, avg: up.reduce((a, b) => a + b, 0) / up.length };
+  }).sort((a, b) => b.avg - a.avg);
+  const shown = allBuffs ? buffs : buffs.slice(0, 6);
+
+  // the lanes, top to bottom
+  let next = 8;
+  const lane = (h, gap) => { const top = next; next += h + gap; return top; };
+  // the hive has no one honey counter, only each account's
+  const showHoney = known.length > 0 || seats === 1;
+  const at = { made: lane(140, 14), act: lane(22, 16) };
+  if (showHoney) at.honey = lane(70, 16);
+  if (hasBackpack) at.backpack = lane(44, 16);
+  const cpu = points.map((p) => p.cpu);
+  const cpuTop = niceMax(Math.max(0, ...cpu.filter((v) => v != null)));
+  if (cpu.some((v) => v != null)) at.cpu = lane(36, 16);
+  at.buffs = shown.map(() => lane(12, 5));
+  const axis = next + (shown.length ? 4 : -8);
+  const height = axis + 20;
+
+  const madeY = (v) => at.made + 140 - (v / madeTop) * 140;
+  const honeyLine = known.length ? linePaths(honey, cx, at.honey, 70, Math.min(...known), Math.max(...known)) : null;
+  const bagLine = hasBackpack ? linePaths(backpack, cx, at.backpack, 44, 0, 100) : null;
+  const cpuLine = at.cpu != null ? linePaths(cpu, cx, at.cpu, 36, 0, cpuTop) : null;
   const ticksAt = tickIndexes(points, step, Math.floor(w / 90));
   const pick = (e) => {
     const box = e.currentTarget.getBoundingClientRect();
-    const i = Math.floor((e.clientX - box.left - pad.l) / slot);
+    const i = Math.floor((e.clientX - box.left - GUTTER) / slot);
     setHover(i >= 0 && i < points.length ? i : null);
   };
-  return html`<div class="chart" ref=${ref}>
-    <svg width=${width} height=${height} role="img" aria-label=${label}
-      onPointerMove=${pick} onPointerLeave=${() => setHover(null)}>
-      ${ticks.map((t) => html`<g key=${t}><line class="grid" x1=${pad.l} x2=${width - pad.r} y1=${y(t)} y2=${y(t)} />
-        <text class="tick" x=${pad.l - 6} y=${y(t) + 4} text-anchor="end">${fmt(t)}</text></g>`)}
+  const name = (y, text, value) => html`<text class="lane-name" x="0" y=${y + 11}>${text}</text>
+    ${value != null && html`<text class="tick" x=${GUTTER - 8} y=${y + 11} text-anchor="end">${value}</text>`}`;
+
+  return html`<div class="chart timeline" ref=${ref}>
+    <svg width=${width} height=${height} role="img" aria-label=${label} onPointerMove=${pick} onPointerLeave=${() => setHover(null)}>
+      ${name(at.made, "Honey made", fmtHoney(madeTop))}
+      <line class="grid" x1=${GUTTER} x2=${width - 8} y1=${at.made} y2=${at.made} />
+      <line class="grid" x1=${GUTTER} x2=${width - 8} y1=${at.made + 70} y2=${at.made + 70} />
+      <line class="grid" x1=${GUTTER} x2=${width - 8} y1=${at.made + 140} y2=${at.made + 140} />
       ${points.map((p, i) => {
-        const v = values[i];
+        const v = made[i];
         if (!v) return null;
-        const x = pad.l + i * slot + (slot - bar) / 2, yt = y(v), r = Math.min(4, bar / 2, pad.t + h - yt);
-        const d = `M${x},${pad.t + h}V${yt + r}q0,-${r} ${r},-${r}h${bar - 2 * r}q${r},0 ${r},${r}V${pad.t + h}Z`;
+        const left = x(i) + (slot - bar) / 2, yt = madeY(v), r = Math.min(4, bar / 2, at.made + 140 - yt);
+        const d = `M${left},${at.made + 140}V${yt + r}q0,-${r} ${r},-${r}h${bar - 2 * r}q${r},0 ${r},${r}V${at.made + 140}Z`;
         return html`<path key=${p.t} class="col ${hover === i ? "on" : ""}" d=${d} />`;
       })}
-      ${points.map((p, i) => ticksAt.has(i) && html`<text key=${`x${p.t}`} class="tick" x=${pad.l + i * slot + slot / 2} y=${height - 6} text-anchor=${anchorAt(pad.l + i * slot + slot / 2, width)}>${fmtTick(p.t, step)}</text>`)}
+
+      ${name(at.act, "Doing")}
+      ${activity.map(({ parts, whole }, i) => {
+        if (!whole) return null;
+        let y = at.act + 22;
+        return ACTIVITY.map(([key, , cls]) => {
+          const h = (parts[key] / whole) * 22;
+          if (h <= 0) return null;
+          y -= h;
+          return html`<rect key=${`${i}${key}`} class=${`seg ${cls}`} x=${x(i)} y=${y} width=${Math.max(0.5, slot - (slot >= 5 ? 1 : 0))} height=${h} />`;
+        });
+      })}
+
+      ${showHoney && html`${name(at.honey, "Honey", known.length ? fmtHoney(Math.max(...known)) : null)}
+        <line class="grid" x1=${GUTTER} x2=${width - 8} y1=${at.honey + 70} y2=${at.honey + 70} />
+        ${honeyLine ? html`<path class="area" d=${honeyLine.area} /><path class="line" d=${honeyLine.d} />`
+          : html`<text class="tick" x=${GUTTER} y=${at.honey + 40}>No readings in this range yet.</text>`}`}
+
+      ${bagLine && html`${name(at.backpack, "Backpack", "100%")}
+        <line class="grid" x1=${GUTTER} x2=${width - 8} y1=${at.backpack + 44} y2=${at.backpack + 44} />
+        <path class="area" d=${bagLine.area} /><path class="line" d=${bagLine.d} />`}
+
+      ${cpuLine && html`${name(at.cpu, "CPU", `${cpuTop} cores`)}
+        <line class="grid" x1=${GUTTER} x2=${width - 8} y1=${at.cpu + 36} y2=${at.cpu + 36} />
+        <path class="line thin" d=${cpuLine.d} />`}
+
+      ${shown.map((b, r) => html`<g key=${b.k}>
+        ${name(at.buffs[r] - 1, shortName(prettyName(b.k), 13), fmtPct(b.avg))}
+        <rect class="buff-row" x=${GUTTER} y=${at.buffs[r]} width=${w} height="12" rx="3" />
+        ${points.map((p, i) => {
+          const up = p.buffs?.[b.k];
+          return up > 0 && html`<rect key=${p.t} class="buff" x=${x(i)} y=${at.buffs[r]} width=${Math.max(0.5, slot - (slot >= 5 ? 1 : 0))} height="12"
+            style=${{ opacity: 0.2 + 0.8 * up }} />`;
+        })}</g>`)}
+
+      ${hover != null && html`<line class="cross" x1=${cx(hover)} x2=${cx(hover)} y1=${at.made} y2=${axis} />
+        ${honeyLine && honey[hover] != null && html`<circle class="dot" cx=${cx(hover)} cy=${honeyLine.y(honey[hover])} r="4" />`}
+        ${bagLine && backpack[hover] != null && html`<circle class="dot" cx=${cx(hover)} cy=${bagLine.y(backpack[hover])} r="4" />`}
+        ${cpuLine && cpu[hover] != null && html`<circle class="dot" cx=${cx(hover)} cy=${cpuLine.y(cpu[hover])} r="4" />`}`}
+      ${points.map((p, i) => ticksAt.has(i) && html`<text key=${`x${p.t}`} class="tick" x=${cx(i)} y=${axis + 14} text-anchor=${anchorAt(cx(i), width)}>${fmtTick(p.t, step)}</text>`)}
     </svg>
-    ${hover != null && html`<div class="tip" style=${{ left: `${Math.min(width - 150, pad.l + hover * slot + slot / 2 + 8)}px` }}>
-      <b>${fmt(values[hover] || 0)}</b><span>${fmtWhen(points[hover].t, step)}</span></div>`}
+    ${hover != null && html`<${Readout} p=${points[hover]} step=${step} act=${activity[hover]} buffs=${shown}
+      side=${cx(hover) > width / 2 ? { right: `${width - cx(hover) + 12}px` } : { left: `${cx(hover) + 12}px` }} />`}
+    ${buffs.length > 6 && html`<button type="button" class="btn btn-ghost btn-sm" onClick=${() => setAllBuffs(!allBuffs)}>
+      ${allBuffs ? "Show the top 6 buffs" : `Show all ${buffs.length} buffs`}</button>`}
+    <ul class="legend inline">${ACTIVITY.map(([, label, cls]) => html`<li key=${cls}><i class=${cls}></i>${label}</li>`)}
+      ${buffs.length > 0 && html`<li><i class="buff-key"></i>Buff up (stronger colour: up more of the step)</li>`}</ul>
   </div>`;
 }
 
-// A 2px line with a light wash under it and a crosshair readout.
-export function Line({ points, value, fmt, step, label, height = 140, from0 = false }) {
-  const [ref, width] = useWidth();
-  const [hover, setHover] = useState(null);
-  const pad = { l: 44, r: 8, t: 10, b: 22 };
-  const w = width - pad.l - pad.r, h = height - pad.t - pad.b;
-  const known = points.map((p, i) => [i, value(p)]).filter(([, v]) => v != null);
-  if (!known.length) return html`<div class="chart empty-chart" ref=${ref}>No readings in this range yet.</div>`;
-  const vs = known.map(([, v]) => v);
-  const lo = from0 ? 0 : Math.min(...vs), hi = Math.max(...vs, lo + 1);
-  const top = from0 ? niceMax(hi) : hi;
-  const slot = w / Math.max(1, points.length - 1);
-  const x = (i) => pad.l + i * slot;
-  const y = (v) => pad.t + h - ((v - lo) / (top - lo)) * h;
-  const d = known.map(([i, v], k) => `${k ? "L" : "M"}${x(i)},${y(v)}`).join("");
-  const area = `${d}L${x(known.at(-1)[0])},${pad.t + h}L${x(known[0][0])},${pad.t + h}Z`;
-  const ticksAt = tickIndexes(points, step, Math.floor(w / 90));
-  const pick = (e) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    const i = Math.round((e.clientX - box.left - pad.l) / slot);
-    setHover(i >= 0 && i < points.length && value(points[i]) != null ? i : null);
-  };
-  return html`<div class="chart" ref=${ref}>
-    <svg width=${width} height=${height} role="img" aria-label=${label}
-      onPointerMove=${pick} onPointerLeave=${() => setHover(null)}>
-      ${[lo, top].map((t) => html`<g key=${t}><line class="grid" x1=${pad.l} x2=${width - pad.r} y1=${y(t)} y2=${y(t)} />
-        <text class="tick" x=${pad.l - 6} y=${y(t) + 4} text-anchor="end">${fmt(t)}</text></g>`)}
-      <path class="area" d=${area} /><path class="line" d=${d} />
-      ${hover != null && html`<line class="cross" x1=${x(hover)} x2=${x(hover)} y1=${pad.t} y2=${pad.t + h} />
-        <circle class="dot" cx=${x(hover)} cy=${y(value(points[hover]))} r="4" />`}
-      ${points.map((p, i) => ticksAt.has(i) && html`<text key=${`x${p.t}`} class="tick" x=${x(i)} y=${height - 6} text-anchor=${anchorAt(x(i), width)}>${fmtTick(p.t, step)}</text>`)}
-    </svg>
-    ${hover != null && html`<div class="tip" style=${{ left: `${Math.min(width - 150, x(hover) + 8)}px` }}>
-      <b>${fmt(value(points[hover]))}</b><span>${fmtWhen(points[hover].t, step)}</span></div>`}
+// Everything at the hovered step, in one box.
+function Readout({ p, step, act, buffs, side }) {
+  const minutes = (s) => fmtHours(s);
+  return html`<div class="tip readout" style=${side}>
+    <span>${fmtWhen(p.t, step)}</span>
+    <div class="readout-row"><span>Honey made</span><b>${fmtHoney(p.gained)}</b></div>
+    ${p.honey != null && html`<div class="readout-row"><span>Honey</span><b>${fmtHoney(p.honey)}</b></div>`}
+    ${ACTIVITY.filter(([key]) => act.parts[key] > 0).map(([key, label, cls]) => html`<div class="readout-row" key=${key}>
+      <span><i class=${cls}></i>${label}</span><b>${minutes(act.parts[key])}</b></div>`)}
+    ${p.backpack != null && html`<div class="readout-row"><span>Backpack</span><b>${Math.round(p.backpack)}%</b></div>`}
+    ${p.cpu != null && html`<div class="readout-row"><span>CPU</span><b>${p.cpu.toFixed(1)} cores</b></div>`}
+    ${buffs.filter((b) => p.buffs?.[b.k] != null).map((b) => html`<div class="readout-row" key=${b.k}>
+      <span>${prettyName(b.k)}</span><b>${fmtPct(p.buffs[b.k])}</b></div>`)}
   </div>`;
+}
+
+// The macro's counts, each with how many more (or fewer) than the range before.
+function StatList({ now, before }) {
+  const shown = TOTAL_NAMES.filter(([k]) => now.totals?.[k] != null || before?.totals?.[k] != null);
+  if (!shown.length) return html`<p class="muted">The macro has not reported any kills or quests in this range.</p>`;
+  return html`<ul class="stat-list">${shown.map(([k, label]) => {
+    const v = now.totals?.[k] || 0, d = before ? v - (before.totals?.[k] || 0) : null;
+    const bad = k === "disconnects" ? d > 0 : d < 0;
+    return html`<li key=${k}><span>${label}</span><b>${fmtCount(v)}</b>
+      ${d == null || d === 0 ? html`<small class="muted">±0</small>`
+        : html`<small class=${`delta ${bad ? "down" : "up"}`}>${d > 0 ? "▲" : "▼"} ${fmtCount(Math.abs(d))}</small>`}</li>`;
+  })}</ul>`;
 }
 
 // Tiny columns for a card: the honey of each of the last 24 hours.
@@ -220,12 +315,6 @@ function TableView({ points, step, columns }) {
 const TOTAL_NAMES = [["quests", "Quests done"], ["bosses", "Bosses defeated"], ["vicious", "Vicious Bees"],
   ["bugs", "Bugs killed"], ["planters", "Planters collected"], ["disconnects", "Disconnects"]];
 
-function Counters({ now, before }) {
-  const shown = TOTAL_NAMES.filter(([k]) => now.totals?.[k] != null || before?.totals?.[k] != null);
-  if (!shown.length) return html`<p class="muted">The macro has not reported any kills or quests in this range.</p>`;
-  return html`<div class="tiles small">${shown.map(([k, name]) => html`<${Tile} key=${k} label=${name}
-    value=${fmtCount(now.totals?.[k] || 0)} now=${now.totals?.[k] || 0} before=${before?.totals?.[k]} lowerIsBetter=${k === "disconnects"} />`)}</div>`;
-}
 
 // Where the playing time went: gathering and converting as the macro counts them, the rest of
 // the time the macro played, and the time the account should have played but didn't.
@@ -308,35 +397,25 @@ function Quests({ quests }) {
     })}</ul></div>`)}</div>`;
 }
 
-// The game panels, for one account (now = what it is up to) or the hive (accounts' nows).
-function GamePanels({ t, word, now, nows, natro }) {
-  const planters = now ? now.planters || [] : (nows || []).flatMap((x) => (x.now?.planters || []).map((p) => ({ ...p, account: x.name })))
+// Planters for one account, or the whole hive's, soonest ready first.
+function hivePlanters(accounts) {
+  return (accounts || []).flatMap((x) => (x.now?.planters || []).map((p) => ({ ...p, account: x.name })))
     .sort((x, y) => (x.ready_at ?? Infinity) - (y.ready_at ?? Infinity));
-  const quests = now?.quests || [];
-  const last = { ...now?.done };
-  for (const x of nows || []) for (const [k, at] of Object.entries(x.now?.done || {})) last[k] = Math.max(last[k] || 0, at);
-  // Natro Macro keeps no loot count and no buff uptime: its account shows its quests there instead
-  const loot = html`<div class="panel panel-pad"><h3>Loot</h3>
-    <${Bars} rows=${sortedRows(t.items)} fmt=${fmtCount} empty="Fuzzy Macro's item monitor counts the loot it sees, such as Royal Jelly and Treats. Natro Macro does not keep a count." /></div>`;
-  const questPanel = html`<div class="panel panel-pad"><h3>Quests</h3>${quests.length ? html`<${Quests} quests=${quests} />`
-    : html`<p class="muted">Natro Macro shows its quests here once it has read them in the game.</p>`}</div>`;
-  return html`
-    <div class="two-col even">
-      <div class="panel panel-pad"><h3>Planters</h3><${Planters} planters=${planters} /></div>
-      ${natro ? questPanel : loot}
-    </div>
-    ${!natro && quests.length > 0 && questPanel}
-    <div class="panel panel-pad"><h3>Collected and defeated</h3><${Done} counts=${t.done} last=${last} word=${word} /></div>
-    ${!natro && html`<div class="panel panel-pad"><h3>Buff uptime</h3>
-      <${Bars} rows=${sortedRows(t.buffs)} fmt=${fmtPct} max=${1}
-        empty="Fuzzy Macro watches the buffs you pick in its hourly report settings, and BeeHive shows how much of the time each was up. Natro Macro does not report buffs." /></div>`}`;
 }
+function lastDone(nows) {
+  const last = {};
+  for (const done of nows) for (const [k, at] of Object.entries(done || {})) last[k] = Math.max(last[k] || 0, at);
+  return last;
+}
+const LOOT_EMPTY = "Fuzzy Macro's item monitor counts the loot it sees, such as Royal Jelly and Treats. Natro Macro does not keep a count.";
+const panel = (title, body) => html`<div class="panel panel-pad"><h3>${title}</h3>${body}</div>`;
 
 export function StatsTab({ a }) {
   const [range, setRange] = useRange();
   const { data, loading } = useStats(a.name, range);
-  const s = data?.summary, t = s?.totals, b = data?.before;
+  const s = data?.summary, t = s?.totals, b = data?.before, now = data?.now || {};
   const word = RANGE_WORDS[range];
+  const natro = a.macro?.kind === "natro";
   return html`<div class="stats ${loading && data ? "refreshing" : ""}">
     <div class="toolbar"><${RangePicker} range=${range} setRange=${setRange} />
       <span class="muted">compared with the ${word} before</span></div>
@@ -350,27 +429,23 @@ export function StatsTab({ a }) {
       </div>
       ${t.honey_gained === 0 && !s.points.some((p) => p.honey != null) && html`<div class="notice">
         BeeHive reads the honey off the game once a minute while the macro plays. Start the macro, and the charts fill in from here.</div>`}
-      <div class="panel panel-pad"><h3>Honey made</h3>
-        <${Columns} points=${s.points} value=${(p) => p.gained} fmt=${fmtHoney} step=${s.step} label="Honey made per step" />
-        <${TableView} points=${s.points} step=${s.step} columns=${[["Honey made", (p) => p.gained, fmtHoney], ["Honey", (p) => p.honey, fmtHoney], ["Playing", (p) => p.minutes ? p.running / p.minutes : null, fmtPct]]} /></div>
-      <div class="two-col even">
-        <div class="panel panel-pad"><h3>Honey</h3>
-          <${Line} points=${s.points} value=${(p) => p.honey} fmt=${fmtHoney} step=${s.step} label="Honey on the counter" /></div>
-        <div class="panel panel-pad"><h3>Where the time went</h3><${SplitBar} parts=${timeParts(t)} label="Time" /></div>
+      <div class="board">
+        <div class="panel panel-pad"><h3>Timeline</h3>
+          <${Timeline} points=${s.points} step=${s.step} label="Honey made, what the macro did, honey, backpack and buffs over time" />
+          <${TableView} points=${s.points} step=${s.step} columns=${[["Honey made", (p) => p.gained, fmtHoney], ["Honey", (p) => p.honey, fmtHoney],
+            ["Gathering", (p) => p.gather, fmtHours], ["Converting", (p) => p.convert, fmtHours], ["Playing", (p) => p.minutes ? p.running / p.minutes : null, fmtPct]]} /></div>
+        <aside class="board-side">
+          ${panel("Where the time went", html`<${SplitBar} parts=${timeParts(t)} label="Time" />`)}
+          ${panel("The macro counted", html`<${StatList} now=${t} before=${b} />`)}
+          ${panel("Planters", html`<${Planters} planters=${now.planters} />`)}
+        </aside>
       </div>
-      <div class="panel panel-pad"><h3>The macro counted</h3><${Counters} now=${t} before=${b} /></div>
-      <${GamePanels} t=${t} word=${word} now=${data.now || {}} natro=${a.macro?.kind === "natro"} />
-      <div class="two-col even">
-        <div class="panel panel-pad"><h3>Backpack</h3>
-          <${Line} points=${s.points} value=${(p) => p.backpack} fmt=${(v) => `${Math.round(v)}%`} step=${s.step} label="Backpack fill" from0 /></div>
-        <div class="panel panel-pad"><h3>CPU</h3>
-          <${Line} points=${s.points} value=${(p) => p.cpu} fmt=${(v) => `${v.toFixed(1)} cores`} step=${s.step} label="CPU cores used" from0 /></div>
-      </div>`}
+      ${(natro || now.quests?.length > 0) && panel("Quests", now.quests?.length ? html`<${Quests} quests=${now.quests} />`
+        : html`<p class="muted">Natro Macro shows its quests here once it has read them in the game.</p>`)}
+      ${panel("Collected and defeated", html`<${Done} counts=${t.done} last=${now.done} word=${word} />`)}
+      ${!natro && panel("Loot", html`<${Bars} rows=${sortedRows(t.items)} fmt=${fmtCount} empty=${LOOT_EMPTY} />`)}`}
   </div>`;
 }
-
-// ---------- the hive ----------
-// The banner over the cards: live, from the snapshot (no request).
 export function HiveBanner({ accounts }) {
   const sum = (k) => accounts.reduce((n, a) => n + (a.honey?.[k] || 0), 0);
   const playing = accounts.filter((a) => a.activity?.key === "running").length;
@@ -387,7 +462,8 @@ export function HiveStats({ hive }) {
   const { data, loading } = useStats(null, range);
   const s = data?.summary, t = s?.totals, b = data?.before;
   const word = RANGE_WORDS[range];
-  const ranked = (data?.accounts || []).slice().sort((x, y) => (y.totals.honey_gained || 0) - (x.totals.honey_gained || 0));
+  const accounts = data?.accounts || [];
+  const ranked = accounts.slice().sort((x, y) => (y.totals.honey_gained || 0) - (x.totals.honey_gained || 0));
   const top = Math.max(1, ...ranked.map((x) => x.totals.honey_gained || 0));
   return html`<div class="stats ${loading && data ? "refreshing" : ""}">
     <div class="detail-head"><a class="btn btn-ghost btn-icon" href="#/" aria-label="Back to the hive">←</a><h1>Hive statistics</h1></div>
@@ -401,19 +477,23 @@ export function HiveStats({ hive }) {
         <${Tile} label="Quests done" value=${fmtCount(t.totals?.quests || 0)} now=${t.totals?.quests} before=${b?.totals?.quests} />
         <${Tile} label="Game restarts" value=${fmtCount(t.restarts)} now=${t.restarts} before=${b?.restarts} lowerIsBetter />
       </div>
-      <div class="panel panel-pad"><h3>Honey made by the hive</h3>
-        <${Columns} points=${s.points} value=${(p) => p.gained} fmt=${fmtHoney} step=${s.step} label="Hive honey made per step" />
-        <${TableView} points=${s.points} step=${s.step} columns=${[["Honey made", (p) => p.gained, fmtHoney], ["Accounts playing", (p) => p.minutes ? p.running / p.minutes : null, (v) => v == null ? "—" : v.toFixed(1)]]} /></div>
-      <div class="two-col even">
-        <div class="panel panel-pad"><h3>Accounts by honey made</h3>
-          <ol class="ranking">${ranked.map((x) => html`<li key=${x.name}>
+      <div class="board">
+        <div class="panel panel-pad"><h3>The hive's timeline</h3>
+          <${Timeline} points=${s.points} step=${s.step} seats=${Math.max(1, accounts.length)} label="The hive's honey made, what the macros did, and buffs over time" />
+          <${TableView} points=${s.points} step=${s.step} columns=${[["Honey made", (p) => p.gained, fmtHoney],
+            ["Accounts playing", (p) => p.minutes ? p.running / p.minutes : null, (v) => v == null ? "—" : v.toFixed(1)]]} /></div>
+        <aside class="board-side">
+          ${panel("Accounts by honey made", html`<ol class="ranking">${ranked.map((x) => html`<li key=${x.name}>
             <a href=${`#/a/${encodeURIComponent(x.name)}/stats`}>${x.name}</a>
             <span class="rank-bar"><i style=${{ width: `${((x.totals.honey_gained || 0) / top) * 100}%` }}></i></span>
             <b>${fmtHoney(x.totals.honey_gained)}</b>
-            <span class="muted">${fmtHoney(x.totals.honey_per_hour)}/h · ${fmtPct(x.totals.uptime)}</span></li>`)}</ol></div>
-        <div class="panel panel-pad"><h3>Where the time went</h3><${SplitBar} parts=${timeParts(t)} label="Time" /></div>
+            <span class="muted">${fmtHoney(x.totals.honey_per_hour)}/h · ${fmtPct(x.totals.uptime)}</span></li>`)}</ol>`)}
+          ${panel("Where the time went", html`<${SplitBar} parts=${timeParts(t)} label="Time" />`)}
+          ${panel("The macros counted", html`<${StatList} now=${t} before=${b} />`)}
+          ${panel("Planters", html`<${Planters} planters=${hivePlanters(accounts)} />`)}
+        </aside>
       </div>
-      <div class="panel panel-pad"><h3>The macros counted</h3><${Counters} now=${t} before=${b} /></div>
-      <${GamePanels} t=${t} word=${word} nows=${data.accounts} />`}
+      ${panel("Collected and defeated", html`<${Done} counts=${t.done} last=${lastDone(accounts.map((x) => x.now?.done))} word=${word} />`)}
+      ${panel("Loot", html`<${Bars} rows=${sortedRows(t.items)} fmt=${fmtCount} empty=${LOOT_EMPTY} />`)}`}
   </div>`;
 }

@@ -310,6 +310,12 @@ pub struct Point {
     pub backpack: Option<f64>,
     pub cpu: Option<f64>,
     pub rss: Option<u64>,
+    /// Seconds of the step the macro spent gathering and converting, by its own totals.
+    pub gather: u64,
+    pub convert: u64,
+    /// Each watched buff's share of the step it was up (0 to 1).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub buffs: BTreeMap<String, f64>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -370,6 +376,12 @@ pub fn combine(summaries: &[Summary]) -> Summary {
             h.on += p.on;
             h.cpu = add(h.cpu, p.cpu);
             h.rss = add(h.rss.map(|r| r as f64), p.rss.map(|r| r as f64)).map(|r| r as u64);
+            h.gather += p.gather;
+            h.convert += p.convert;
+            for (k, v) in &p.buffs {
+                // summed here, made an average of the accounts that watch the buff below
+                *h.buffs.entry(k.clone()).or_default() += v;
+            }
         }
         let (h, t) = (&mut hive.totals, &s.totals);
         h.honey_gained += t.honey_gained;
@@ -391,6 +403,11 @@ pub fn combine(summaries: &[Summary]) -> Summary {
             let (sum, n) = buffs.entry(k.clone()).or_insert((0.0, 0.0));
             *sum += v;
             *n += 1.0;
+        }
+    }
+    for p in &mut hive.points {
+        for (k, v) in p.buffs.iter_mut() {
+            *v /= buffs.get(k).map_or(1.0, |(_, n)| *n).max(1.0);
         }
     }
     let h = &mut hive.totals;
@@ -426,6 +443,24 @@ pub fn summarize(samples: &[Sample], from: u64, to: u64, step: u64) -> Summary {
         p.backpack = (nb > 0).then(|| backpack / f64::from(nb));
         p.cpu = (nc > 0).then(|| cpu / f64::from(nc));
         p.rss = (rss > 0).then_some(rss);
+    }
+    let total_of = |key: &'static str| inside.iter().filter_map(move |s| Some((s.t, *s.totals.get(key)?)));
+    for (t, seconds) in increases(total_of("gather_seconds")) {
+        points[at(t)].gather += seconds;
+    }
+    for (t, seconds) in increases(total_of("convert_seconds")) {
+        points[at(t)].convert += seconds;
+    }
+    let mut buff_sums: Vec<BTreeMap<&str, (f64, f64)>> = vec![BTreeMap::new(); points.len()];
+    for s in &inside {
+        for (k, up) in &s.buffs {
+            let (sum, n) = buff_sums[at(s.t)].entry(k.as_str()).or_default();
+            *sum += f64::from(*up) / 100.0;
+            *n += 1.0;
+        }
+    }
+    for (p, sums) in points.iter_mut().zip(buff_sums) {
+        p.buffs = sums.into_iter().map(|(k, (sum, n))| (k.to_string(), sum / n)).collect();
     }
     let mut totals = Totals::default();
     for (t, before, after) in honey_steps(&inside) {
@@ -494,17 +529,23 @@ fn honey_steps(samples: &[&Sample]) -> Vec<(u64, u64, u64)> {
 /// What a running total added up over the range. It goes back to 0 when the macro starts over,
 /// so a drop starts a new run rather than taking anything away.
 fn counted(values: impl Iterator<Item = u64>) -> u64 {
-    let mut sum = 0;
+    increases(values.map(|v| (0, v))).map(|(_, n)| n).sum()
+}
+
+/// (when, how much) a running total went up at each reading after the first; after a drop (the
+/// macro started over) the new value is all new.
+fn increases(values: impl Iterator<Item = (u64, u64)>) -> impl Iterator<Item = (u64, u64)> {
     let mut last: Option<u64> = None;
-    for v in values {
-        sum += match last {
+    values.filter_map(move |(t, v)| {
+        let up = match last {
             Some(before) if v >= before => v - before,
             Some(_) => v,
             None => 0,
         };
+        let first = last.is_none();
         last = Some(v);
-    }
-    sum
+        (!first && up > 0).then_some((t, up))
+    })
 }
 
 #[cfg(test)]
@@ -573,6 +614,10 @@ mod tests {
         assert_eq!(t.done, BTreeMap::from([("king_beetle".into(), 1), ("wealth_clock".into(), 2)]));
         assert_eq!(t.items, BTreeMap::from([("royal_jelly".into(), 2), ("treat".into(), 1)]));
         assert_eq!(t.buffs, BTreeMap::from([("focus".into(), 0.2), ("haste".into(), 0.75)]));
+        // per step too: two minutes a step
+        let s = summarize(&samples, from, from + 240, 120);
+        assert_eq!(s.points[0].buffs, BTreeMap::from([("focus".into(), 0.2), ("haste".into(), 0.75)]));
+        assert!(s.points[1].buffs.is_empty());
 
         let other = summarize(&samples[..2], from, from + 240, 60);
         let hive = combine(&[summarize(&samples, from, from + 240, 60), other]).totals;
@@ -589,6 +634,12 @@ mod tests {
     #[test]
     fn steps_uptime_and_rate() {
         let mut samples: Vec<Sample> = (0..120).map(|m| sample(m, Some(1000 + m * 100))).collect();
+        for (m, s) in samples.iter_mut().enumerate() {
+            // gathering three minutes in four; the macro starts over at minute 100
+            let m = m as u64 % 100;
+            s.totals.insert("gather_seconds".into(), (m - m / 4) * 60);
+            s.totals.insert("convert_seconds".into(), m / 4 * 60);
+        }
         for s in &mut samples[60..90] {
             s.state = "joining".into(); // half an hour lost to rejoins
         }
@@ -598,6 +649,9 @@ mod tests {
         assert_eq!((s.points[0].running, s.points[1].running, s.points[1].on), (60, 30, 60));
         assert_eq!(s.totals.honey_gained, 11_900);
         assert_eq!(s.totals.uptime, Some(0.75));
+        assert_eq!((s.points[0].gather, s.points[0].convert), (45 * 60, 14 * 60));
+        // the minute the macro started over, at 0 seconds, adds nothing
+        assert_eq!((s.points[1].gather, s.points[1].convert), (45 * 60, 14 * 60));
         assert_eq!(s.totals.honey_per_hour.map(|h| h.round()), Some((11_900.0_f64 * 60.0 / 90.0).round()));
     }
 
