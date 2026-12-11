@@ -40,7 +40,7 @@ use tokio::task::AbortHandle;
 
 use crate::config::Config;
 use crate::cordial::{self, RuntimeControl};
-use crate::fuzzy::{Macro, MacroPaths};
+use crate::fuzzy::{CALL_TIMEOUT, Macro, MacroPaths};
 use crate::history::{History, Report, Sample};
 use crate::ipc;
 use crate::macros::MacroKind;
@@ -343,7 +343,7 @@ impl Account {
     /// start | stop | pause | resume, to whichever macro plays.
     async fn tell_macro(&self, action: &str) -> Value {
         match self.macro_kind() {
-            MacroKind::Fuzzy => self.fuzzy.call(action, Value::Null, Duration::from_secs(10)).await,
+            MacroKind::Fuzzy => self.fuzzy.call(action, Value::Null, CALL_TIMEOUT).await,
             MacroKind::Natro => self.natro.command(action).await,
         }
     }
@@ -504,7 +504,7 @@ impl Account {
 
     async fn leave(&self, phase: Phase, next: Phase) {
         if phase == Phase::Playing {
-            self.fuzzy.call("stop", Value::Null, Duration::from_secs(10)).await;
+            self.fuzzy.call("stop", Value::Null, CALL_TIMEOUT).await;
             self.natro.stop().await; // Natro only runs while playing
         }
         if matches!(phase, Phase::SignIn | Phase::Playing) {
