@@ -6,6 +6,8 @@ pub mod auth;
 pub mod config;
 pub mod cordial;
 pub mod fuzzy;
+pub mod history;
+pub mod honey;
 pub mod hub;
 pub mod ipc;
 pub mod macros;

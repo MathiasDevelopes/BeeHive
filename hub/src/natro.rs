@@ -42,6 +42,17 @@ const SETTINGS: &str = "settings/nm_config.ini";
 /// Natro keeps its manual planter cycles in a file of their own.
 const MANUAL_PLANTERS: &str = "settings/manual_planters.ini";
 const LOG: &str = "settings/debug_log.txt";
+/// Natro's session totals in [Status] of nm_config.ini, and their names in the statistics. Times are seconds.
+const SESSION_TOTALS: [(&str, &str); 8] = [
+    ("SessionBossKills", "bosses"),
+    ("SessionViciousKills", "vicious"),
+    ("SessionBugKills", "bugs"),
+    ("SessionQuestsComplete", "quests"),
+    ("SessionPlantersCollected", "planters"),
+    ("SessionDisconnects", "disconnects"),
+    ("SessionGatherTime", "gather_seconds"),
+    ("SessionConvertTime", "convert_seconds"),
+];
 /// Written into the prefix once it is set up; a prefix without it is made again.
 const PREFIX_READY: &str = ".beehive-ready";
 /// What every Wine process of an account is told: no Mono or Gecko prompts, no desktop menus.
@@ -303,6 +314,17 @@ impl Natro {
     pub fn log(&self, limit: usize) -> Vec<String> {
         tail(&self.paths.app().join(LOG), limit)
     }
+}
+
+/// Natro's running totals for its session, by the names the statistics use (`history::TOTALS`),
+/// from the app folder `app`. Natro keeps them in its settings file as it plays; reading it while
+/// Natro runs is safe. Blocking.
+pub fn session_totals(app: &Path) -> BTreeMap<String, u64> {
+    let status = read_ini(&fs::read_to_string(app.join(SETTINGS)).unwrap_or_default());
+    SESSION_TOTALS
+        .iter()
+        .filter_map(|(natro, ours)| Some((ours.to_string(), u64::try_from(status.get(*natro)?.as_i64()?).ok()?)))
+        .collect()
 }
 
 /// A Unix path as Wine shows it to Windows programs (Z: is the root).

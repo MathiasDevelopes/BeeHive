@@ -41,13 +41,14 @@ use tokio::task::AbortHandle;
 use crate::config::Config;
 use crate::cordial::{self, RuntimeControl};
 use crate::fuzzy::{Macro, MacroPaths};
+use crate::history::{History, Report, Sample};
 use crate::ipc;
 use crate::macros::MacroKind;
-use crate::natro::{Natro, NatroPaths};
+use crate::natro::{self, Natro, NatroPaths};
 use crate::procs::{Events, Managed};
 use crate::roblox::Builds;
-use crate::stats::Stats;
-use crate::util::{AbortOnDrop, blocking, lock, random_hex};
+use crate::stats::{Stats, cpu_and_memory};
+use crate::util::{AbortOnDrop, blocking, lock, random_hex, round};
 
 mod desktop;
 mod game;
@@ -76,6 +77,8 @@ const HOVER_AFTER_JOIN: Duration = Duration::from_secs(30);
 const CLIENT_GRACE: Duration = Duration::from_secs(8);
 /// What sway prints when the GPU it was given can't draw.
 const NO_RENDERER: &str = "Failed to create renderer";
+/// A macro's report for the statistics counts for this long; then the macro is taken to have stopped reporting.
+const REPORT_FRESH: Duration = Duration::from_secs(180);
 /// What Mesa's EGL prints when the driver it was told to use (on Windows: d3d12) can't start.
 const NO_DIRECTX: &str = "failed to create dri2 screen";
 
@@ -151,6 +154,10 @@ pub(crate) struct State {
     pub start_sent: Option<Instant>,
     /// The Roblox start whose loading was checked (`check_loaded`).
     pub load_checked: Option<Instant>,
+    /// The macro's last report for the statistics, and when it came.
+    pub macro_report: Option<(Instant, Report)>,
+    /// (when, CPU seconds used) at the last sample, for the CPU of the minute.
+    pub last_cpu: Option<(u64, f64)>,
     hover: Option<AbortHandle>,
     vnc_viewers: u32,
     vnc_idle: Option<AbortHandle>,
@@ -189,6 +196,7 @@ pub struct Account {
     pub control: Arc<RuntimeControl>,
     pub fuzzy: Macro,
     pub natro: Natro,
+    pub history: History,
     pub(crate) ipc_token: String,
     state: Mutex<State>,
     started: Instant,
@@ -256,6 +264,7 @@ impl Account {
             roblox,
             fuzzy,
             natro,
+            history: History::new(account_dir.join("stats")),
             ipc_token,
             state: Mutex::new(State {
                 record,
@@ -269,6 +278,8 @@ impl Account {
                 macro_was: None,
                 start_sent: None,
                 load_checked: None,
+                macro_report: None,
+                last_cpu: None,
                 hover: None,
                 vnc_viewers: 0,
                 vnc_idle: None,
@@ -658,6 +669,54 @@ impl Account {
         self.processes().into_iter().find(|(n, _)| *n == name).map(|(_, p)| p)
     }
 
+    // ---- statistics (history.rs) ----
+
+    /// The macro's numbers for the statistics (Fuzzy, over hub.sock), kept for the next sample.
+    pub fn macro_reported(&self, report: Report) {
+        self.state().macro_report = Some((Instant::now(), report));
+    }
+
+    /// The honey counter is on the screen: the game runs and the macro plays it.
+    pub fn honey_visible(&self) -> bool {
+        self.activity().0 == "running"
+    }
+
+    /// This minute of the account. `honey` is what the hub read off its screen.
+    pub async fn sample(&self, t: u64, honey: Option<u64>) -> Sample {
+        let (state, _) = self.activity();
+        let kind = self.macro_kind();
+        let natro_totals = if kind == MacroKind::Natro && self.natro.proc.running() {
+            let app = self.natro.paths.app();
+            Some(blocking(move || natro::session_totals(&app)).await)
+        } else {
+            None
+        };
+        let pids: Vec<u32> = self.processes().into_iter().filter_map(|(_, p)| p.pid()).collect();
+        let (cpu_seconds, rss) = blocking(move || cpu_and_memory(pids)).await;
+        let restarts = u64::from(self.roblox.restarts());
+        let mut s = self.state();
+        let report = match kind {
+            MacroKind::Fuzzy => s.macro_report.clone().filter(|(at, _)| at.elapsed() < REPORT_FRESH).map(|(_, r)| r),
+            MacroKind::Natro => natro_totals.map(|totals| Report { totals, backpack: None }),
+        }
+        .unwrap_or_default();
+        // the processes' CPU time over the minute; it drops when one restarts, and that minute is skipped
+        let cpu =
+            s.last_cpu.and_then(|(t0, c0)| (t > t0 && cpu_seconds >= c0).then(|| (cpu_seconds - c0) / (t - t0) as f64));
+        s.last_cpu = Some((t, cpu_seconds));
+        Sample {
+            t,
+            state: state.to_string(),
+            on: s.record.macro_on,
+            honey,
+            backpack: report.backpack,
+            totals: report.totals,
+            cpu: cpu.map(|c| round(c, 2)),
+            rss: (rss > 0).then_some(rss),
+            restarts,
+        }
+    }
+
     /// The snapshot the dashboard shows. Built from what the loop already knows; asks nobody.
     pub fn status(&self, stats: &Stats) -> Value {
         let (key, label) = self.activity();
@@ -694,6 +753,7 @@ impl Account {
                       "version": macro_status.get("version")},
             "screen": {"viewers": s.vnc_viewers},
             "resources": resources,
+            "honey": self.history.glance(),
             "last_event": self.events.last_seq(),
         })
     }

@@ -57,6 +57,21 @@ fn wine_gets_the_prefix_and_the_sockets() {
 }
 
 #[test]
+fn session_totals_come_from_natros_settings_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let n = natro(tmp.path());
+    assert!(session_totals(&n.paths.app()).is_empty()); // no file yet
+    fs::create_dir_all(n.paths.app().join("settings")).unwrap();
+    let ini =
+        "[Status]\r\nSessionBugKills=12\r\nTotalBugKills=500\r\nSessionGatherTime=3600\r\nSessionDisconnects=-1\r\n";
+    fs::write(n.paths.app().join(SETTINGS), ini).unwrap();
+    let totals = session_totals(&n.paths.app());
+    assert_eq!(totals.get("bugs"), Some(&12));
+    assert_eq!(totals.get("gather_seconds"), Some(&3600));
+    assert_eq!(totals.len(), 2); // not the all-time total, not a negative number
+}
+
+#[test]
 fn settings_are_read_and_written_as_natro_does() {
     let text =
         "[Gather]\r\nFieldName1=Sunflower\r\nFieldPatternReps1=3\r\n; a comment\r\n[Settings]\r\nPrivServer=\r\n";

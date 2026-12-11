@@ -6,6 +6,7 @@ import { html, render, useState, useEffect, useRef, useCallback, useContext } fr
 import { MACROS, macroOf, LoginRequired, api, accountPath, useInterval, Toasts, words, Icon } from "/static/lib.js";
 import { FuzzySettings } from "/static/macro.js";
 import { NatroSettings } from "/static/natro.js";
+import { StatsTab, HiveStats, HiveBanner, Spark, fmtHoney } from "/static/stats.js";
 
 // ---------- small hooks ----------
 function useHash() {
@@ -16,7 +17,8 @@ function useHash() {
     return () => removeEventListener("hashchange", on);
   }, []);
   const m = hash.match(/^#\/a\/([^/]+)(?:\/([a-z]+))?/);
-  return m ? { view: "account", name: decodeURIComponent(m[1]), tab: m[2] } : { view: "hive" };
+  if (m) return { view: "account", name: decodeURIComponent(m[1]), tab: m[2] };
+  return { view: hash === "#/stats" ? "stats" : "hive" };
 }
 
 // The hive, live. One EventSource per tab; the hub builds one snapshot for everyone.
@@ -222,6 +224,7 @@ function Hive({ hive }) {
   const r = hive.roblox || {};
   return html`
     <div class="section-title"><h1>Hive</h1><span class="muted">one card per Roblox account</span></div>
+    ${hive.accounts.length > 0 && html`<${HiveBanner} accounts=${hive.accounts} />`}
     ${r.state === "failed" && html`<div class="notice warn">${r.error}
       <${Action} path="/api/roblox/check" label="Try again" small quiet /></div>`}
     <div class="grid">
@@ -283,6 +286,10 @@ function AccountCard({ a }) {
     <div class="card-body">
       <div class="card-head"><h2>${a.name}</h2><span class="muted mono">up ${fmtDuration(a.uptime_seconds)}</span></div>
       <div class="sub" title=${subtitle(a)}>${subtitle(a)}</div>
+      ${a.honey?.spark?.some((v) => v > 0) && html`<a class="card-honey" href=${`#/a/${encodeURIComponent(a.name)}/stats`}>
+        <span><b>${fmtHoney(a.honey.per_hour)}</b> honey/h</span>
+        <${Spark} values=${a.honey.spark} label=${`${a.name}: honey made in each of the last 24 hours`} />
+        <span class="muted">${fmtHoney(a.honey.day)} in 24h</span></a>`}
       ${a.phase === "playing" && (a.graphics === "cpu" || a.graphics === "cpu_fallback") && html`<div class="sub warn-text">Drawn on the CPU: no GPU</div>`}
       <div class="meters">
         <${Meter} label="CPU" value=${cpu} max=${4} text=${`${fmtCores(cpu)} cores`} />
@@ -299,13 +306,13 @@ function AccountCard({ a }) {
 }
 
 // ---------- one account ----------
-const TABS = [["overview", "Overview"], ["macro", "Macro"], ["screen", "Screen"], ["logs", "Logs"], ["events", "Events"], ["account", "Account"]];
+const TABS = [["overview", "Overview"], ["stats", "Stats"], ["macro", "Macro"], ["screen", "Screen"], ["logs", "Logs"], ["events", "Events"], ["account", "Account"]];
 
 function Detail({ hive, route }) {
   const a = hive.accounts.find((x) => x.name === route.name);
   if (!a) return html`<div class="empty">${hive.time ? `No account named ${route.name}.` : "Loading…"}</div>`;
   const tab = route.tab || (a.phase === "sign_in" ? "screen" : "overview");
-  const Tab = { macro: MacroTab, screen: ScreenTab, logs: LogsTab, events: EventsTab, account: AccountTab }[tab] || Overview;
+  const Tab = { stats: StatsTab, macro: MacroTab, screen: ScreenTab, logs: LogsTab, events: EventsTab, account: AccountTab }[tab] || Overview;
   return html`
     <div class="detail-head">
       <a class="btn btn-ghost btn-icon" href="#/" aria-label="Back to the hive"><${Icon} name="back" /></a>
@@ -525,7 +532,8 @@ function Home({ onLoggedOut }) {
   const route = useHash();
   const logout = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); onLoggedOut(); };
   return html`<${Topbar} hive=${hive} onLogout=${logout} />
-    <main class="content">${route.view === "account" ? html`<${Detail} hive=${hive} route=${route} />` : html`<${Hive} hive=${hive} />`}</main>`;
+    <main class="content">${route.view === "account" ? html`<${Detail} hive=${hive} route=${route} />`
+      : route.view === "stats" ? html`<${HiveStats} hive=${hive} />` : html`<${Hive} hive=${hive} />`}</main>`;
 }
 
 function App() {

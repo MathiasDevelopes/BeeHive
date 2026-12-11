@@ -101,12 +101,42 @@ stopping the macro runs `wineserver -k` for that prefix. Natro's settings are
 it while Natro is not running, from the settings in
 `hub/web/static/macro/natro.json` (hand-made, with Natro's defaults).
 
+### Statistics
+
+The hub keeps the statistics itself, the same way for both macros
+(`history.rs`). Once a minute, on the minute, `Hub::sample_all` takes a
+`Sample` of every account:
+
+* what it was doing (its activity key) and whether its Start was on, so uptime
+  is "minutes the macro played / minutes it should have";
+* the **honey** on the game's counter, which the hub reads itself while the
+  macro plays (`honey.rs`). One reader serves every account:
+  `hub/reader/beehive-read.py`, run with the image's Python and the same
+  RapidOCR Fuzzy uses, but only its recognition model on the counter's
+  245×36 region (about 20 ms). It takes the picture from the account's
+  `beehive-capture`, answers over stdin/stdout, and stops when no account plays;
+* the macro's running **totals** for its session (quests, bosses, Vicious
+  Bees, bugs, planters, disconnects, gathering and converting seconds): Fuzzy
+  posts them with its backpack to `hub.sock`'s `/local/stats` each minute
+  (`platformLinux.reportStats`); for Natro the hub reads `[Status]` in its
+  `nm_config.ini`, which Natro keeps up to date as it plays;
+* the account's CPU (over the minute) and memory, and its Roblox restarts.
+
+Samples go to `/data/accounts/<name>/stats/<UTC date>.jsonl`, kept 60 days; the
+last day is also in memory for the hive's cards. `summarize` turns a range into
+chart steps and totals: honey gained is the sum of rises between readings (so
+spending isn't a loss), with a reading ten times off its neighbours taken as a
+misread; a total that drops means the macro started a new session. The
+dashboard asks `/api/accounts/<name>/history?range=1h|24h|7d|30d` and
+`/api/history` (the hive), and draws the charts itself (`static/stats.js`, SVG).
+
 ## Layout
 
 | Path | What |
 |---|---|
 | `hub/src/` | the hub (Rust: tokio + axum, async on one thread); unit tests next to the code |
 | `hub/web/` | the dashboard: Preact + htm, no build step |
+| `hub/reader/` | the hub's text reader for the statistics (Python, on the image's RapidOCR) |
 | `hub/config/cordial/` | FastFlag profiles |
 | `fetch/` | the Rust helpers: `beehive-fetch` (on Cordial's own `cordial-update` crate), `beehive-seat`, `beehive-capture` |
 | `patches/fuzzy/`, `patches/cordial/`, `patches/natro/`, `patches/wine/` | our changes to upstream, as `git format-patch` files |
@@ -120,8 +150,9 @@ it while Natro is not running, from the settings in
 * **Rust**: everything BeeHive itself runs: the hub and the helpers in `fetch/`.
   They are two crates because the helpers build on Cordial's crates and need its
   system libraries; the hub needs neither.
-* **Python**: only Fuzzy Macro, which is upstream code we patch and do not
-  rewrite. The hub talks to it over Unix sockets (JSON lines on `macro.sock`,
+* **Python**: Fuzzy Macro, which is upstream code we patch and do not
+  rewrite, and the hub's small text reader (`hub/reader/`), which reuses the
+  RapidOCR that Fuzzy already brings rather than a second text reader in Rust. The hub talks to it over Unix sockets (JSON lines on `macro.sock`,
   HTTP on `hub.sock`), never by importing it, so each macro is its own process
   that can crash and restart alone.
 * **C**: our patches to Wine, and `beehive-natro.exe`, which has to be a Windows

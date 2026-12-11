@@ -15,6 +15,7 @@ use tokio::sync::{Notify, watch};
 
 use crate::account::{Account, Record};
 use crate::config::Config;
+use crate::honey::Reader;
 use crate::macros::MacroKind;
 use crate::procs::Events;
 use crate::roblox::Builds;
@@ -23,6 +24,8 @@ use crate::util::{blocking, lock, unix_now, write_atomic};
 
 pub const MAX_ACCOUNTS: u16 = 16;
 const SNAPSHOT_EVERY: Duration = Duration::from_secs(2);
+/// Every account is sampled for its statistics once a minute, on the minute (`history.rs`).
+const SAMPLE_EVERY: u64 = 60;
 
 static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9][a-z0-9-]{0,23}$").unwrap());
 
@@ -34,6 +37,8 @@ pub struct Hub {
     pub events: Arc<Events>,
     pub stats: Stats,
     pub builds: Arc<Builds>,
+    /// Reads the honey off every account's game, for the statistics.
+    pub reader: Reader,
     /// In the order they were added, which is the order they are saved and shown in.
     accounts: Mutex<Vec<Arc<Account>>>,
     snapshots: watch::Sender<Snapshot>,
@@ -60,6 +65,7 @@ impl Hub {
                 }),
             );
             Hub {
+                reader: Reader::new(&cfg, events.clone()),
                 cfg,
                 events,
                 stats: Stats::default(),
@@ -137,12 +143,47 @@ impl Hub {
             if image_changed {
                 account.clear_auto_pin();
             }
+            account.history.load(unix_now() as u64).await;
             self.insert(account.clone());
             account.start().await;
         }
         self.save();
         self.builds.start();
+        if let Some(hub) = self.me.upgrade() {
+            tokio::spawn(async move { hub.keep_statistics().await });
+        }
         Ok(())
+    }
+
+    // ---- statistics ----
+
+    /// Sample every account once a minute, on the minute, for as long as the hub runs.
+    async fn keep_statistics(&self) {
+        loop {
+            let now = unix_now();
+            let next = (now as u64 / SAMPLE_EVERY + 1) * SAMPLE_EVERY;
+            tokio::time::sleep(Duration::from_secs_f64(next as f64 - now)).await;
+            self.sample_all(next).await;
+        }
+    }
+
+    /// One sample of every account. The honey is read where the game shows it; the reader stops
+    /// when no account plays.
+    pub async fn sample_all(&self, t: u64) {
+        let mut read_any = false;
+        for account in self.accounts() {
+            let honey = if account.honey_visible() {
+                read_any = true;
+                self.reader.honey(&account.fuzzy.capture_socket, self.cfg.width).await
+            } else {
+                None
+            };
+            let sample = account.sample(t, honey).await;
+            account.history.record(sample).await;
+        }
+        if !read_any {
+            self.reader.stop().await;
+        }
     }
 
     /// True when this image carries another Cordial than the last start did.
@@ -156,6 +197,7 @@ impl Hub {
     }
 
     pub async fn shutdown(&self) {
+        self.reader.stop().await;
         let stops = self.accounts().into_iter().map(|a| tokio::spawn(async move { a.shutdown().await }));
         for stop in stops.collect::<Vec<_>>() {
             let _ = stop.await;

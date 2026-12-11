@@ -72,19 +72,8 @@ impl Stats {
 
     /// RSS and CPU of a process and all its descendants.
     pub fn process(&self, pid: u32) -> Value {
-        let family = descendants(pid);
-        let (mut rss, mut ticks) = (0u64, 0u64);
-        for p in &family {
-            let (Some(stat), Some(statm)) = (read(format!("/proc/{p}/stat")), read(format!("/proc/{p}/statm"))) else {
-                continue;
-            };
-            let fields = after_comm(&stat);
-            // utime + stime
-            ticks += fields.get(11).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
-            ticks += fields.get(12).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
-            rss += statm.split_whitespace().nth(1).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0) * *PAGE;
-        }
-        let mut out = json!({"rss_bytes": rss, "processes": family.len()});
+        let (ticks, rss, processes) = usage(pid);
+        let mut out = json!({"rss_bytes": rss, "processes": processes});
         let now = Instant::now();
         let mut last = lock(&self.last_proc);
         if let Some((at, before)) = last.get(&pid) {
@@ -97,6 +86,28 @@ impl Stats {
         last.insert(pid, (now, ticks));
         out
     }
+}
+
+/// CPU ticks used so far, RSS and the number of processes, of a process and all its descendants.
+fn usage(pid: u32) -> (u64, u64, usize) {
+    let family = descendants(pid);
+    let (mut rss, mut ticks) = (0u64, 0u64);
+    for p in &family {
+        let (Some(stat), Some(statm)) = (read(format!("/proc/{p}/stat")), read(format!("/proc/{p}/statm"))) else {
+            continue;
+        };
+        let fields = after_comm(&stat);
+        // utime + stime
+        ticks += fields.get(11).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+        ticks += fields.get(12).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+        rss += statm.split_whitespace().nth(1).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0) * *PAGE;
+    }
+    (ticks, rss, family.len())
+}
+
+/// CPU seconds used so far and memory now, of these processes and their descendants.
+pub fn cpu_and_memory(pids: impl IntoIterator<Item = u32>) -> (f64, u64) {
+    pids.into_iter().map(usage).fold((0.0, 0), |(cpu, rss), (t, r, _)| (cpu + t as f64 / *TICKS, rss + r))
 }
 
 /// The fields of /proc/<pid>/stat after the command name, which may itself hold spaces and parentheses.
