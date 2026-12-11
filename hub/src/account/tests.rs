@@ -18,12 +18,16 @@ fn account_with(cfg: Config, record: Value) -> Arc<Account> {
         record.as_object_mut().unwrap().entry(k).or_insert(v);
     }
     let on_new: OnNewBuild = Box::new(|_| {});
-    let builds = Builds::new(cfg.clone(), Arc::default(), Box::new(Vec::new), on_new);
+    let builds = Builds::new(Arc::clone(&cfg), Arc::default(), Box::new(Vec::new), on_new);
     Account::new(cfg, serde_json::from_value(record).unwrap(), builds, Box::new(|| {}))
 }
 
 fn ago(seconds: u64) -> Instant {
-    Instant::now().checked_sub(Duration::from_secs(seconds)).unwrap()
+    before(Duration::from_secs(seconds))
+}
+
+fn before(time: Duration) -> Instant {
+    Instant::now().checked_sub(time).unwrap()
 }
 
 #[test]
@@ -159,7 +163,7 @@ exec sleep 30"#,
     a.check_directx().await; // nothing to read yet
     assert!(!a.state().gpu_failed);
     a.roblox.configure(&["cordial"], a.roblox_env(true), None);
-    a.roblox.start().await;
+    a.roblox.start();
     let deadline = Instant::now() + Duration::from_secs(5);
     while !a.roblox.any_line("dri2") && Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -167,7 +171,7 @@ exec sleep 30"#,
     a.check_directx().await;
     assert!(a.state().gpu_failed);
     assert!(!a.roblox.want()); // stopped, so the next reconcile starts it with the CPU's settings
-    assert!(a.events.kinds().contains(&"roblox.gpu_failed".to_string()));
+    assert!(a.events.kinds().contains(&"roblox.gpu_failed".to_owned()));
     assert_eq!(graphics(&a.cfg, true), "cpu_fallback");
     assert!(!a.roblox_env(true).contains_key("GALLIUM_DRIVER"));
 }
@@ -248,7 +252,7 @@ touch "$XDG_RUNTIME_DIR/wayland-1"; exec sleep 30"#,
     assert!(started.elapsed() < Duration::from_secs(10)); // it read why, instead of waiting out the timeout
     assert_eq!(a.desktop.env()["WLR_RENDERER"], "pixman");
     assert!(a.state().gpu_failed);
-    assert!(a.events.kinds().contains(&"desktop.gpu_failed".to_string()));
+    assert!(a.events.kinds().contains(&"desktop.gpu_failed".to_owned()));
     for proc in [&a.desktop, &a.seat, &a.capture] {
         proc.stop().await;
     }
@@ -264,7 +268,13 @@ async fn moves_the_pointer_over_the_game_once_cordial_listens() {
         fake_socket(&listen, |_| "ok".into())
     });
     let ms = Duration::from_millis;
-    let moved = hover_while_loading(&path, (960, 540), || false, ms(500), ms(500), ms(50)).await;
+    let moved = hover_while_loading(
+        &path,
+        (960, 540),
+        || false,
+        HoverTimes { at_most: ms(500), after_join: ms(500), every: ms(50) },
+    )
+    .await;
     let lines = server.await.unwrap();
     assert!(moved > 2, "{moved}");
     assert!(lock(&lines).iter().all(|l| l == "move 960 540"));
@@ -275,10 +285,10 @@ async fn hovers_until_a_little_after_the_game_has_joined() {
     let tmp = tempfile::tempdir().unwrap();
     let start = Instant::now();
     let ms = Duration::from_millis;
-    // no game socket at all: it keeps trying until the join, then `after` more, not the full `seconds`
+    // no game socket at all: it keeps trying until the join, then `after_join` more, not `at_most`
     let joined = || start.elapsed() > ms(200);
-    hover_while_loading(&tmp.path().join("devctl.sock"), (960, 540), joined, Duration::from_secs(5), ms(200), ms(50))
-        .await;
+    let times = HoverTimes { at_most: Duration::from_secs(5), after_join: ms(200), every: ms(50) };
+    hover_while_loading(&tmp.path().join("devctl.sock"), (960, 540), joined, times).await;
     assert!(start.elapsed() < ms(1500));
 }
 
@@ -301,11 +311,11 @@ fn macro_is(a: &Account, state: RunState) {
         RunState::Stopped => 3,
         _ => 6,
     };
-    a.fuzzy.set_state(json!({"ok": true, "run_state": code}));
+    a.fuzzy.set_state(&json!({"ok": true, "run_state": code}));
 }
 
 fn commands(calls: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
-    lock(calls).iter().map(|l| serde_json::from_str::<Value>(l).unwrap()["cmd"].as_str().unwrap().to_string()).collect()
+    lock(calls).iter().map(|l| serde_json::from_str::<Value>(l).unwrap()["cmd"].as_str().unwrap().to_owned()).collect()
 }
 
 fn joins_sent(lines: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
@@ -340,7 +350,7 @@ async fn the_game_opens_anyway_if_the_macro_does_not_ask() {
     assert!(a.roblox.running());
     assert_eq!(a.activity().key, Doing::Joining);
     a.state().start_sent = Some(ago(31));
-    a.control.apply("game.joined", &json!({"place_id": 1537690962}));
+    a.control.apply("game.joined", &json!({"place_id": 1_537_690_962}));
     a.drive_game().await;
     assert_eq!(commands(&calls), ["start", "start"]); // once the game is in, it is asked again
     a.roblox.stop().await;
@@ -350,7 +360,7 @@ async fn the_game_opens_anyway_if_the_macro_does_not_ask() {
 async fn a_macro_that_stops_itself_closes_the_game() {
     let tmp = tempfile::tempdir().unwrap();
     let (a, _calls) = playing(tmp.path());
-    a.control.apply("game.joined", &json!({"place_id": 1537690962}));
+    a.control.apply("game.joined", &json!({"place_id": 1_537_690_962}));
     a.state().macro_was = Some(RunState::Running);
     macro_is(&a, RunState::Stopped);
     a.drive_game().await;
@@ -373,7 +383,7 @@ async fn the_game_stays_closed_while_the_macro_rejoins() {
     assert!(joins_sent(&sent).is_empty()); // nothing running to send it into: the next start carries it
     a.drive_game().await;
     assert!(a.roblox.running());
-    assert!(a.roblox.argv().contains(&BEE_SWARM.to_string()));
+    assert!(a.roblox.argv().contains(&BEE_SWARM.to_owned()));
     a.roblox.stop().await;
 }
 
@@ -382,7 +392,7 @@ async fn a_join_goes_into_the_running_game_and_restarts_it_only_if_it_does_not_l
     let tmp = tempfile::tempdir().unwrap();
     let (a, _calls) = playing(tmp.path());
     a.drive_game().await;
-    a.control.apply("game.joined", &json!({"place_id": 1537690962}));
+    a.control.apply("game.joined", &json!({"place_id": 1_537_690_962}));
     let sent = fake_socket(&a.devctl_socket(), |line| if line.starts_with("join") { "ok queued" } else { "ok" }.into());
     let private = format!("{BEE_SWARM}&linkCode=abc");
     a.join(&private, "dashboard").await;
@@ -394,7 +404,7 @@ async fn a_join_goes_into_the_running_game_and_restarts_it_only_if_it_does_not_l
     assert!(!a.roblox.running()); // it did not land in time: start again on the link
     a.drive_game().await;
     assert!(a.roblox.running());
-    a.control.apply("game.joined", &json!({"place_id": 1537690962}));
+    a.control.apply("game.joined", &json!({"place_id": 1_537_690_962}));
     fs::remove_file(a.devctl_socket()).unwrap(); // the game does not answer
     a.join(BEE_SWARM, "dashboard").await;
     assert!(!a.roblox.running());
@@ -405,10 +415,10 @@ async fn a_join_that_lands_is_done() {
     let tmp = tempfile::tempdir().unwrap();
     let (a, _calls) = playing(tmp.path());
     a.drive_game().await;
-    a.control.apply("game.joined", &json!({"place_id": 1537690962}));
+    a.control.apply("game.joined", &json!({"place_id": 1_537_690_962}));
     let _sent = fake_socket(&a.devctl_socket(), |_| "ok queued".into());
     a.join(BEE_SWARM, "macro").await;
-    a.control.apply("game.joined", &json!({"place_id": 1537690962}));
+    a.control.apply("game.joined", &json!({"place_id": 1_537_690_962}));
     a.drive_game().await;
     assert!(a.state().join.is_none());
     assert!(a.roblox.running());
@@ -439,22 +449,22 @@ fn write_log(profile: &Path, text: &str) {
     fs::write(logs.join("Player_last.log"), text).unwrap();
 }
 
-async fn long_running_game(root: &Path) -> Arc<Account> {
+fn long_running_game(root: &Path) -> Arc<Account> {
     let a = account(root, json!({}));
     a.roblox.configure(&["sleep", "30"], BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]), None);
-    a.roblox.start().await;
-    a.roblox.set_started_at(Instant::now() - LOAD_TIME - Duration::from_secs(1));
+    a.roblox.start();
+    a.roblox.set_started_at(before(LOAD_TIME + Duration::from_secs(1)));
     a
 }
 
 #[tokio::test]
 async fn a_game_stuck_joining_is_restarted_once() {
     let tmp = tempfile::tempdir().unwrap();
-    let a = long_running_game(tmp.path()).await;
+    let a = long_running_game(tmp.path());
     write_log(&a.profile_dir, "! Joining game\nisDeeplinkToGame:false.\n");
     a.check_loaded().await;
     assert!(!a.roblox.running());
-    assert!(a.events.kinds().contains(&"roblox.stuck_loading".to_string()));
+    assert!(a.events.kinds().contains(&"roblox.stuck_loading".to_owned()));
 }
 
 #[tokio::test]
@@ -462,14 +472,14 @@ async fn a_join_the_engine_dropped_is_restarted_within_seconds() {
     let tmp = tempfile::tempdir().unwrap();
     let a = account(tmp.path(), json!({}));
     a.roblox.configure(&["sleep", "30"], BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]), None);
-    a.roblox.start().await;
-    write_log(&a.profile_dir, crate::cordial::tests::DROPPED_JOIN);
+    a.roblox.start();
+    write_log(&a.profile_dir, cordial::tests::DROPPED_JOIN);
     a.check_loaded().await;
     assert!(a.roblox.running()); // too early to read anything into the log
-    a.roblox.set_started_at(Instant::now() - DROP_CHECK_AFTER - Duration::from_secs(1));
+    a.roblox.set_started_at(before(DROP_CHECK_AFTER + Duration::from_secs(1)));
     a.check_loaded().await;
     assert!(!a.roblox.running());
-    assert!(a.events.kinds().contains(&"roblox.stuck_loading".to_string()));
+    assert!(a.events.kinds().contains(&"roblox.stuck_loading".to_owned()));
 }
 
 #[tokio::test]
@@ -477,20 +487,20 @@ async fn a_start_that_froze_is_restarted_within_seconds() {
     let tmp = tempfile::tempdir().unwrap();
     let a = account(tmp.path(), json!({}));
     a.roblox.configure(&["sleep", "30"], BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]), None);
-    a.roblox.start().await;
-    a.roblox.set_started_at(Instant::now() - DROP_CHECK_AFTER - Duration::from_secs(5));
-    write_log(&a.profile_dir, crate::cordial::tests::FROZEN_START);
+    a.roblox.start();
+    a.roblox.set_started_at(before(DROP_CHECK_AFTER + Duration::from_secs(5)));
+    write_log(&a.profile_dir, cordial::tests::FROZEN_START);
     let log = a.profile_dir.join("data/files/appData/logs/Player_last.log");
-    let quiet = SystemTime::now() - crate::cordial::QUIET_FOR - Duration::from_secs(1);
+    let quiet = SystemTime::now() - cordial::QUIET_FOR - Duration::from_secs(1);
     fs::File::options().write(true).open(log).unwrap().set_modified(quiet).unwrap();
     fs::write(a.profile_dir.join(".lock"), "").unwrap();
-    let mut client = crate::cordial::tests::client_holding(&a.profile_dir, false);
-    crate::cordial::tests::wait_for_holder(&a.profile_dir).await;
+    let mut client = cordial::tests::client_holding(&a.profile_dir, false);
+    cordial::tests::wait_for_holder(&a.profile_dir).await;
     a.check_loaded().await;
     assert!(!a.roblox.running());
-    assert!(a.events.kinds().contains(&"roblox.stuck_loading".to_string()));
+    assert!(a.events.kinds().contains(&"roblox.stuck_loading".to_owned()));
     assert!(client.wait().is_ok(), "the client outside the launcher's group is closed too");
-    assert!(crate::cordial::profile_holders(&a.profile_dir).is_empty());
+    assert!(cordial::profile_holders(&a.profile_dir).is_empty());
 }
 
 #[tokio::test]
@@ -498,8 +508,8 @@ async fn a_game_still_loading_early_on_is_left_alone() {
     let tmp = tempfile::tempdir().unwrap();
     let a = account(tmp.path(), json!({}));
     a.roblox.configure(&["sleep", "30"], BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]), None);
-    a.roblox.start().await;
-    a.roblox.set_started_at(Instant::now() - DROP_CHECK_AFTER - Duration::from_secs(1));
+    a.roblox.start();
+    a.roblox.set_started_at(before(DROP_CHECK_AFTER + Duration::from_secs(1)));
     write_log(&a.profile_dir, "! Joining game\n");
     a.check_loaded().await;
     assert!(a.roblox.running());
@@ -510,7 +520,7 @@ async fn a_game_still_loading_early_on_is_left_alone() {
 #[tokio::test]
 async fn a_loaded_game_is_left_alone() {
     let tmp = tempfile::tempdir().unwrap();
-    let a = long_running_game(tmp.path()).await;
+    let a = long_running_game(tmp.path());
     write_log(&a.profile_dir, "onGameLoaded: placeId:1537690962.\n");
     a.check_loaded().await;
     assert!(a.roblox.running());
@@ -534,7 +544,7 @@ async fn ask_hub(a: &Account, path: &str, token: &str) -> String {
 async fn the_macro_asks_whether_its_own_game_runs() {
     let tmp = tempfile::tempdir().unwrap();
     let (a, _calls) = playing(tmp.path());
-    let server = ipc::serve(&a).await.unwrap();
+    let server = ipc::serve(&a).unwrap();
     let token = a.ipc_token.clone();
     assert!(ask_hub(&a, "/local/client", &token).await.contains(r#""running":false"#));
     a.drive_game().await;
@@ -553,7 +563,7 @@ async fn the_macros_report_goes_into_the_next_sample() {
     let tmp = tempfile::tempdir().unwrap();
     let a = account(tmp.path(), json!({"macro_on": true}));
     fs::create_dir_all(&a.run_dir).unwrap();
-    let server = ipc::serve(&a).await.unwrap();
+    let server = ipc::serve(&a).unwrap();
     let body = r#"{"totals": {"bugs": 4, "quests": 1}, "backpack": 63, "done": {"wealth_clock": 1799999000},
         "planters": [{"name": "plastic", "field": "sunflower", "ready_at": 1800003600}]}"#;
     let request = format!(

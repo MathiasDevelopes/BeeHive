@@ -20,7 +20,7 @@ use argon2::{Algorithm, Argon2, Params, Version};
 
 use crate::util::{lock, random_hex, same_secret};
 
-pub const SESSION_TTL: Duration = Duration::from_secs(12 * 3600);
+pub const SESSION_TTL: Duration = Duration::from_hours(12);
 pub const MIN_PASSWORD: usize = 10;
 const FAILURE_WINDOW: Duration = Duration::from_secs(600);
 const MAX_FAILURES: usize = 8;
@@ -146,7 +146,7 @@ impl Auth {
     }
 
     pub fn failed(&self, address: &str) {
-        lock(&self.failures).entry(address.to_string()).or_default().push(Instant::now());
+        lock(&self.failures).entry(address.to_owned()).or_default().push(Instant::now());
     }
 
     pub fn succeeded(&self, address: &str) {

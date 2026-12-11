@@ -6,7 +6,7 @@ use std::env;
 use std::path::Path;
 use std::path::PathBuf;
 
-pub const BEE_SWARM_PLACE_ID: u64 = 1537690962;
+pub const BEE_SWARM_PLACE_ID: u64 = 1_537_690_962;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -163,7 +163,7 @@ pub fn inheritable(vars: impl IntoIterator<Item = (String, String)>) -> BTreeMap
 }
 
 fn var(name: &str, default: &str) -> String {
-    env::var(name).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| default.to_string())
+    env::var(name).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| default.to_owned())
 }
 
 fn number<T: std::str::FromStr>(name: &str, default: T) -> Result<T, String> {

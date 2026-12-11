@@ -39,7 +39,7 @@ use crate::history::{self, combine};
 use crate::hub::{Hub, is_fresh};
 use crate::macros::MacroKind;
 use crate::natro::library;
-use crate::util::{blocking, unix_now};
+use crate::util::{blocking, unix_secs};
 
 pub const SESSION_COOKIE: &str = "bh_session";
 
@@ -132,7 +132,7 @@ fn is_websocket(headers: &HeaderMap) -> bool {
 }
 
 async fn security(State(app): State<App>, request: Request, next: Next) -> Response {
-    let path = request.uri().path().to_string();
+    let path = request.uri().path().to_owned();
     let headers = request.headers();
     let public = PUBLIC.contains(&path.as_str()) || path.starts_with("/static/");
     if !public && !app.auth.valid(cookie(headers, SESSION_COOKIE)) {
@@ -215,7 +215,7 @@ async fn serve_file(path: &Path) -> Response {
     match tokio::fs::read(path).await {
         Ok(bytes) => {
             let mime = mime_guess::from_path(path).first_or_octet_stream();
-            ([(header::CONTENT_TYPE, mime.essence_str().to_string())], bytes).into_response()
+            ([(header::CONTENT_TYPE, mime.essence_str().to_owned())], bytes).into_response()
         }
         Err(_) => not_found().await,
     }
@@ -255,9 +255,9 @@ async fn setup(State(app): State<App>, ConnectInfo(peer): ConnectInfo<SocketAddr
         return error(StatusCode::TOO_MANY_REQUESTS, TOO_MANY);
     }
     let body = body_object(&body);
-    let code = body["code"].as_str().unwrap_or("").to_string();
-    let password = body["password"].as_str().unwrap_or("").to_string();
-    let auth = app.auth.clone();
+    let code = body["code"].as_str().unwrap_or("").to_owned();
+    let password = body["password"].as_str().unwrap_or("").to_owned();
+    let auth = Arc::clone(&app.auth);
     match blocking(move || auth.set_password(&code, &password)).await {
         Ok(()) => {
             app.auth.succeeded(&address);
@@ -277,8 +277,8 @@ async fn login(State(app): State<App>, ConnectInfo(peer): ConnectInfo<SocketAddr
     if app.auth.throttled(&address) {
         return error(StatusCode::TOO_MANY_REQUESTS, TOO_MANY);
     }
-    let password = body_object(&body)["password"].as_str().unwrap_or("").to_string();
-    let auth = app.auth.clone();
+    let password = body_object(&body)["password"].as_str().unwrap_or("").to_owned();
+    let auth = Arc::clone(&app.auth);
     if !blocking(move || auth.check_password(&password)).await {
         app.auth.failed(&address);
         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -322,7 +322,7 @@ async fn check_roblox(State(app): State<App>) -> Response {
 
 async fn add_account(State(app): State<App>, body: Bytes) -> Response {
     let body = body_object(&body);
-    match app.hub.add_account(body["name"].as_str().unwrap_or("")).await {
+    match app.hub.add_account(body["name"].as_str().unwrap_or("")) {
         Ok(account) => reply(StatusCode::OK, json!({"ok": true, "name": account.name})),
         Err(message) => error(StatusCode::BAD_REQUEST, &message),
     }
@@ -349,8 +349,7 @@ async fn account_events(
 /// The window a statistics request asks for (`?range=1h|24h|7d|30d`), 24 hours by default.
 fn stats_window(query: &HashMap<String, String>) -> Result<(u64, u64, u64), Response> {
     let range = query.get("range").map_or("24h", String::as_str);
-    history::window(range, unix_now() as u64)
-        .ok_or_else(|| error(StatusCode::BAD_REQUEST, "range is 1h, 24h, 7d or 30d"))
+    history::window(range, unix_secs()).ok_or_else(|| error(StatusCode::BAD_REQUEST, "range is 1h, 24h, 7d or 30d"))
 }
 
 /// An account's statistics over a window: its charts, its totals, and the totals of the window before.
@@ -401,7 +400,7 @@ async fn account_logs(
     Query(query): Query<HashMap<String, String>>,
 ) -> Answer {
     let account = account(&app, &name)?;
-    let source = query.get("source").map_or("roblox", String::as_str).to_string();
+    let source = query.get("source").map_or("roblox", String::as_str).to_owned();
     let limit = query.get("limit").and_then(|v| v.parse::<usize>().ok()).unwrap_or(200).clamp(1, 400);
     if source == "game" {
         // the game engine's own log file, which says what a stuck loading screen waits on
@@ -409,14 +408,13 @@ async fn account_logs(
         let lines = blocking(move || cordial::game_log_tail(&profile, limit)).await;
         return Ok(reply(StatusCode::OK, json!({"ok": true, "source": source, "lines": lines})));
     }
-    match account.process(&source) {
-        Some(proc) => Ok(reply(StatusCode::OK, json!({"ok": true, "source": source, "lines": proc.last_lines(limit)}))),
-        None => {
-            let mut sources: Vec<&str> = account.processes().iter().map(|(n, _)| *n).collect();
-            sources.sort_unstable();
-            sources.push("game");
-            Err(error(StatusCode::BAD_REQUEST, &format!("source is one of {}", sources.join(", "))))
-        }
+    if let Some(proc) = account.process(&source) {
+        Ok(reply(StatusCode::OK, json!({"ok": true, "source": source, "lines": proc.last_lines(limit)})))
+    } else {
+        let mut sources: Vec<&str> = account.processes().iter().map(|(n, _)| *n).collect();
+        sources.sort_unstable();
+        sources.push("game");
+        Err(error(StatusCode::BAD_REQUEST, &format!("source is one of {}", sources.join(", "))))
     }
 }
 
@@ -449,7 +447,7 @@ async fn account_command(
         "sign-in" => account.request_sign_in(body["open"].as_bool().unwrap_or(true)),
         "join" => {
             let link = match body["link"].as_str().filter(|l| !l.is_empty()) {
-                Some(link) => link.to_string(),
+                Some(link) => link.to_owned(),
                 None => format!("roblox://placeId={}", body["place_id"].as_u64().unwrap_or(0)),
             };
             match normalize_join_link(&link) {
@@ -495,8 +493,8 @@ async fn macro_command(
                     "Stop the macro to change Natro's settings: it reads them when it starts.",
                 ));
             }
-            let (key, value) = (body["key"].as_str().unwrap_or("").to_string(), body["value"].clone());
-            let natro = account.clone();
+            let (key, value) = (body["key"].as_str().unwrap_or("").to_owned(), body["value"].clone());
+            let natro = Arc::clone(&account);
             (done(blocking(move || natro.natro.set(&key, &value)).await), StatusCode::BAD_REQUEST)
         }
         // one change from the Macro tab, checked by the macro's own settings store
@@ -539,7 +537,7 @@ async fn macro_settings(State(app): State<App>, UrlPath(name): UrlPath<String>) 
     let account = account(&app, &name)?;
     if account.macro_kind() == MacroKind::Natro {
         let locked = account.natro.proc.want();
-        let natro = account.clone();
+        let natro = Arc::clone(&account);
         let (settings, patterns) = blocking(move || {
             let library = library::list(&natro.natro.paths.library, &natro.natro.paths.image.join("app"));
             (natro.natro.settings(), library["patterns"].clone())
@@ -555,7 +553,7 @@ async fn macro_settings(State(app): State<App>, UrlPath(name): UrlPath<String>) 
 async fn macro_logs(State(app): State<App>, UrlPath(name): UrlPath<String>) -> Answer {
     let account = account(&app, &name)?;
     if account.macro_kind() == MacroKind::Natro {
-        let natro = account.clone();
+        let natro = Arc::clone(&account);
         let logs = blocking(move || natro.natro.log(200)).await;
         return Ok(reply(StatusCode::OK, json!({"ok": true, "logs": logs})));
     }
@@ -581,8 +579,7 @@ async fn natro_upload(State(app): State<App>, UrlPath(kind): UrlPath<String>, bo
         return error(StatusCode::NOT_FOUND, "no such kind");
     };
     let body = body_object(&body);
-    let (name, text) =
-        (body["name"].as_str().unwrap_or("").to_string(), body["text"].as_str().unwrap_or("").to_string());
+    let (name, text) = (body["name"].as_str().unwrap_or("").to_owned(), body["text"].as_str().unwrap_or("").to_owned());
     let (dir, image) = natro_dirs(&app);
     match blocking(move || library::add(&dir, &image, kind, &name, &text)).await {
         Ok(name) => reply(StatusCode::OK, json!({"ok": true, "name": name})),
@@ -617,7 +614,7 @@ async fn macro_ask(app: &App, name: &str, cmd: &str, args: Value) -> Answer {
 async fn account_screen(State(app): State<App>, UrlPath(name): UrlPath<String>, ws: WebSocketUpgrade) -> Answer {
     let account = account(&app, &name)?;
     account.vnc_attach().await;
-    let failed = account.clone();
+    let failed = Arc::clone(&account);
     Ok(ws
         .protocols(["binary"])
         .max_message_size(SCREEN_MESSAGE_MAX)

@@ -13,7 +13,7 @@
 //!   {"event":"done","version":"2.748.0.123"}  or  {"event":"failed","kind":...,"error":...}
 //! Exit code 0 on success, 1 on failure, 2 on bad arguments.
 //!
-//! Store and engine paths come from XDG_DATA_HOME and XDG_CACHE_HOME, exactly
+//! Store and engine paths come from `XDG_DATA_HOME` and `XDG_CACHE_HOME`, exactly
 //! as Cordial reads them, so the hub and Cordial must share that environment.
 
 use cordial_update::Unreachable;
@@ -47,7 +47,7 @@ fn main() {
                 if file == last_step && percent.unwrap_or(0) == last_percent {
                     return;
                 }
-                last_step = file.clone();
+                last_step.clone_from(&file);
                 last_percent = percent.unwrap_or(0);
                 json!({"event": "fetching", "file": file, "done": done, "total": total})
             }

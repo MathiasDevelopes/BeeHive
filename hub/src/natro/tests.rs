@@ -17,9 +17,9 @@ fn natro(root: &Path) -> Natro {
         library: root.join("library"),
     };
     let sockets = [
-        ("BEEHIVE_CAPTURE_SOCKET", "/run/capture.sock".to_string()),
-        ("BEEHIVE_DEVCTL_SOCKET", "/run/devctl.sock".to_string()),
-        ("BEEHIVE_RESOLUTION", "1920x1080".to_string()),
+        ("BEEHIVE_CAPTURE_SOCKET", "/run/capture.sock".to_owned()),
+        ("BEEHIVE_DEVCTL_SOCKET", "/run/devctl.sock".to_owned()),
+        ("BEEHIVE_RESOLUTION", "1920x1080".to_owned()),
     ];
     Natro::new(paths, BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]), sockets, Arc::default())
 }
@@ -73,7 +73,7 @@ fn the_statistics_come_from_natros_settings_file() {
     assert_eq!(r.totals.get("bugs"), Some(&12));
     assert_eq!(r.totals.get("gather_seconds"), Some(&3600));
     assert_eq!(r.totals.len(), 2); // not the all-time total, not a negative number
-    assert_eq!(r.done, BTreeMap::from([("wealth_clock".to_string(), 1_765_000_000)])); // 1 is never
+    assert_eq!(r.done, BTreeMap::from([("wealth_clock".to_owned(), 1_765_000_000)])); // 1 is never
     let planted = |name: &str, field: &str, ready_at| Planter { name: name.into(), field: field.into(), ready_at };
     assert_eq!(
         r.planters,
@@ -128,7 +128,7 @@ fn the_log_is_its_last_lines() {
     let n = natro(tmp.path());
     let log = n.paths.app().join(LOG);
     fs::create_dir_all(log.parent().unwrap()).unwrap();
-    let text: String = (1..=300).map(|i| format!("[12/05][10:00:00] line {i}\r\n")).collect();
+    let text: String = (1..=300).map(|i| format!("[12/05][10:00:00] line {i}\r\n")).collect::<Vec<_>>().concat();
     fs::write(&log, text).unwrap();
     let lines = n.log(200);
     assert_eq!(lines.len(), 200);
@@ -174,7 +174,7 @@ done
 fn account(root: &Path, record: Value) -> Arc<Account> {
     let cfg = Arc::new(Config::for_tests(root));
     let on_new: OnNewBuild = Box::new(|_| {});
-    let builds = Builds::new(cfg.clone(), Arc::default(), Box::new(Vec::new), on_new);
+    let builds = Builds::new(Arc::clone(&cfg), Arc::default(), Box::new(Vec::new), on_new);
     let mut record = record;
     for (k, v) in [("name", json!("main")), ("slot", json!(0)), ("enabled", json!(true))] {
         record.as_object_mut().unwrap().entry(k).or_insert(v);
@@ -216,7 +216,7 @@ async fn natro_opens_the_game_through_the_hub_and_its_wine_ends_with_it() {
     assert_eq!(a.status(&crate::stats::Stats::default())["macro"]["status"], "Begin: Macro");
     a.drive_game().await;
     assert!(a.roblox.running());
-    assert!(a.roblox.argv().contains(&private.to_string()));
+    assert!(a.roblox.argv().contains(&private.to_owned()));
 
     assert_eq!(a.macro_command("pause").await["ok"], true);
     until("paused", || a.macro_run_state() == Some(RunState::Paused)).await;

@@ -7,7 +7,7 @@ use std::process::Stdio;
 
 use tokio::process::Command;
 
-use super::*;
+use super::{Account, Arc, BTreeMap, Config, Duration, Instant, NO_RENDERER, Path, PathBuf, blocking, fs, json};
 use crate::util::wait_for_path;
 
 /// The first render node this user may open, when the container was given a GPU.
@@ -111,7 +111,7 @@ impl Account {
         if self.desktop.running() {
             return true;
         }
-        self.desktop.start().await;
+        self.desktop.start();
         if self.wait_for_desktop().await {
             self.ensure_seat().await;
             self.ensure_capture().await;
@@ -127,7 +127,7 @@ impl Account {
         self.events.add("desktop.gpu_failed", json!({"text": self.desktop.last_lines(15).join("\n")}));
         self.desktop.stop().await;
         self.configure_desktop();
-        self.desktop.start().await;
+        self.desktop.start();
         if self.wait_for_desktop().await {
             self.ensure_seat().await;
             self.ensure_capture().await;
@@ -181,7 +181,7 @@ impl Account {
             env,
             None,
         );
-        self.audio.start().await;
+        self.audio.start();
         for _ in 0..50 {
             if sock.exists() {
                 return true;
@@ -201,7 +201,7 @@ impl Account {
     pub(crate) async fn ensure_seat(&self) -> bool {
         if !self.seat.want() {
             self.seat.configure(&["beehive-seat"], self.wayland_env(), None);
-            self.seat.start().await;
+            self.seat.start();
         }
         for _ in 0..25 {
             if self.seat.any_line("are on the seat") {
@@ -226,7 +226,7 @@ impl Account {
         let sock = &self.fuzzy.capture_socket;
         let _ = fs::remove_file(sock); // one left by an earlier run would look like a ready service
         self.capture.configure(&["beehive-capture", &sock.display().to_string()], self.wayland_env(), None);
-        self.capture.start().await;
+        self.capture.start();
         if !wait_for_path(sock, Duration::from_secs(5)).await {
             tracing::warn!("{}: the screen capture service did not start; the macro uses grim", self.name);
         }
@@ -241,7 +241,7 @@ impl Account {
             }
         }
         if !self.vnc.running() {
-            self.vnc.start().await;
+            self.vnc.start();
             for _ in 0..50 {
                 if tokio::net::TcpStream::connect(("127.0.0.1", self.vnc_port)).await.is_ok() {
                     break;

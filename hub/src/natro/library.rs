@@ -38,28 +38,23 @@ pub fn list(library: &Path, image_app: &Path) -> Value {
 /// Check and save one upload. `name` is the file's name as the user picked it.
 pub fn add(library: &Path, image_app: &Path, kind: &str, name: &str, text: &str) -> Result<String, String> {
     let stem = name.strip_suffix(".ahk").or_else(|| name.strip_suffix(".AHK")).unwrap_or(name);
-    let stem = match kind {
-        "patterns" => {
-            let ok = (1..=40).contains(&stem.len())
-                && stem.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '-'))
-                && !stem.starts_with([' ', '-']);
-            if !ok {
-                return Err(
-                    "Name the pattern with letters, digits, spaces, - or _ (up to 40), as Natro shows it.".into()
-                );
-            }
-            stem.to_string()
+    let stem = if kind == "patterns" {
+        let ok = (1..=40).contains(&stem.len())
+            && stem.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '-'))
+            && !stem.starts_with([' ', '-']);
+        if !ok {
+            return Err("Name the pattern with letters, digits, spaces, - or _ (up to 40), as Natro shows it.".into());
         }
-        _ => {
-            // Natro reads its paths by fixed names; a path replaces one of them
-            let own = names(&image_app.join("paths"));
-            match own.into_iter().find(|n| n.eq_ignore_ascii_case(stem)) {
-                Some(own) => own,
-                None => {
-                    return Err(format!(
-                        "Natro has no path called {stem}. A path replaces one of Natro's own, such as gtf-pinetree.ahk."
-                    ));
-                }
+        stem.to_owned()
+    } else {
+        // Natro reads its paths by fixed names; a path replaces one of them
+        let own = names(&image_app.join("paths"));
+        match own.into_iter().find(|n| n.eq_ignore_ascii_case(stem)) {
+            Some(own) => own,
+            None => {
+                return Err(format!(
+                    "Natro has no path called {stem}. A path replaces one of Natro's own, such as gtf-pinetree.ahk."
+                ));
             }
         }
     };
@@ -121,7 +116,7 @@ fn names(dir: &Path) -> Vec<String> {
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| path.is_file())
-        .filter_map(|path: PathBuf| path.file_name()?.to_str()?.strip_suffix(".ahk").map(str::to_string))
+        .filter_map(|path: PathBuf| path.file_name()?.to_str()?.strip_suffix(".ahk").map(str::to_owned))
         .collect();
     out.sort_by_key(|n| n.to_lowercase());
     out

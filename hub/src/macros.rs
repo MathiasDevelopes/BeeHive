@@ -69,7 +69,7 @@ impl RunState {
 /// so each runs from a copy that keeps the `keep` paths (relative to the macro's folder) across
 /// updates. The image's `.beehive-build` stamp says when the copy is out of date. Blocking.
 pub fn install(src: &Path, dst: &Path, keep: &[&str], events: &Events) -> io::Result<()> {
-    let stamp = fs::read_to_string(src.join(".beehive-build")).map_or_else(|_| "dev".into(), |s| s.trim().to_string());
+    let stamp = fs::read_to_string(src.join(".beehive-build")).map_or_else(|_| "dev".into(), |s| s.trim().to_owned());
     let marker = dst.join(".beehive-build");
     if fs::read_to_string(&marker).is_ok_and(|s| s.trim() == stamp) {
         return Ok(());

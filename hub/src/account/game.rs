@@ -3,7 +3,10 @@
 
 use std::time::SystemTime;
 
-use super::*;
+use super::{
+    Account, Arc, BTreeMap, CLIENT_GRACE, DROP_CHECK_AFTER, Duration, HOVER_AFTER_JOIN, HOVER_FOR, Instant, JOIN_GRACE,
+    LOAD_TIME, MACRO_HOLD, MACRO_OPENS, Path, PendingJoin, Phase, RunState, Value, blocking, cordial, graphics, json,
+};
 use crate::cordial::devctl;
 
 impl Account {
@@ -69,7 +72,7 @@ impl Account {
         if !self.ensure_audio().await {
             tracing::warn!("{}: no sound server; the game may not finish loading", self.name);
         }
-        let mut argv = vec!["cordial".to_string(), "--profile".into(), self.profile.clone()];
+        let mut argv = vec!["cordial".to_owned(), "--profile".into(), self.profile.clone()];
         if playing {
             argv.extend(["--play".into(), "--fullscreen".into()]);
             let link = self.state().join_link.clone();
@@ -82,7 +85,7 @@ impl Account {
         // a client left over from before the hub (re)started would refuse this one the profile
         cordial::close_client(&self.profile_dir, CLIENT_GRACE).await;
         self.roblox.configure(&argv, self.roblox_env(playing), Some(self.cfg.data.clone()));
-        self.roblox.start().await;
+        self.roblox.start();
         self.control.watch();
         if playing {
             let control = Arc::clone(&self.control);
@@ -93,9 +96,7 @@ impl Account {
                     &socket,
                     center,
                     || control.in_game(),
-                    HOVER_FOR,
-                    HOVER_AFTER_JOIN,
-                    Duration::from_millis(250),
+                    HoverTimes { at_most: HOVER_FOR, after_join: HOVER_AFTER_JOIN, every: Duration::from_millis(250) },
                 )
                 .await;
             });
@@ -238,7 +239,7 @@ impl Account {
     pub async fn join(&self, link: &str, by: &str) {
         let playing = {
             let mut s = self.state();
-            s.join_link = Some(link.to_string());
+            s.join_link = Some(link.to_owned());
             s.held_until = None;
             s.phase == Phase::Playing
         };
@@ -281,6 +282,15 @@ impl Account {
     }
 }
 
+/// How long `hover_while_loading` keeps on, and how often it moves.
+#[derive(Debug, Clone, Copy)]
+pub struct HoverTimes {
+    pub at_most: Duration,
+    /// Once the game has joined, at most this much longer.
+    pub after_join: Duration,
+    pub every: Duration,
+}
+
 /// Keep a mouse pointer moving over the game while it loads. Returns how many moves Cordial took.
 ///
 /// A game decides at spawn whether the player has a mouse and keyboard, from the input it has seen by
@@ -290,22 +300,16 @@ impl Account {
 /// so this is that first pointer, and a few more in case the game starts before Cordial's socket does.
 /// It keeps on until a little after the game has joined: a first load after a restart of the container
 /// (cold caches, assets to download) takes well over a minute, and a fixed 30 s ran out before it.
-pub async fn hover_while_loading(
-    socket: &Path,
-    at: (u32, u32),
-    joined: impl Fn() -> bool,
-    seconds: Duration,
-    after: Duration,
-    every: Duration,
-) -> u32 {
-    let mut deadline = Instant::now() + seconds;
+pub async fn hover_while_loading(socket: &Path, at: (u32, u32), joined: impl Fn() -> bool, times: HoverTimes) -> u32 {
+    let HoverTimes { at_most, after_join, every } = times;
+    let mut deadline = Instant::now() + at_most;
     let mut seen_join = false;
     let mut moved = 0;
     let line = format!("move {} {}", at.0, at.1);
     while Instant::now() < deadline {
         if !seen_join && joined() {
             seen_join = true;
-            deadline = deadline.min(Instant::now() + after);
+            deadline = deadline.min(Instant::now() + after_join);
         }
         if devctl(socket, &line, Duration::from_secs(1)).await.as_deref() == Some("ok") {
             moved += 1;

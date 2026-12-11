@@ -20,14 +20,14 @@ use crate::macros::MacroKind;
 use crate::procs::Events;
 use crate::roblox::Builds;
 use crate::stats::Stats;
-use crate::util::{blocking, lock, unix_now, write_atomic};
+use crate::util::{blocking, lock, pattern, unix_now, unix_secs, write_atomic};
 
 pub const MAX_ACCOUNTS: u16 = 16;
 const SNAPSHOT_EVERY: Duration = Duration::from_secs(2);
 /// Every account is sampled for its statistics once a minute, on the minute (`history.rs`).
 const SAMPLE_EVERY: u64 = 60;
 
-static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9][a-z0-9-]{0,23}$").unwrap());
+static NAME: LazyLock<Regex> = LazyLock::new(|| pattern(r"^[a-z0-9][a-z0-9-]{0,23}$"));
 
 /// The newest snapshot, shared by every open tab.
 pub type Snapshot = Option<Arc<Value>>;
@@ -52,12 +52,12 @@ impl Hub {
     pub fn new(cfg: Arc<Config>) -> Arc<Hub> {
         Arc::new_cyclic(|me: &Weak<Hub>| {
             let events = Arc::new(Events::default());
-            let pinned = me.clone();
-            let poke = me.clone();
+            let pinned = Weak::clone(me);
+            let poke = Weak::clone(me);
             let builds = Builds::new(
-                cfg.clone(),
-                events.clone(),
-                Box::new(move || pinned.upgrade().map(|hub| hub.pinned_versions()).unwrap_or_default()),
+                Arc::clone(&cfg),
+                Arc::clone(&events),
+                Box::new(move || pinned.upgrade().map_or_default(|hub| hub.pinned_versions())),
                 Box::new(move |_version| {
                     if let Some(hub) = poke.upgrade() {
                         hub.accounts().iter().for_each(|a| a.poke());
@@ -65,7 +65,7 @@ impl Hub {
                 }),
             );
             Hub {
-                reader: Reader::new(&cfg, events.clone()),
+                reader: Reader::new(&cfg, Arc::clone(&events)),
                 cfg,
                 events,
                 stats: Stats::default(),
@@ -74,7 +74,7 @@ impl Hub {
                 snapshots: watch::channel(None).0,
                 publishing: AtomicBool::new(false),
                 wake: Notify::new(),
-                me: me.clone(),
+                me: Weak::clone(me),
             }
         })
     }
@@ -106,7 +106,7 @@ impl Hub {
 
     pub fn save(&self) {
         let records: Vec<Record> = self.accounts().iter().map(|a| a.record()).collect();
-        let result = fs::create_dir_all(self.cfg.hub_dir()).and_then(|_| {
+        let result = fs::create_dir_all(self.cfg.hub_dir()).and_then(|()| {
             let text = serde_json::to_vec_pretty(&records)?;
             write_atomic(&self.accounts_file(), &text)
         });
@@ -116,13 +116,13 @@ impl Hub {
     }
 
     fn new_account(&self, record: Record) -> Arc<Account> {
-        let me = self.me.clone();
+        let me = Weak::clone(&self.me);
         let on_change = Box::new(move || {
             if let Some(hub) = me.upgrade() {
                 hub.save();
             }
         });
-        Account::new(self.cfg.clone(), record, self.builds.clone(), on_change)
+        Account::new(Arc::clone(&self.cfg), record, Arc::clone(&self.builds), on_change)
     }
 
     fn insert(&self, account: Arc<Account>) {
@@ -143,9 +143,9 @@ impl Hub {
             if image_changed {
                 account.clear_auto_pin();
             }
-            account.history.load(unix_now() as u64).await;
-            self.insert(account.clone());
-            account.start().await;
+            account.history.load(unix_secs()).await;
+            self.insert(Arc::clone(&account));
+            account.start();
         }
         self.save();
         self.builds.start();
@@ -160,9 +160,8 @@ impl Hub {
     /// Sample every account once a minute, on the minute, for as long as the hub runs.
     async fn keep_statistics(&self) {
         loop {
-            let now = unix_now();
-            let next = (now as u64 / SAMPLE_EVERY + 1) * SAMPLE_EVERY;
-            tokio::time::sleep(Duration::from_secs_f64(next as f64 - now)).await;
+            let next = (unix_secs() / SAMPLE_EVERY + 1) * SAMPLE_EVERY;
+            tokio::time::sleep(Duration::from_secs_f64(next as f64 - unix_now())).await;
             self.sample_all(next).await;
         }
     }
@@ -189,7 +188,7 @@ impl Hub {
     /// True when this image carries another Cordial than the last start did.
     fn note_cordial_version(&self) -> bool {
         let path = self.cfg.hub_dir().join("cordial-version");
-        let before = fs::read_to_string(&path).ok().map(|s| s.trim().to_string());
+        let before = fs::read_to_string(&path).ok().map(|s| s.trim().to_owned());
         if let Err(e) = fs::write(&path, &self.cfg.cordial_version) {
             tracing::warn!("cannot write {}: {e}", path.display());
         }
@@ -211,9 +210,9 @@ impl Hub {
     // ---- commands ----
 
     /// Add an account and start it. The error is said to the user as it is.
-    pub async fn add_account(&self, name: &str) -> Result<Arc<Account>, String> {
+    pub fn add_account(&self, name: &str) -> Result<Arc<Account>, String> {
         let account = self.add_record(name)?;
-        account.start().await;
+        account.start();
         self.events.add("account.added", json!({"account": account.name}));
         self.poke();
         Ok(account)
@@ -244,7 +243,7 @@ impl Hub {
                 macro_kind: MacroKind::Fuzzy,
             })
         };
-        self.insert(account.clone());
+        self.insert(Arc::clone(&account));
         self.save();
         Ok(account)
     }
@@ -280,7 +279,7 @@ impl Hub {
             "roblox": self.builds.snapshot(),
             "resources": self.stats.container(),
         }));
-        self.snapshots.send_replace(Some(snapshot.clone()));
+        self.snapshots.send_replace(Some(Arc::clone(&snapshot)));
         snapshot
     }
 

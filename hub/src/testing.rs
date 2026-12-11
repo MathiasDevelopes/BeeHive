@@ -11,7 +11,7 @@ use tokio::net::UnixListener;
 use crate::util::lock;
 
 /// Put a shell script called `name` in `<root>/bin`, which `Config::for_tests` puts first on PATH.
-pub fn fake_program(root: &Path, name: &str, script: &str) {
+pub(crate) fn fake_program(root: &Path, name: &str, script: &str) {
     let bin = root.join("bin");
     fs::create_dir_all(&bin).unwrap();
     let path = bin.join(name);
@@ -20,15 +20,15 @@ pub fn fake_program(root: &Path, name: &str, script: &str) {
 }
 
 /// A Unix socket that answers every line with `reply(line)` and records the lines.
-pub fn fake_socket(path: &Path, reply: fn(&str) -> String) -> Arc<Mutex<Vec<String>>> {
+pub(crate) fn fake_socket(path: &Path, reply: fn(&str) -> String) -> Arc<Mutex<Vec<String>>> {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let _ = fs::remove_file(path);
     let listener = UnixListener::bind(path).unwrap();
     let seen = Arc::new(Mutex::new(Vec::new()));
-    let lines = seen.clone();
+    let lines = Arc::clone(&seen);
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
-            let lines = lines.clone();
+            let lines = Arc::clone(&lines);
             tokio::spawn(async move {
                 let (read, mut write) = stream.into_split();
                 let mut read = BufReader::new(read).lines();

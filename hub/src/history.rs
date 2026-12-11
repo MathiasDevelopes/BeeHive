@@ -106,7 +106,7 @@ impl Report {
         done.retain(|_, t| *t > EPOCH_2001);
         let buffs =
             named_numbers(&body["buffs"], 100).into_iter().filter_map(|(k, v)| Some((k, u8::try_from(v).ok()?)));
-        let planters = body["planters"].as_array().map(Vec::as_slice).unwrap_or_default();
+        let planters = body["planters"].as_array().map_or_default(Vec::as_slice);
         let planters = planters
             .iter()
             .take(MAX_PLANTERS)
@@ -156,7 +156,7 @@ pub fn is_name(name: &str) -> bool {
 /// A line of text from the game, without control characters, at most 60 characters.
 pub fn short_text(value: &Value) -> Option<String> {
     let text: String = value.as_str()?.chars().filter(|c| !c.is_control()).take(60).collect();
-    (!text.trim().is_empty()).then(|| text.trim().to_string())
+    (!text.trim().is_empty()).then(|| text.trim().to_owned())
 }
 
 /// One account's samples: the files, and the last day in memory.
@@ -375,7 +375,8 @@ pub fn combine(summaries: &[Summary]) -> Summary {
             h.running += p.running;
             h.on += p.on;
             h.cpu = add(h.cpu, p.cpu);
-            h.rss = add(h.rss.map(|r| r as f64), p.rss.map(|r| r as f64)).map(|r| r as u64);
+            h.rss =
+                if h.rss.is_none() && p.rss.is_none() { None } else { Some(h.rss.unwrap_or(0) + p.rss.unwrap_or(0)) };
             h.gather += p.gather;
             h.convert += p.convert;
             for (k, v) in &p.buffs {
@@ -406,7 +407,7 @@ pub fn combine(summaries: &[Summary]) -> Summary {
         }
     }
     for p in &mut hive.points {
-        for (k, v) in p.buffs.iter_mut() {
+        for (k, v) in &mut p.buffs {
             *v /= buffs.get(k).map_or(1.0, |(_, n)| *n).max(1.0);
         }
     }
@@ -418,6 +419,7 @@ pub fn combine(summaries: &[Summary]) -> Summary {
 }
 
 /// Steps of `step` seconds from `from` to `to`, and the totals of the whole range.
+#[expect(clippy::cast_possible_truncation, reason = "the hub runs on 64-bit Linux, where usize holds any u64")]
 pub fn summarize(samples: &[Sample], from: u64, to: u64, step: u64) -> Summary {
     let step = step.max(60);
     let mut points: Vec<Point> = (from..to).step_by(step as usize).map(|t| Point { t, ..Point::default() }).collect();
@@ -460,7 +462,7 @@ pub fn summarize(samples: &[Sample], from: u64, to: u64, step: u64) -> Summary {
         }
     }
     for (p, sums) in points.iter_mut().zip(buff_sums) {
-        p.buffs = sums.into_iter().map(|(k, (sum, n))| (k.to_string(), sum / n)).collect();
+        p.buffs = sums.into_iter().map(|(k, (sum, n))| (k.to_owned(), sum / n)).collect();
     }
     let mut totals = Totals::default();
     for (t, before, after) in honey_steps(&inside) {
@@ -480,7 +482,7 @@ pub fn summarize(samples: &[Sample], from: u64, to: u64, step: u64) -> Summary {
     for key in TOTALS {
         let n = counted(inside.iter().filter_map(|s| s.totals.get(key).copied()));
         if n > 0 {
-            totals.totals.insert(key.to_string(), n);
+            totals.totals.insert(key.to_owned(), n);
         }
     }
     let cpu: Vec<f64> = inside.iter().filter_map(|s| s.cpu).collect();
@@ -605,7 +607,7 @@ mod tests {
         let items =
             [vec![("royal_jelly", 3)], vec![("royal_jelly", 3), ("treat", 1)], vec![], vec![("royal_jelly", 2)]];
         for (s, items) in samples.iter_mut().zip(items) {
-            s.items = items.into_iter().map(|(k, n)| (k.to_string(), n)).collect();
+            s.items = items.into_iter().map(|(k, n)| (k.to_owned(), n)).collect();
         }
         samples[0].buffs = BTreeMap::from([("haste".into(), 100)]);
         samples[1].buffs = BTreeMap::from([("haste".into(), 50), ("focus".into(), 20)]);
@@ -652,7 +654,7 @@ mod tests {
         assert_eq!((s.points[0].gather, s.points[0].convert), (45 * 60, 14 * 60));
         // the minute the macro started over, at 0 seconds, adds nothing
         assert_eq!((s.points[1].gather, s.points[1].convert), (45 * 60, 14 * 60));
-        assert_eq!(s.totals.honey_per_hour.map(|h| h.round()), Some((11_900.0_f64 * 60.0 / 90.0).round()));
+        assert_eq!(s.totals.honey_per_hour.map(f64::round), Some((11_900.0_f64 * 60.0 / 90.0).round()));
     }
 
     #[test]

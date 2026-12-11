@@ -307,42 +307,18 @@ Rules:
 
 ## 14. Lint configuration (keep in sync with §4)
 
-Until this block is in both `Cargo.toml` files, `just test` does not enforce it; new code
-follows it anyway.
+The `[lints]` block of `hub/Cargo.toml` and `fetch/Cargo.toml`, and `clippy.toml` at the repo
+root, are the source of truth; `just test` and CI enforce them with `-D warnings`. In short:
 
-`Cargo.toml` of both crates:
-```toml
-[lints.rust]
-unsafe_code = "forbid"
-unused_qualifications = "warn"
-unreachable_pub = "warn"
-
-[lints.clippy]
-pedantic = { level = "warn", priority = -1 }
-module_name_repetitions = "allow"
-missing_errors_doc = "allow"
-missing_panics_doc = "allow"
-must_use_candidate = "allow"
-unwrap_used = "deny"
-expect_used = "warn"
-panic = "warn"
-todo = "deny"
-unimplemented = "deny"
-dbg_macro = "deny"
-print_stdout = "deny"
-allow_attributes = "deny"
-allow_attributes_without_reason = "deny"
-clone_on_ref_ptr = "warn"
-str_to_string = "warn"
-await_holding_lock = "deny"
-large_futures = "warn"
-redundant_clone = "warn"
-```
-
-`clippy.toml` (repo root):
-```toml
-allow-unwrap-in-tests = true
-allow-expect-in-tests = true
-allow-panic-in-tests = true
-too-many-arguments-threshold = 5
-```
+- `unsafe_code` forbidden; `unreachable_pub` and `unused_qualifications` warn.
+- Clippy `pedantic`, without `module_name_repetitions`, `missing_errors_doc`,
+  `missing_panics_doc` and `must_use_candidate` (noise in a binary), `cast_precision_loss`
+  (our counts and seconds stay far below 2^52) and `assert_is_empty`.
+- Denied: `unwrap_used`, `todo`, `unimplemented`, `dbg_macro`, `print_stdout` (not in `fetch/`,
+  whose stdout is what the hub reads), `allow_attributes`, `allow_attributes_without_reason`,
+  `await_holding_lock`. Warned: `panic`, `clone_on_ref_ptr`, `str_to_string`,
+  `large_futures`, `redundant_clone`.
+- `expect("...")` is allowed for invariants (§4.4). A regular expression written in the source
+  is built with `util::pattern`.
+- `clippy.toml` allows `unwrap`, `expect` and `panic` in tests, sets the argument limit to 5,
+  and lists product names (BeeHive, FastFlag, ...) that docs may write without backticks.

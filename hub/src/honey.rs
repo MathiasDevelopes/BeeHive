@@ -70,7 +70,7 @@ impl Reader {
     /// The text in a region of an account's screen. Starts the reader when it isn't running.
     pub async fn read(&self, capture: &Path, region: [u32; 4]) -> Option<String> {
         if !self.proc.want() {
-            self.proc.start().await;
+            self.proc.start();
         }
         let mut answers = lock(&self.answers).take()?;
         let text = self.ask(&mut answers, capture, region).await;
@@ -94,7 +94,7 @@ impl Reader {
                 tracing::debug!("reading {}: {}", capture.display(), answer["error"]);
                 return None;
             }
-            return answer["text"].as_str().map(str::to_string);
+            return answer["text"].as_str().map(str::to_owned);
         }
     }
 

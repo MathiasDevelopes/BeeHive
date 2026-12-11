@@ -52,7 +52,7 @@ impl Events {
         tracing::info!("event {kind} {shown}");
         let mut ring = lock(&self.ring);
         ring.0 += 1;
-        let event = Event { seq: ring.0, time: unix_now(), kind: kind.to_string(), data };
+        let event = Event { seq: ring.0, time: unix_now(), kind: kind.to_owned(), data };
         if ring.1.len() == self.size {
             ring.1.pop_front();
         }
@@ -185,7 +185,7 @@ impl Managed {
 
     pub fn configure(&self, argv: &[&str], env: BTreeMap<String, String>, cwd: Option<PathBuf>) {
         let mut s = self.state();
-        s.argv = argv.iter().map(|a| a.to_string()).collect();
+        s.argv = argv.iter().map(ToString::to_string).collect();
         s.env = env;
         s.cwd = cwd;
     }
@@ -241,7 +241,7 @@ impl Managed {
     }
 
     /// Run it (again), clearing any halt. The process exists when this returns, unless it can't be started.
-    pub async fn start(self: &Arc<Self>) {
+    pub fn start(self: &Arc<Self>) {
         {
             let mut s = self.state();
             s.halt = None;
@@ -270,12 +270,12 @@ impl Managed {
 
     pub async fn restart_now(self: &Arc<Self>) {
         self.terminate(Duration::from_secs(8)).await;
-        self.start().await;
+        self.start();
     }
 
     async fn terminate(&self, grace: Duration) {
-        let Some(pid) = self.pid() else { return };
-        let group = Pid::from_raw(pid as i32);
+        let Some(pid) = self.pid().and_then(|pid| i32::try_from(pid).ok()) else { return };
+        let group = Pid::from_raw(pid);
         if killpg(group, Signal::SIGTERM).is_err() {
             return;
         }
@@ -292,14 +292,14 @@ impl Managed {
             let s = self.state();
             (s.argv.clone(), s.env.clone(), s.cwd.clone())
         };
-        let Some((program, args)) = argv.split_first() else {
+        let Some((program, arguments)) = argv.split_first() else {
             tracing::error!("{}: started before it was configured", self.name);
             self.state().want = false;
             return None;
         };
         let spawned = std::io::pipe().and_then(|(reader, writer)| {
             let mut cmd = Command::new(program);
-            cmd.args(args)
+            cmd.args(arguments)
                 .env_clear()
                 .envs(&env)
                 .stdin(if self.lines_out.is_some() { Stdio::piped() } else { Stdio::null() })
@@ -354,7 +354,7 @@ impl Managed {
             if code != Some(0) && ran < Duration::from_secs(10) {
                 // a process that dies at once says why in its last lines; without them the log only shows a loop
                 let tail = self.last_lines(15);
-                let tail = if tail.is_empty() { "(no output)".to_string() } else { tail.join("\n  ") };
+                let tail = if tail.is_empty() { "(no output)".to_owned() } else { tail.join("\n  ") };
                 tracing::warn!("{} exited with {code:?} after {ran_seconds}s:\n  {tail}", self.name);
             }
             let halt = {
@@ -385,12 +385,11 @@ impl Managed {
                     return;
                 }
             }
-            match self.spawn() {
-                Some(next) => child = next,
-                None => {
-                    self.state().supervised = false;
-                    return;
-                }
+            if let Some(next) = self.spawn() {
+                child = next;
+            } else {
+                self.state().supervised = false;
+                return;
             }
         }
     }
@@ -417,7 +416,7 @@ pub async fn read_line_capped<R: AsyncBufRead + Unpin>(reader: &mut R, max: usiz
     loop {
         let buf = reader.fill_buf().await?;
         if buf.is_empty() {
-            return Ok((!line.is_empty()).then(|| String::from_utf8_lossy(&line).trim_end().to_string()));
+            return Ok((!line.is_empty()).then(|| String::from_utf8_lossy(&line).trim_end().to_owned()));
         }
         let newline = buf.iter().position(|&b| b == b'\n');
         let chunk = &buf[..newline.unwrap_or(buf.len())];
@@ -426,7 +425,7 @@ pub async fn read_line_capped<R: AsyncBufRead + Unpin>(reader: &mut R, max: usiz
         let used = newline.map_or(buf.len(), |i| i + 1);
         reader.consume(used);
         if newline.is_some() {
-            return Ok(Some(String::from_utf8_lossy(&line).trim_end().to_string()));
+            return Ok(Some(String::from_utf8_lossy(&line).trim_end().to_owned()));
         }
     }
 }

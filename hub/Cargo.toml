@@ -30,6 +30,36 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 [dev-dependencies]
 tempfile = "3"
 
+
+[lints.rust]
+unsafe_code = "forbid"
+unused_qualifications = "warn"
+unreachable_pub = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+# why: our counts, bytes and seconds stay far below 2^52, where f64 starts to round
+cast_precision_loss = "allow"
+# why: `assert!(x.is_empty())` reads plainer than comparing with an empty array
+assert_is_empty = "allow"
+unwrap_used = "deny"
+panic = "warn"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+clone_on_ref_ptr = "warn"
+str_to_string = "warn"
+await_holding_lock = "deny"
+large_futures = "warn"
+redundant_clone = "warn"
+
 [profile.release]
 strip = "debuginfo"
 lto = "thin"
