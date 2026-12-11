@@ -120,6 +120,15 @@ The hub keeps the statistics itself, the same way for both macros
   posts them with its backpack to `hub.sock`'s `/local/stats` each minute
   (`platformLinux.reportStats`); for Natro the hub reads `[Status]` in its
   `nm_config.ini`, which Natro keeps up to date as it plays;
+* what the macro does in the game: when it last did each timed thing (Wealth
+  Clock, dispensers, bosses, bug runs; a time that moves on counts as one more,
+  stored as `done`), the loot it saw (`items`, Fuzzy's item monitor), how much
+  of the minute each watched buff was up (`buffs`, Fuzzy's hourly-report
+  buffs), and, not kept but shown as "now", its planters and quests. Fuzzy
+  sends these in the same `/local/stats` post (`timings.txt`, the item monitor,
+  `loadReportPlanterData`); for Natro the hub reads `[Collect]`, `[Planters]`
+  and `[Quests]` of `nm_config.ini` (`natro::report`) and names them as Fuzzy
+  does. Natro keeps no loot or buff record, so its account shows neither;
 * the account's CPU (over the minute) and memory, and its Roblox restarts.
 
 Samples go to `/data/accounts/<name>/stats/<UTC date>.jsonl`, kept 60 days; the

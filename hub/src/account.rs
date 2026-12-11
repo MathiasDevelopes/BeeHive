@@ -158,6 +158,10 @@ pub(crate) struct State {
     pub macro_report: Option<(Instant, Report)>,
     /// (when, CPU seconds used) at the last sample, for the CPU of the minute.
     pub last_cpu: Option<(u64, f64)>,
+    /// When the macro last did each timed thing, to see it do one again.
+    pub last_done: BTreeMap<String, u64>,
+    /// The macro's last report, for what the game is up to now.
+    pub game_now: Report,
     hover: Option<AbortHandle>,
     vnc_viewers: u32,
     vnc_idle: Option<AbortHandle>,
@@ -280,6 +284,8 @@ impl Account {
                 load_checked: None,
                 macro_report: None,
                 last_cpu: None,
+                last_done: BTreeMap::new(),
+                game_now: Report::default(),
                 hover: None,
                 vnc_viewers: 0,
                 vnc_idle: None,
@@ -685,9 +691,10 @@ impl Account {
     pub async fn sample(&self, t: u64, honey: Option<u64>) -> Sample {
         let (state, _) = self.activity();
         let kind = self.macro_kind();
-        let natro_totals = if kind == MacroKind::Natro && self.natro.proc.running() {
+        // Natro's planters and quests mean something while it is off too; its file is read, never written
+        let natro_report = if kind == MacroKind::Natro {
             let app = self.natro.paths.app();
-            Some(blocking(move || natro::session_totals(&app)).await)
+            Some(blocking(move || natro::report(&app)).await)
         } else {
             None
         };
@@ -697,24 +704,39 @@ impl Account {
         let mut s = self.state();
         let report = match kind {
             MacroKind::Fuzzy => s.macro_report.clone().filter(|(at, _)| at.elapsed() < REPORT_FRESH).map(|(_, r)| r),
-            MacroKind::Natro => natro_totals.map(|totals| Report { totals, backpack: None }),
+            MacroKind::Natro => natro_report,
         }
         .unwrap_or_default();
+        // a timed thing was done again when its time moved on; the first time seen only says when it was
+        let done = report.done.iter().filter(|(k, t)| s.last_done.get(*k).is_some_and(|before| *t > before));
+        let done: Vec<String> = done.map(|(k, _)| k.clone()).collect();
+        s.last_done.extend(report.done.clone());
         // the processes' CPU time over the minute; it drops when one restarts, and that minute is skipped
         let cpu =
             s.last_cpu.and_then(|(t0, c0)| (t > t0 && cpu_seconds >= c0).then(|| (cpu_seconds - c0) / (t - t0) as f64));
         s.last_cpu = Some((t, cpu_seconds));
-        Sample {
+        let sample = Sample {
             t,
             state: state.to_string(),
             on: s.record.macro_on,
             honey,
             backpack: report.backpack,
-            totals: report.totals,
+            totals: report.totals.clone(),
             cpu: cpu.map(|c| round(c, 2)),
             rss: (rss > 0).then_some(rss),
             restarts,
-        }
+            done,
+            items: report.items.clone(),
+            buffs: report.buffs.clone(),
+        };
+        s.game_now = report;
+        sample
+    }
+
+    /// What the account's game is up to now (planters, quests, when things were last done), as of
+    /// the last sample.
+    pub fn game_now(&self) -> Value {
+        self.state().game_now.now()
     }
 
     /// The snapshot the dashboard shows. Built from what the loop already knows; asks nobody.

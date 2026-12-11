@@ -30,6 +30,7 @@ use serde_json::{Map, Value, json};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
+use crate::history::{Planter, Quest, Report, short_text};
 use crate::macros::install;
 use crate::procs::{Events, Managed};
 use crate::util::{blocking, lock};
@@ -52,6 +53,57 @@ const SESSION_TOTALS: [(&str, &str); 8] = [
     ("SessionDisconnects", "disconnects"),
     ("SessionGatherTime", "gather_seconds"),
     ("SessionConvertTime", "convert_seconds"),
+];
+/// When Natro last did each timed thing, in [Collect] and friends of nm_config.ini (Unix seconds),
+/// by the names Fuzzy uses for the same thing, so the statistics count them alike.
+const DONE: [(&str, &str); 38] = [
+    ("LastClock", "wealth_clock"),
+    ("LastAntPass", "ant_pass_dispenser"),
+    ("LastRoboPass", "robo_pass_dispenser"),
+    ("LastHoneystorm", "honeystorm"),
+    ("LastHoneyDis", "honey_dispenser"),
+    ("LastTreatDis", "treat_dispenser"),
+    ("LastBlueberryDis", "blueberry_dispenser"),
+    ("LastStrawberryDis", "strawberry_dispenser"),
+    ("LastCoconutDis", "coconut_dispenser"),
+    ("LastRoyalJellyDis", "royal_jelly_dispenser"),
+    ("LastGlueDis", "glue_dispenser"),
+    ("LastBlueBoost", "blue_booster"),
+    ("LastRedBoost", "red_booster"),
+    ("LastMountainBoost", "mountain_booster"),
+    ("LastStockings", "stockings"),
+    ("LastWreath", "wreath"),
+    ("LastFeast", "feast"),
+    ("LastGingerbread", "gingerbread"),
+    ("LastSnowMachine", "snow_machine"),
+    ("LastCandles", "candles"),
+    ("LastSamovar", "samovar"),
+    ("LastLidArt", "lid_art"),
+    ("LastGummyBeacon", "gummy_beacon"),
+    ("LastBugrunLadybugs", "ladybugs"),
+    ("LastBugrunRhinoBeetles", "rhino_beetles"),
+    ("LastBugrunSpider", "spider"),
+    ("LastBugrunMantis", "mantis"),
+    ("LastBugrunScorpions", "scorpions"),
+    ("LastBugrunWerewolf", "werewolf"),
+    ("LastTunnelBear", "tunnel_bear"),
+    ("LastKingBeetle", "king_beetle"),
+    ("LastStumpSnail", "stump_snail"),
+    ("LastCommando", "commando_chick"),
+    ("LastCocoCrab", "coconut_crab"),
+    ("LastNormalMemoryMatch", "memory_match"),
+    ("LastMegaMemoryMatch", "mega_memory_match"),
+    ("LastExtremeMemoryMatch", "extreme_memory_match"),
+    ("LastStickerPrinter", "sticker_printer"),
+];
+/// Natro's quest progress in [Quests]: the quest's name, then its tasks, joined by `|`.
+const QUESTS: [(&str, &str); 6] = [
+    ("PolarQuestProgress", "Polar Bear"),
+    ("HoneyQuestProgress", "Honey Bee"),
+    ("BlackQuestProgress", "Black Bear"),
+    ("BrownQuestProgress", "Brown Bear"),
+    ("BuckoQuestProgress", "Bucko Bee"),
+    ("RileyQuestProgress", "Riley Bee"),
 ];
 /// Written into the prefix once it is set up; a prefix without it is made again.
 const PREFIX_READY: &str = ".beehive-ready";
@@ -316,15 +368,39 @@ impl Natro {
     }
 }
 
-/// Natro's running totals for its session, by the names the statistics use (`history::TOTALS`),
-/// from the app folder `app`. Natro keeps them in its settings file as it plays; reading it while
-/// Natro runs is safe. Blocking.
-pub fn session_totals(app: &Path) -> BTreeMap<String, u64> {
-    let status = read_ini(&fs::read_to_string(app.join(SETTINGS)).unwrap_or_default());
-    SESSION_TOTALS
+/// What Natro keeps about its game in its settings file in the app folder `app`, as the statistics
+/// name it: its session's totals (`history::TOTALS`), when it last did each timed thing, its
+/// planters and its quests. Natro writes the file as it plays; reading it while Natro runs is
+/// safe. Blocking.
+pub fn report(app: &Path) -> Report {
+    let ini = read_ini(&fs::read_to_string(app.join(SETTINGS)).unwrap_or_default());
+    let number = |key: &str| ini.get(key).and_then(Value::as_i64).and_then(|n| u64::try_from(n).ok());
+    let text = |key: &str| short_text(ini.get(key)?).filter(|t| t != "None" && t != "Unknown");
+    let named = |pairs: &[(&str, &str)]| -> BTreeMap<String, u64> {
+        pairs.iter().filter_map(|(natro, ours)| Some((ours.to_string(), number(natro)?))).collect()
+    };
+    let mut done = named(&DONE);
+    done.retain(|_, t| *t > 1_000_000_000);
+    let planters = (1..=3)
+        .filter_map(|i| {
+            let ready_at = number(&format!("PlanterHarvestTime{i}")).filter(|t| *t < i32::MAX as u64);
+            Some(Planter {
+                name: text(&format!("PlanterName{i}"))?,
+                field: text(&format!("PlanterField{i}"))?,
+                ready_at,
+            })
+        })
+        .collect();
+    let quests = QUESTS
         .iter()
-        .filter_map(|(natro, ours)| Some((ours.to_string(), u64::try_from(status.get(*natro)?.as_i64()?).ok()?)))
-        .collect()
+        .filter_map(|(key, giver)| {
+            let progress = ini.get(*key)?.as_str()?;
+            let lines: Vec<String> =
+                progress.split('|').filter_map(|line| short_text(&Value::from(line))).take(8).collect();
+            (!lines.is_empty() && lines[0] != "Unknown").then(|| Quest { giver: giver.to_string(), lines })
+        })
+        .collect();
+    Report { totals: named(&SESSION_TOTALS), done, planters, quests, ..Report::default() }
 }
 
 /// A Unix path as Wine shows it to Windows programs (Z: is the root).

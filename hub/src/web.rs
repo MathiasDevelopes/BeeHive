@@ -365,7 +365,7 @@ async fn account_history(
         (Err(response), _) | (_, Err(response)) => return response,
     };
     let (summary, before) = account.history.report(from, to, step).await;
-    reply(StatusCode::OK, json!({"ok": true, "summary": summary, "before": before}))
+    reply(StatusCode::OK, json!({"ok": true, "summary": summary, "before": before, "now": account.game_now()}))
 }
 
 /// The whole hive over a window: every account's totals, and their charts added up.
@@ -374,17 +374,22 @@ async fn hive_history(State(app): State<App>, Query(query): Query<HashMap<String
         Ok(window) => window,
         Err(response) => return response,
     };
-    let (mut summaries, mut befores, mut names) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut summaries, mut befores, mut names, mut nows) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for account in app.hub.accounts() {
         let (summary, before) = account.history.report(from, to, step).await;
         summaries.push(summary);
         befores.push(before);
         names.push(account.name.clone());
+        nows.push(account.game_now());
     }
     let accounts: Vec<Value> = names
         .iter()
         .zip(&summaries)
-        .map(|(name, s)| json!({"name": name, "totals": s.totals, "spark": s.points.iter().map(|p| p.gained).collect::<Vec<_>>()}))
+        .zip(nows)
+        .map(|((name, s), now)| {
+            let spark: Vec<u64> = s.points.iter().map(|p| p.gained).collect();
+            json!({"name": name, "totals": s.totals, "spark": spark, "now": now})
+        })
         .collect();
     let before = combine(
         &befores.into_iter().map(|totals| history::Summary { totals, ..Default::default() }).collect::<Vec<_>>(),

@@ -394,6 +394,7 @@ async fn statistics_of_an_account_and_of_the_hive() {
     assert_eq!(one["summary"]["points"].as_array().unwrap().len(), 60);
     assert_eq!(one["summary"]["totals"]["honey_gained"], 2_900);
     assert_eq!(one["before"]["honey_gained"], 0);
+    assert_eq!(one["now"]["planters"], json!([])); // what the game is up to: nothing reported yet
     let hive = d.get("/api/history?range=24h").await.json();
     assert_eq!(hive["summary"]["totals"]["honey_gained"], 2_900);
     assert_eq!(hive["accounts"][0]["name"], "main");

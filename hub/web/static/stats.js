@@ -242,6 +242,96 @@ function timeParts(t) {
 }
 
 // ---------- one account ----------
+// ---------- the game: things done, loot, buffs, planters, quests ----------
+
+// Names as the macros write them (royal_jelly_dispenser, PlasticPlanter, Pine Tree), for people.
+const NAMES = { wealth_clock: "Wealth Clock", reindeerfetch: "Reindeer Fetch", jb_share: "Jelly Bean share",
+  bomb_combo: "Bomb combo", balloon_aura: "Balloon aura", baby_love: "Baby Love", ant_pass_dispenser: "Ant Pass",
+  robo_pass_dispenser: "Robo Pass", mondo: "Mondo Chick", commando_chick: "Commando Chick", bear: "Bear morph" };
+export function prettyName(key) {
+  if (NAMES[key]) return NAMES[key];
+  const words = String(key).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").replace(/ dispenser$/i, "").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+const BOSSES = new Set(["king_beetle", "tunnel_bear", "stump_snail", "coconut_crab", "commando_chick", "mondo",
+  "werewolf", "spider", "mantis", "scorpions", "ladybugs", "rhino_beetles"]);
+function fmtSpan(seconds) {
+  const m = Math.round(Math.abs(seconds) / 60);
+  if (m < 1) return "under a minute";
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  return h < 48 ? `${h}h ${m % 60 ? `${m % 60}m` : ""}`.trim() : `${Math.round(h / 24)} days`;
+}
+const nowSeconds = () => Date.now() / 1000;
+
+// Horizontal bars, longest first: one magnitude per row, its value printed beside it.
+function Bars({ rows, fmt, max, empty }) {
+  if (!rows.length) return html`<p class="muted">${empty}</p>`;
+  const top = max ?? Math.max(1, ...rows.map((r) => r.value));
+  return html`<ul class="bars">${rows.map((r) => html`<li key=${r.key}>
+    <span class="bar-name">${prettyName(r.key)}</span>
+    <span class="rank-bar"><i style=${{ width: `${Math.min(1, r.value / top) * 100}%` }}></i></span>
+    <b>${fmt(r.value)}</b></li>`)}</ul>`;
+}
+const sortedRows = (map) => Object.entries(map || {}).map(([key, value]) => ({ key, value })).sort((x, y) => y.value - x.value);
+
+// How often each timed thing was done in the range, and when it was last done.
+function Done({ counts, last, word }) {
+  const keys = [...new Set([...Object.keys(counts || {}), ...Object.keys(last || {})])];
+  if (!keys.length) return html`<p class="muted">The macro has not collected anything or fought a boss yet. Turn on dispensers, the Wealth Clock or bosses in the macro's settings.</p>`;
+  const row = (k) => ({ k, n: counts?.[k] || 0, at: last?.[k] });
+  const order = (x, y) => y.n - x.n || (y.at || 0) - (x.at || 0);
+  const group = (name, rows) => rows.length > 0 && html`<div class="done-group"><h4>${name}</h4><ul class="done">${rows.map((r) => html`
+    <li key=${r.k} class=${r.n ? "" : "none"}><span>${prettyName(r.k)}</span><b>${r.n ? `×${r.n}` : "—"}</b>
+      <small class="muted">${r.at ? `last ${fmtSpan(nowSeconds() - r.at)} ago` : r.n ? "" : `not in the ${word}`}</small></li>`)}</ul></div>`;
+  const rows = keys.map(row).sort(order);
+  return html`${group("Bosses and bugs", rows.filter((r) => BOSSES.has(r.k)))}${group("Collected", rows.filter((r) => !BOSSES.has(r.k)))}`;
+}
+
+function Planters({ planters }) {
+  if (!planters?.length) return html`<p class="muted">No planters in the ground. The macro reports them once it plants some.</p>`;
+  return html`<ul class="planters">${planters.map((p, i) => {
+    const left = p.ready_at == null ? null : p.ready_at - nowSeconds();
+    const ready = left != null && left <= 0;
+    return html`<li key=${i} class=${ready ? "ready" : ""}>
+      <div><b>${prettyName(p.name)}</b><span class="muted">${prettyName(p.field)}${p.account ? ` · ${p.account}` : ""}</span></div>
+      <span class="planter-time">${left == null ? "—" : ready ? "Ready" : `in ${fmtSpan(left)}`}</span></li>`;
+  })}</ul>`;
+}
+
+function Quests({ quests }) {
+  return html`<div class="quests">${quests.map((q) => html`<div key=${q.giver} class="quest">
+    <h4>${q.giver}</h4><b>${q.lines[0]}</b>
+    <ul>${q.lines.slice(1).map((line, i) => {
+      const done = /complete$/i.test(line) && !/incomplete$/i.test(line);
+      return html`<li key=${i} class=${done ? "complete" : ""}>${line}</li>`;
+    })}</ul></div>`)}</div>`;
+}
+
+// The game panels, for one account (now = what it is up to) or the hive (accounts' nows).
+function GamePanels({ t, word, now, nows, natro }) {
+  const planters = now ? now.planters || [] : (nows || []).flatMap((x) => (x.now?.planters || []).map((p) => ({ ...p, account: x.name })))
+    .sort((x, y) => (x.ready_at ?? Infinity) - (y.ready_at ?? Infinity));
+  const quests = now?.quests || [];
+  const last = { ...now?.done };
+  for (const x of nows || []) for (const [k, at] of Object.entries(x.now?.done || {})) last[k] = Math.max(last[k] || 0, at);
+  // Natro Macro keeps no loot count and no buff uptime: its account shows its quests there instead
+  const loot = html`<div class="panel panel-pad"><h3>Loot</h3>
+    <${Bars} rows=${sortedRows(t.items)} fmt=${fmtCount} empty="Fuzzy Macro's item monitor counts the loot it sees, such as Royal Jelly and Treats. Natro Macro does not keep a count." /></div>`;
+  const questPanel = html`<div class="panel panel-pad"><h3>Quests</h3>${quests.length ? html`<${Quests} quests=${quests} />`
+    : html`<p class="muted">Natro Macro shows its quests here once it has read them in the game.</p>`}</div>`;
+  return html`
+    <div class="two-col even">
+      <div class="panel panel-pad"><h3>Planters</h3><${Planters} planters=${planters} /></div>
+      ${natro ? questPanel : loot}
+    </div>
+    ${!natro && quests.length > 0 && questPanel}
+    <div class="panel panel-pad"><h3>Collected and defeated</h3><${Done} counts=${t.done} last=${last} word=${word} /></div>
+    ${!natro && html`<div class="panel panel-pad"><h3>Buff uptime</h3>
+      <${Bars} rows=${sortedRows(t.buffs)} fmt=${fmtPct} max=${1}
+        empty="Fuzzy Macro watches the buffs you pick in its hourly report settings, and BeeHive shows how much of the time each was up. Natro Macro does not report buffs." /></div>`}`;
+}
+
 export function StatsTab({ a }) {
   const [range, setRange] = useRange();
   const { data, loading } = useStats(a.name, range);
@@ -269,6 +359,7 @@ export function StatsTab({ a }) {
         <div class="panel panel-pad"><h3>Where the time went</h3><${SplitBar} parts=${timeParts(t)} label="Time" /></div>
       </div>
       <div class="panel panel-pad"><h3>The macro counted</h3><${Counters} now=${t} before=${b} /></div>
+      <${GamePanels} t=${t} word=${word} now=${data.now || {}} natro=${a.macro?.kind === "natro"} />
       <div class="two-col even">
         <div class="panel panel-pad"><h3>Backpack</h3>
           <${Line} points=${s.points} value=${(p) => p.backpack} fmt=${(v) => `${Math.round(v)}%`} step=${s.step} label="Backpack fill" from0 /></div>
@@ -322,6 +413,7 @@ export function HiveStats({ hive }) {
             <span class="muted">${fmtHoney(x.totals.honey_per_hour)}/h · ${fmtPct(x.totals.uptime)}</span></li>`)}</ol></div>
         <div class="panel panel-pad"><h3>Where the time went</h3><${SplitBar} parts=${timeParts(t)} label="Time" /></div>
       </div>
-      <div class="panel panel-pad"><h3>The macros counted</h3><${Counters} now=${t} before=${b} /></div>`}
+      <div class="panel panel-pad"><h3>The macros counted</h3><${Counters} now=${t} before=${b} /></div>
+      <${GamePanels} t=${t} word=${word} nows=${data.accounts} />`}
   </div>`;
 }

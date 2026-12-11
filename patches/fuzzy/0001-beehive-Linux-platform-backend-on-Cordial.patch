@@ -15,8 +15,8 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/app.py                            |  18 +-
  src/modules/controls/hotkeys.py               |   6 +-
  src/modules/controls/keyboard.py              |   9 +-
- src/modules/controls/linuxInput.py            | 181 ++++++++++
- src/modules/controls/mouse.py                 |  38 ++-
+ src/modules/controls/linuxInput.py            | 181 +++++++++
+ src/modules/controls/mouse.py                 |  38 +-
  src/modules/logging/log.py                    |   8 +-
  src/modules/macro/collectibles.py             |  13 +-
  src/modules/macro/hive.py                     |  21 +-
@@ -28,7 +28,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/misc/appManager.py                |  47 ++-
  src/modules/misc/imageManipulation.py         |   3 +-
  src/modules/misc/messageBox.py                |  10 +
- src/modules/platformLinux.py                  | 322 ++++++++++++++++++
+ src/modules/platformLinux.py                  | 357 ++++++++++++++++++
  src/modules/reports/buffs.py                  |   3 +-
  src/modules/screen/screenData.py              |  54 +--
  src/modules/screen/screenshot.py              |  19 +-
@@ -39,7 +39,7 @@ the Windows client follows WINDOWS_UI, which is also true on Linux.
  src/modules/submacros/mutationRoller.py       |   6 +-
  src/modules/submacros/ssaRoller.py            |   6 +-
  src/modules/submacros/stream.py               |   9 +-
- 28 files changed, 748 insertions(+), 74 deletions(-)
+ 28 files changed, 783 insertions(+), 74 deletions(-)
  create mode 100644 src/modules/controls/linuxInput.py
  create mode 100644 src/modules/platformLinux.py
 
@@ -728,7 +728,7 @@ index 738fd489..b62a70e1 100644
                  self.convert(bypass=True)
              self.cannonFromHive = True
 diff --git a/src/modules/macro/reports.py b/src/modules/macro/reports.py
-index 21404b65..5c682acc 100644
+index 21404b65..846eb5f0 100644
 --- a/src/modules/macro/reports.py
 +++ b/src/modules/macro/reports.py
 @@ -8,6 +8,7 @@ import modules.screen.ocr as ocr
@@ -743,7 +743,7 @@ index 21404b65..5c682acc 100644
                      self.prevMin = currMin
                      self.hourlyReport.addHourlyStat("honey_per_min", honey, save=False)
                      self.hourlyReport.addHourlyStat("backpack_per_min", backpack)
-+                    reportStats(backpack, self.hourlyReport.sessionReportStats)
++                    reportStats(backpack, self.hourlyReport, self.setdat, self.itemMonitor)
  
              # Item monitor: loot toast detection
              if (
@@ -886,10 +886,10 @@ index e254b0de..36227da3 100644
      script = f'''
 diff --git a/src/modules/platformLinux.py b/src/modules/platformLinux.py
 new file mode 100644
-index 00000000..489d22c5
+index 00000000..342f1635
 --- /dev/null
 +++ b/src/modules/platformLinux.py
-@@ -0,0 +1,322 @@
+@@ -0,0 +1,357 @@
 +"""Linux backend for Fuzzy Macro inside BeeHive.
 +
 +BeeHive runs Roblox (through Cordial) fullscreen on its own headless Wayland
@@ -1195,17 +1195,52 @@ index 00000000..489d22c5
 +                 "disconnects": "disconnects", "gathering_time": "gather_seconds", "converting_time": "convert_seconds"}
 +
 +
-+def reportStats(backpack, sessionStats):
-+    """Once a minute: the session's totals and the backpack, for BeeHive's statistics. The hub reads the honey itself."""
++# Timings that are not something done in the game.
++_NOT_DONE = {"rejoin_every", "last_booster", "convert_balloon"}
++
++
++def reportStats(backpack, hourlyReport, setdat, itemMonitor=None):
++    """Once a minute, for BeeHive's statistics (the hub reads the honey itself): the session's totals,
++    the backpack, when each timed thing was last done, the loot, last minute's buffs and the planters."""
 +    if not HUB_TOKEN:
 +        return
 +    totals = {}
++    sessionStats = getattr(hourlyReport, "sessionReportStats", None) or {}
 +    for key, name in _STATS_TOTALS.items():
 +        try:
 +            totals[name] = max(0, int(sessionStats.get(key) or 0))
 +        except (TypeError, ValueError):
 +            pass
-+    hubRequest("POST", "/local/stats", {"totals": totals, "backpack": int(backpack or 0)}, timeout=3)
++    body = {"totals": totals, "backpack": int(backpack or 0)}
++    try:
++        import modules.misc.settingsManager as settingsManager
++        timings = settingsManager.readSettingsFile(settingsManager.getUserDataPath("timings.txt")) or {}
++        body["done"] = {k: int(v) for k, v in timings.items()
++                        if isinstance(v, (int, float)) and v > 1e9 and k not in _NOT_DONE and not k.endswith("_state")}
++    except Exception:
++        pass
++    try:
++        items = getattr(itemMonitor, "session_collected_items", None) or {}
++        body["items"] = {str(k): int(v) for k, v in items.items()}
++    except Exception:
++        pass
++    try:
++        # the buff slots are 6 s apart, ten a minute; the minute that just ended
++        minute = (time.localtime().tm_min - 1) % 60
++        values = getattr(hourlyReport, "uptimeBuffsValues", None) or {}
++        body["buffs"] = {buff: 10 * sum(1 for v in values[buff][minute * 10:minute * 10 + 10] if v)
++                         for buff in hourlyReport.configuredUptimeBuffDataKeys(setdat) if buff in values}
++    except Exception:
++        pass
++    try:
++        from modules.reports.hourly import loadReportPlanterData
++        planters = loadReportPlanterData(setdat) or {}
++        body["planters"] = [{"name": str(name), "field": str(field), "ready_at": int(ready or 0)}
++                            for name, field, ready in zip(planters.get("planters", []), planters.get("fields", []),
++                                                          planters.get("harvestTimes", [])) if name]
++    except Exception:
++        pass
++    hubRequest("POST", "/local/stats", body, timeout=3)
 +
 +
 +def notify(title, text):

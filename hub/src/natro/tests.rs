@@ -57,18 +57,30 @@ fn wine_gets_the_prefix_and_the_sockets() {
 }
 
 #[test]
-fn session_totals_come_from_natros_settings_file() {
+fn the_statistics_come_from_natros_settings_file() {
     let tmp = tempfile::tempdir().unwrap();
     let n = natro(tmp.path());
-    assert!(session_totals(&n.paths.app()).is_empty()); // no file yet
+    assert_eq!(report(&n.paths.app()), Report::default()); // no file yet
     fs::create_dir_all(n.paths.app().join("settings")).unwrap();
-    let ini =
-        "[Status]\r\nSessionBugKills=12\r\nTotalBugKills=500\r\nSessionGatherTime=3600\r\nSessionDisconnects=-1\r\n";
+    let ini = "[Status]\r\nSessionBugKills=12\r\nTotalBugKills=500\r\nSessionGatherTime=3600\r\nSessionDisconnects=-1\r\n\
+        [Collect]\r\nLastClock=1765000000\r\nLastKingBeetle=1\r\n\
+        [Quests]\r\nPolarQuestProgress=Polar Bear Quest 4|Kill 10 Ladybugs: Complete|Collect Pollen: 45%\r\nHoneyQuestProgress=Unknown\r\n\
+        [Planters]\r\nPlanterName1=PlasticPlanter\r\nPlanterField1=Pine Tree\r\nPlanterHarvestTime1=1765003600\r\n\
+        PlanterName2=None\r\nPlanterField2=None\r\nPlanterHarvestTime2=2147483647\r\n\
+        PlanterName3=TackyPlanter\r\nPlanterField3=Clover\r\nPlanterHarvestTime3=2147483647\r\n";
     fs::write(n.paths.app().join(SETTINGS), ini).unwrap();
-    let totals = session_totals(&n.paths.app());
-    assert_eq!(totals.get("bugs"), Some(&12));
-    assert_eq!(totals.get("gather_seconds"), Some(&3600));
-    assert_eq!(totals.len(), 2); // not the all-time total, not a negative number
+    let r = report(&n.paths.app());
+    assert_eq!(r.totals.get("bugs"), Some(&12));
+    assert_eq!(r.totals.get("gather_seconds"), Some(&3600));
+    assert_eq!(r.totals.len(), 2); // not the all-time total, not a negative number
+    assert_eq!(r.done, BTreeMap::from([("wealth_clock".to_string(), 1_765_000_000)])); // 1 is never
+    let planted = |name: &str, field: &str, ready_at| Planter { name: name.into(), field: field.into(), ready_at };
+    assert_eq!(
+        r.planters,
+        [planted("PlasticPlanter", "Pine Tree", Some(1_765_003_600)), planted("TackyPlanter", "Clover", None)]
+    );
+    let lines = ["Polar Bear Quest 4", "Kill 10 Ladybugs: Complete", "Collect Pollen: 45%"].map(String::from).to_vec();
+    assert_eq!(r.quests, [Quest { giver: "Polar Bear".into(), lines }]);
 }
 
 #[test]

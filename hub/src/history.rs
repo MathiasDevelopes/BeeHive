@@ -8,7 +8,7 @@
 //! Samples are kept in `<account>/stats/<UTC date>.jsonl`, one JSON object a line, for
 //! `KEEP_DAYS`. The last day is also kept in memory, for the hive's cards.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -50,29 +50,113 @@ pub struct Sample {
     /// Roblox restarts since the hub started.
     #[serde(default)]
     pub restarts: u64,
+    /// The timed things the macro did this minute: a dispenser, a boss (the keys of `Report::done`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub done: Vec<String>,
+    /// The loot the macro saw in its session, by item; starts over with the macro, like `totals`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub items: BTreeMap<String, u64>,
+    /// How much of the minute each buff the macro watches was up, in percent.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub buffs: BTreeMap<String, u8>,
 }
 
 /// The macro's totals the dashboard knows how to name. A macro reports what it has, by these names.
 pub const TOTALS: [&str; 8] =
     ["bosses", "vicious", "bugs", "quests", "planters", "disconnects", "gather_seconds", "convert_seconds"];
 
-/// What a macro tells the statistics about its game (Fuzzy, over hub.sock).
+/// What a macro tells the statistics about its game: Fuzzy over hub.sock, Natro in its settings file.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Report {
     pub totals: BTreeMap<String, u64>,
     pub backpack: Option<u8>,
+    /// When the macro last did each timed thing (`wealth_clock`, `king_beetle`, ...), Unix seconds.
+    pub done: BTreeMap<String, u64>,
+    pub items: BTreeMap<String, u64>,
+    pub buffs: BTreeMap<String, u8>,
+    pub planters: Vec<Planter>,
+    pub quests: Vec<Quest>,
+}
+
+/// A planter in the ground, and when it is ready (Unix seconds), as the macro planned it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Planter {
+    pub name: String,
+    pub field: String,
+    pub ready_at: Option<u64>,
+}
+
+/// A bear's quest: its name, then one line per task with how far along it is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Quest {
+    pub giver: String,
+    pub lines: Vec<String>,
 }
 
 impl Report {
-    /// The parts of a macro's report that make sense: known totals as whole numbers, a backpack in percent.
+    /// The parts of a macro's report that make sense: known totals as whole numbers, a backpack
+    /// in percent, short lowercase names, a few planters. Anything else is dropped.
     pub fn from_json(body: &Value) -> Report {
         let totals = TOTALS
             .iter()
             .filter_map(|key| Some((key.to_string(), body["totals"][key].as_u64().filter(|n| *n < 1 << 50)?)))
             .collect();
         let backpack = body["backpack"].as_u64().filter(|b| *b <= 100).and_then(|b| u8::try_from(b).ok());
-        Report { totals, backpack }
+        let mut done = named_numbers(&body["done"], 1 << 40);
+        done.retain(|_, t| *t > EPOCH_2001);
+        let buffs =
+            named_numbers(&body["buffs"], 100).into_iter().filter_map(|(k, v)| Some((k, u8::try_from(v).ok()?)));
+        let planters = body["planters"].as_array().map(Vec::as_slice).unwrap_or_default();
+        let planters = planters
+            .iter()
+            .take(MAX_PLANTERS)
+            .filter_map(|p| {
+                let ready_at = p["ready_at"].as_u64().filter(|t| *t > EPOCH_2001 && *t < 1 << 40);
+                Some(Planter { name: short_text(&p["name"])?, field: short_text(&p["field"])?, ready_at })
+            })
+            .collect();
+        Report {
+            totals,
+            backpack,
+            done,
+            items: named_numbers(&body["items"], 1 << 50),
+            buffs: buffs.collect(),
+            planters,
+            quests: Vec::new(),
+        }
     }
+
+    /// What the account's game is up to right now, for the dashboard.
+    pub fn now(&self) -> Value {
+        json!({ "done": self.done, "planters": self.planters, "quests": self.quests })
+    }
+}
+
+const EPOCH_2001: u64 = 1_000_000_000;
+const MAX_PLANTERS: usize = 5;
+const MAX_NAMES: usize = 64;
+
+/// `{name: number}` with names the dashboard can show (`royal_jelly`) and numbers up to `max`.
+fn named_numbers(value: &Value, max: u64) -> BTreeMap<String, u64> {
+    let Some(map) = value.as_object() else { return BTreeMap::new() };
+    map.iter()
+        .filter(|(name, _)| is_name(name))
+        .filter_map(|(name, n)| Some((name.clone(), n.as_u64().filter(|n| *n <= max)?)))
+        .take(MAX_NAMES)
+        .collect()
+}
+
+/// A short lowercase name: letters, digits and `_`.
+pub fn is_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 40
+        && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// A line of text from the game, without control characters, at most 60 characters.
+pub fn short_text(value: &Value) -> Option<String> {
+    let text: String = value.as_str()?.chars().filter(|c| !c.is_control()).take(60).collect();
+    (!text.trim().is_empty()).then(|| text.trim().to_string())
 }
 
 /// One account's samples: the files, and the last day in memory.
@@ -240,6 +324,10 @@ pub struct Totals {
     pub restarts: u64,
     pub totals: BTreeMap<String, u64>,
     pub cpu: Option<f64>,
+    /// How often the macro did each timed thing, the loot it saw, and each buff's share of the time.
+    pub done: BTreeMap<String, u64>,
+    pub items: BTreeMap<String, u64>,
+    pub buffs: BTreeMap<String, f64>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -270,6 +358,7 @@ pub fn combine(summaries: &[Summary]) -> Summary {
     let Some(first) = summaries.first() else { return Summary::default() };
     let mut hive = Summary { from: first.from, to: first.to, step: first.step, ..Summary::default() };
     hive.points = first.points.iter().map(|p| Point { t: p.t, ..Point::default() }).collect();
+    let mut buffs: BTreeMap<String, (f64, f64)> = BTreeMap::new();
     let add = |a: Option<f64>, b: Option<f64>| {
         if a.is_none() && b.is_none() { None } else { Some(a.unwrap_or(0.0) + b.unwrap_or(0.0)) }
     };
@@ -292,8 +381,21 @@ pub fn combine(summaries: &[Summary]) -> Summary {
         for (k, v) in &t.totals {
             *h.totals.entry(k.clone()).or_default() += v;
         }
+        for (k, v) in &t.done {
+            *h.done.entry(k.clone()).or_default() += v;
+        }
+        for (k, v) in &t.items {
+            *h.items.entry(k.clone()).or_default() += v;
+        }
+        for (k, v) in &t.buffs {
+            let (sum, n) = buffs.entry(k.clone()).or_insert((0.0, 0.0));
+            *sum += v;
+            *n += 1.0;
+        }
     }
     let h = &mut hive.totals;
+    // a buff's share for the hive is the accounts' average
+    h.buffs = buffs.into_iter().map(|(k, (sum, n))| (k, sum / n)).collect();
     h.uptime = (h.on_minutes > 0).then(|| h.running_minutes as f64 / h.on_minutes as f64);
     hive
 }
@@ -348,6 +450,23 @@ pub fn summarize(samples: &[Sample], from: u64, to: u64, step: u64) -> Summary {
     }
     let cpu: Vec<f64> = inside.iter().filter_map(|s| s.cpu).collect();
     totals.cpu = (!cpu.is_empty()).then(|| cpu.iter().sum::<f64>() / cpu.len() as f64);
+    for s in &inside {
+        for key in &s.done {
+            *totals.done.entry(key.clone()).or_default() += 1;
+        }
+    }
+    // an item the macro has not seen yet in its session is 0 of it
+    let with_items: Vec<&&Sample> = inside.iter().filter(|s| !s.items.is_empty()).collect();
+    for key in with_items.iter().flat_map(|s| s.items.keys()).collect::<BTreeSet<_>>() {
+        let n = counted(with_items.iter().map(|s| s.items.get(key).copied().unwrap_or(0)));
+        if n > 0 {
+            totals.items.insert(key.clone(), n);
+        }
+    }
+    for key in inside.iter().flat_map(|s| s.buffs.keys()).collect::<BTreeSet<_>>() {
+        let up: Vec<f64> = inside.iter().filter_map(|s| s.buffs.get(key)).map(|p| f64::from(*p) / 100.0).collect();
+        totals.buffs.insert(key.clone(), up.iter().sum::<f64>() / up.len() as f64);
+    }
     Summary { from, to, step, points, totals }
 }
 
@@ -418,8 +537,47 @@ mod tests {
     fn a_report_keeps_what_it_knows() {
         let r =
             Report::from_json(&json!({"totals": {"bugs": 3, "quests": -1, "evil": 9, "bosses": "2"}, "backpack": 140}));
-        assert_eq!(r, Report { totals: BTreeMap::from([("bugs".into(), 3)]), backpack: None });
+        assert_eq!(r, Report { totals: BTreeMap::from([("bugs".into(), 3)]), ..Report::default() });
         assert_eq!(Report::from_json(&json!({"backpack": 55})).backpack, Some(55));
+
+        let r = Report::from_json(&json!({
+            "done": {"wealth_clock": 1_765_000_000, "never": 0, "Bad Name": 1_765_000_000},
+            "items": {"royal_jelly": 4, "<b>": 1, "treat": -2},
+            "buffs": {"haste": 70, "focus": 101},
+            "planters": [{"name": "plastic", "field": "sunflower", "ready_at": 1_765_003_600},
+                         {"name": "", "field": "pine_tree"}, {"name": "tacky", "field": "\u{7}clover"}],
+        }));
+        assert_eq!(r.done, BTreeMap::from([("wealth_clock".into(), 1_765_000_000)]));
+        assert_eq!(r.items, BTreeMap::from([("royal_jelly".into(), 4)]));
+        assert_eq!(r.buffs, BTreeMap::from([("haste".into(), 70)]));
+        let planters = [("plastic", "sunflower", Some(1_765_003_600)), ("tacky", "clover", None)]
+            .map(|(name, field, ready_at)| Planter { name: name.into(), field: field.into(), ready_at });
+        assert_eq!(r.planters, planters);
+    }
+
+    #[test]
+    fn things_done_loot_and_buffs_add_up() {
+        let mut samples: Vec<Sample> = (0..4).map(|m| sample(m, None)).collect();
+        samples[1].done = vec!["wealth_clock".into(), "king_beetle".into()];
+        samples[3].done = vec!["wealth_clock".into()];
+        // the macro had 3 jellies, saw a treat, then started over and saw two jellies
+        let items =
+            [vec![("royal_jelly", 3)], vec![("royal_jelly", 3), ("treat", 1)], vec![], vec![("royal_jelly", 2)]];
+        for (s, items) in samples.iter_mut().zip(items) {
+            s.items = items.into_iter().map(|(k, n)| (k.to_string(), n)).collect();
+        }
+        samples[0].buffs = BTreeMap::from([("haste".into(), 100)]);
+        samples[1].buffs = BTreeMap::from([("haste".into(), 50), ("focus".into(), 20)]);
+        let from = samples[0].t;
+        let t = summarize(&samples, from, from + 240, 60).totals;
+        assert_eq!(t.done, BTreeMap::from([("king_beetle".into(), 1), ("wealth_clock".into(), 2)]));
+        assert_eq!(t.items, BTreeMap::from([("royal_jelly".into(), 2), ("treat".into(), 1)]));
+        assert_eq!(t.buffs, BTreeMap::from([("focus".into(), 0.2), ("haste".into(), 0.75)]));
+
+        let other = summarize(&samples[..2], from, from + 240, 60);
+        let hive = combine(&[summarize(&samples, from, from + 240, 60), other]).totals;
+        assert_eq!(hive.done["wealth_clock"], 3);
+        assert_eq!(hive.buffs["haste"], 0.75);
     }
 
     #[test]
