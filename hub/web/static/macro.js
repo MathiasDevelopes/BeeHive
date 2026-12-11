@@ -7,20 +7,11 @@
 // the macro does not know is not shown. Every change goes to the macro, which checks it; a refusal
 // comes back in its words. Text from the macro is rendered as text.
 import { html, useState, useEffect, useCallback, useContext } from "/static/vendor/preact-htm.js";
-import { MACROS, api, accountPath, useInterval, Toasts, words, Icon, remember } from "/static/lib.js";
+import { MACROS, api, accountPath, useInterval, useStaticJson, Toasts, words, Icon, remember } from "/static/lib.js";
 
 // ---------- data ----------
-let layoutLoad = null;
-function useLayout() {
-  const [layout, setLayout] = useState(null);
-  useEffect(() => {
-    layoutLoad ??= fetch("/static/macro/layout.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    layoutLoad.then(setLayout);
-  }, []);
-  return layout;
-}
-
-function useMacroSettings(name) {
+// Natro's settings (natro.js) load the same way.
+export function useMacroSettings(name) {
   const [data, setData] = useState(null);
   const load = useCallback(async () => {
     setData(await api(accountPath(name, "macro/settings")).catch(() => ({ ok: false })));
@@ -190,7 +181,7 @@ function SettingsPage({ groups, data, save }) {
 // ---------- Fuzzy's settings ----------
 export function FuzzySettings({ a }) {
   const [data, reload] = useMacroSettings(a.name);
-  const layout = useLayout();
+  const layout = useStaticJson("/static/macro/layout.json");
   const save = useSave(a.name, data, reload);
   const [cat, setCat] = useState(() => remember.get("beehive.macro.category", "gather"));
   const [query, setQuery] = useState("");

@@ -3,10 +3,11 @@
 // everything else is plain fetch. Text from the game or the macro is always
 // rendered as text, never as HTML.
 import { html, render, useState, useEffect, useRef, useCallback, useContext } from "/static/vendor/preact-htm.js";
-import { MACROS, macroOf, LoginRequired, api, accountPath, useInterval, Toasts, words, Icon } from "/static/lib.js";
+import { MACROS, macroOf, LoginRequired, api, accountPath, useInterval, Toasts, words, Icon,
+  fmtBytes, fmtCores, fmtTime, fmtUptime, fmtHoney } from "/static/lib.js";
 import { FuzzySettings } from "/static/macro.js";
 import { NatroSettings } from "/static/natro.js";
-import { StatsTab, HiveStats, HiveBanner, Spark, fmtHoney } from "/static/stats.js";
+import { StatsTab, HiveStats, HiveBanner, Spark } from "/static/stats.js";
 
 // ---------- small hooks ----------
 function useHash() {
@@ -66,18 +67,6 @@ function Action({ path, body, method = "POST", label, icon, kind = "", disabled,
   };
   return html`<button class="btn ${kind} ${small ? "btn-sm" : ""} ${busy ? "busy" : ""}" disabled=${disabled || busy} onClick=${run}>
     ${icon && html`<${Icon} name=${icon} />`}${label}</button>`;
-}
-
-// ---------- formatting ----------
-const fmtBytes = (b) => b == null ? "—" : b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(2)} GB` : `${Math.round(b / 2 ** 20)} MB`;
-const fmtCores = (c) => c == null ? "—" : c.toFixed(2);
-const fmtTime = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-function fmtDuration(s) {
-  if (!s) return "—";
-  if (s < 60) return `${Math.round(s)}s`;
-  if (s < 3600) return `${Math.round(s / 60)}m`;
-  if (s < 86400) return `${(s / 3600).toFixed(1)}h`;
-  return `${(s / 86400).toFixed(1)}d`;
 }
 
 // What an account is doing. The hub decides it (activity) and the dashboard only colours it,
@@ -284,7 +273,7 @@ function AccountCard({ a }) {
       <div class="overlay"><${Pill} state=${stateOf(a)} /></div>
     </a>
     <div class="card-body">
-      <div class="card-head"><h2>${a.name}</h2><span class="muted mono">up ${fmtDuration(a.uptime_seconds)}</span></div>
+      <div class="card-head"><h2>${a.name}</h2><span class="muted mono">up ${fmtUptime(a.uptime_seconds)}</span></div>
       <div class="sub" title=${subtitle(a)}>${subtitle(a)}</div>
       ${a.honey?.spark?.some((v) => v > 0) && html`<a class="card-honey" href=${`#/a/${encodeURIComponent(a.name)}/stats`}>
         <span><b>${fmtHoney(a.honey.per_hour)}</b> honey/h</span>

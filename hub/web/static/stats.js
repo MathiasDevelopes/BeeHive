@@ -2,30 +2,11 @@
 // Hand-made SVG, no chart library. Every chart has a hover readout and a table view;
 // colours come from the --viz tokens in app.css, text from the text tokens.
 import { html, useState, useRef, useLayoutEffect } from "/static/vendor/preact-htm.js";
-import { api, accountPath, useInterval, remember } from "/static/lib.js";
+import { api, accountPath, useInterval, remember, fmtHoney, fmtCount, fmtPct, fmtHours, fmtSpan } from "/static/lib.js";
 
 export const RANGES = [["1h", "Hour"], ["24h", "Day"], ["7d", "Week"], ["30d", "Month"]];
 const RANGE_WORDS = { "1h": "hour", "24h": "24 hours", "7d": "7 days", "30d": "30 days" };
 
-// Bee Swarm's numbers run to quadrillions: 1.25B, 3.4T, 12Qd.
-export function fmtHoney(n) {
-  if (n == null || Number.isNaN(n)) return "—";
-  const units = [[1e18, "Qn"], [1e15, "Qd"], [1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]];
-  for (const [size, unit] of units) {
-    if (Math.abs(n) >= size) {
-      const v = n / size;
-      return `${v >= 100 ? Math.round(v) : v.toFixed(v >= 10 ? 1 : 2)}${unit}`;
-    }
-  }
-  return String(Math.round(n));
-}
-const fmtCount = (n) => (n == null ? "—" : Math.round(n).toLocaleString());
-const fmtPct = (x) => (x == null ? "—" : `${Math.round(x * 100)}%`);
-function fmtHours(seconds) {
-  if (!seconds) return "0m";
-  const h = Math.floor(seconds / 3600), m = Math.round((seconds % 3600) / 60);
-  return h ? `${h}h ${m}m` : `${m}m`;
-}
 function fmtWhen(t, step) {
   const d = new Date(t * 1000);
   if (step >= 3600) return d.toLocaleString([], { weekday: "short", day: "numeric", hour: step < 86400 ? "2-digit" : undefined });
@@ -334,13 +315,6 @@ export function prettyName(key) {
 }
 const BOSSES = new Set(["king_beetle", "tunnel_bear", "stump_snail", "coconut_crab", "commando_chick", "mondo",
   "werewolf", "spider", "mantis", "scorpions", "ladybugs", "rhino_beetles"]);
-function fmtSpan(seconds) {
-  const m = Math.round(Math.abs(seconds) / 60);
-  if (m < 1) return "under a minute";
-  if (m < 60) return `${m} min`;
-  const h = Math.floor(m / 60);
-  return h < 48 ? `${h}h ${m % 60 ? `${m % 60}m` : ""}`.trim() : `${Math.round(h / 24)} days`;
-}
 const nowSeconds = () => Date.now() / 1000;
 
 // Horizontal bars, longest first: one magnitude per row, its value printed beside it.
