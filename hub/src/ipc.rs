@@ -1,6 +1,7 @@
 //! The macro's side of the hub. Fuzzy talks to a 0600 Unix socket (hub.sock) in the
 //! account's run directory; only Fuzzy gets the per-start token it must send. It asks
-//! the hub to start, stop or move the game, and passes on messages for the dashboard.
+//! the hub to start, stop or move the game, passes on messages for the dashboard, and reports its
+//! numbers for the statistics.
 //! Natro asks the same through its bridge's output (`natro.rs`, `natro_lines`).
 
 use std::fs;
@@ -19,6 +20,7 @@ use tokio::task::AbortHandle;
 
 use crate::account::Account;
 use crate::cordial::normalize_join_link;
+use crate::history::Report;
 use crate::natro::Heard;
 use crate::util::same_secret;
 
@@ -66,6 +68,7 @@ pub fn router(account: Shared) -> Router {
         .route("/local/client/start", post(start))
         .route("/local/client/stop", post(stop))
         .route("/local/event", post(event))
+        .route("/local/stats", post(stats))
         .layer(middleware::from_fn_with_state(account.clone(), check_token))
         .layer(DefaultBodyLimit::max(64 * 1024))
         .with_state(account)
@@ -146,6 +149,14 @@ async fn event(State(account): State<Shared>, body: axum::body::Bytes) -> Respon
             k => k,
         };
         account.events.add(&kind, json!({"title": text(&body, "title", 200), "text": text(&body, "text", 2000)}));
+    }
+    reply(StatusCode::OK, json!({"ok": true}))
+}
+
+/// The macro's numbers for the statistics, about once a minute: its session totals and the backpack.
+async fn stats(State(account): State<Shared>, body: axum::body::Bytes) -> Response {
+    if let Some(account) = account.upgrade() {
+        account.macro_reported(Report::from_json(&object(&body)));
     }
     reply(StatusCode::OK, json!({"ok": true}))
 }

@@ -19,13 +19,14 @@ it.
 |---|---|
 | `hub/src/` | the hub (Rust): web, accounts, Roblox builds, supervision; unit tests sit next to the code |
 | `hub/web/` | UI: Preact + htm, no build step |
+| `hub/reader/` | the hub's text reader for the statistics (honey), on the image's RapidOCR |
 | `hub/config/cordial/` | FastFlag profiles |
 | `fetch/` | the small Rust helpers: `beehive-fetch` (on Cordial's `cordial-update`), `beehive-seat`, `beehive-capture` |
 | `patches/fuzzy/`, `patches/cordial/` | our changes to Fuzzy Macro and to Cordial's runtime, as `git format-patch` files |
 | `patches/natro/`, `patches/wine/` | our changes to Natro Macro and to Wine (screen reads and input to our sockets), same format |
 | `docker/natro/` | `beehive-natro.c` (the hub's end inside Wine, and the stand-in Roblox window) and the Wine modules we build |
 | `docker/Dockerfile` | the one image |
-| `docker/macro/` | the macro's Python packages (Fuzzy is the only Python in the image) |
+| `docker/macro/` | the macro's Python packages (Fuzzy and `hub/reader/` are the only Python in the image) |
 | `scripts/` | patch workflow; `macro-layout.mjs` (JS, because it runs Fuzzy's own page scripts) |
 
 ## Commands

@@ -546,3 +546,37 @@ async fn the_macro_asks_whether_its_own_game_runs() {
     server.abort();
     a.roblox.stop().await;
 }
+
+#[tokio::test]
+async fn the_macros_report_goes_into_the_next_sample() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let tmp = tempfile::tempdir().unwrap();
+    let a = account(tmp.path(), json!({"macro_on": true}));
+    fs::create_dir_all(&a.run_dir).unwrap();
+    let server = ipc::serve(&a).await.unwrap();
+    let body = r#"{"totals": {"bugs": 4, "quests": 1}, "backpack": 63, "done": {"wealth_clock": 1799999000},
+        "planters": [{"name": "plastic", "field": "sunflower", "ready_at": 1800003600}]}"#;
+    let request = format!(
+        "POST /local/stats HTTP/1.1\r\nHost: hub\r\nX-Beehive-Local-Token: {}\r\nContent-Type: application/json\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        a.ipc_token,
+        body.len()
+    );
+    let mut stream = tokio::net::UnixStream::connect(&a.fuzzy.hub_socket).await.unwrap();
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    let sample = a.sample(1_800_000_000, Some(12_345)).await;
+    assert_eq!((sample.honey, sample.backpack, sample.on), (Some(12_345), Some(63), true));
+    assert_eq!(sample.totals.get("bugs"), Some(&4));
+    assert!(sample.done.is_empty()); // the first time seen only says when it was
+    assert_eq!(a.game_now()["planters"][0]["field"], "sunflower");
+    // the clock again: done once more
+    a.macro_reported(Report::from_json(&json!({"done": {"wealth_clock": 1_800_000_030u64}})));
+    assert_eq!(a.sample(1_800_000_060, None).await.done, ["wealth_clock"]);
+    // a report goes stale when the macro stops sending
+    a.state().macro_report.as_mut().unwrap().0 = ago(600);
+    assert!(a.sample(1_800_000_120, None).await.totals.is_empty());
+    server.abort();
+}

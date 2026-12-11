@@ -385,6 +385,7 @@ COPY --from=wine /out/opt/wine /opt/wine
 COPY --from=natro /src/natro /opt/natro/app
 COPY --from=natro /out/bin/ /opt/natro/bin/
 COPY hub/web /opt/beehive/web
+COPY hub/reader/ /opt/beehive/reader/
 # the macro's own item pictures (hotbar, planters, nectars) for its settings page, with its licence
 COPY --from=fuzzy-src /src/fuzzy/src/webapp/assets/icons /opt/beehive/web/static/macro/icons
 COPY --from=fuzzy-src /src/fuzzy/LICENSE /opt/beehive/web/static/macro/icons/LICENSE.txt
