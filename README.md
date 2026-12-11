@@ -122,7 +122,7 @@ All optional, as environment variables or in `.env`. See [.env.example](.env.exa
   <img src="docs/architecture.svg" alt="From container to honey" width="100%" />
 </div>
 
-A Rust hub owns the dashboard, the accounts and the Roblox builds. Each account is a headless desktop running Roblox through [Cordial](https://github.com/luohoa97/cordial) and one macro, which reads the game's frames and plays it through Cordial's input socket. See [docs/development.md](docs/development.md) to work on BeeHive.
+A Rust hub owns the dashboard, the accounts and the Roblox builds. Each account is a headless desktop running Roblox through [Cordial](https://github.com/luohoa97/cordial) and one macro, which reads the game's frames and plays it through Cordial's input socket. To work on BeeHive, read [AGENTS.md](AGENTS.md), [CODERULES.md](CODERULES.md) and [docs/development.md](docs/development.md).
 
 ---
 
