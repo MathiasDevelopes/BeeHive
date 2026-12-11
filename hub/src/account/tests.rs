@@ -295,10 +295,10 @@ fn playing(root: &Path) -> (Arc<Account>, Arc<Mutex<Vec<String>>>) {
     (a, calls)
 }
 
-fn macro_is(a: &Account, state: &str) {
+fn macro_is(a: &Account, state: RunState) {
     let code = match state {
-        "running" => 2,
-        "stopped" => 3,
+        RunState::Running => 2,
+        RunState::Stopped => 3,
         _ => 6,
     };
     a.fuzzy.set_state(json!({"ok": true, "run_state": code}));
@@ -316,7 +316,7 @@ fn joins_sent(lines: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
 async fn the_macro_opens_the_game_itself() {
     let tmp = tempfile::tempdir().unwrap();
     let (a, calls) = playing(tmp.path());
-    macro_is(&a, "stopped");
+    macro_is(&a, RunState::Stopped);
     a.drive_game().await;
     assert_eq!(commands(&calls), ["start"]); // its first rejoin opens the game; we do not open it first
     assert!(!a.roblox.running());
@@ -333,12 +333,12 @@ async fn the_macro_opens_the_game_itself() {
 async fn the_game_opens_anyway_if_the_macro_does_not_ask() {
     let tmp = tempfile::tempdir().unwrap();
     let (a, calls) = playing(tmp.path());
-    macro_is(&a, "stopped");
+    macro_is(&a, RunState::Stopped);
     a.drive_game().await;
     a.state().held_until = Some(ago(1)); // the macro had its minute
     a.drive_game().await;
     assert!(a.roblox.running());
-    assert_eq!(a.activity().0, "joining");
+    assert_eq!(a.activity().key, Doing::Joining);
     a.state().start_sent = Some(ago(31));
     a.control.apply("game.joined", &json!({"place_id": 1537690962}));
     a.drive_game().await;
@@ -351,8 +351,8 @@ async fn a_macro_that_stops_itself_closes_the_game() {
     let tmp = tempfile::tempdir().unwrap();
     let (a, _calls) = playing(tmp.path());
     a.control.apply("game.joined", &json!({"place_id": 1537690962}));
-    a.state().macro_was = Some("running");
-    macro_is(&a, "stopped");
+    a.state().macro_was = Some(RunState::Running);
+    macro_is(&a, RunState::Stopped);
     a.drive_game().await;
     assert!(!a.macro_on()); // and the record says so, so the next tick leaves "playing"
     assert!(!a.record().macro_on);
@@ -367,7 +367,7 @@ async fn the_game_stays_closed_while_the_macro_rejoins() {
     a.hold_game().await; // what the macro's "close Roblox" does
     a.drive_game().await;
     assert!(!a.roblox.running());
-    assert_eq!(a.activity().0, "rejoining");
+    assert_eq!(a.activity().key, Doing::Rejoining);
     let sent = fake_socket(&a.devctl_socket(), |_| "ok queued".into());
     a.join(BEE_SWARM, "macro").await;
     assert!(joins_sent(&sent).is_empty()); // nothing running to send it into: the next start carries it
@@ -388,7 +388,7 @@ async fn a_join_goes_into_the_running_game_and_restarts_it_only_if_it_does_not_l
     a.join(&private, "dashboard").await;
     assert_eq!(joins_sent(&sent), [format!("join {private}")]);
     assert!(a.roblox.running());
-    assert_eq!(a.activity().0, "joining");
+    assert_eq!(a.activity().key, Doing::Joining);
     a.state().join.as_mut().unwrap().deadline = ago(1);
     a.drive_game().await;
     assert!(!a.roblox.running()); // it did not land in time: start again on the link
@@ -579,4 +579,24 @@ async fn the_macros_report_goes_into_the_next_sample() {
     a.state().macro_report.as_mut().unwrap().0 = ago(600);
     assert!(a.sample(1_800_000_120, None).await.totals.is_empty());
     server.abort();
+}
+
+#[test]
+fn a_sample_keeps_the_word_the_dashboard_shows() {
+    let all = [
+        Doing::Stopped,
+        Doing::Blocked,
+        Doing::Waiting,
+        Doing::SignIn,
+        Doing::Ready,
+        Doing::Opening,
+        Doing::Joining,
+        Doing::Rejoining,
+        Doing::Starting,
+        Doing::Running,
+        Doing::Paused,
+    ];
+    for doing in all {
+        assert_eq!(json!(doing), doing.as_str());
+    }
 }

@@ -5,7 +5,7 @@ use super::*;
 use crate::account::{Account, Phase};
 use crate::config::Config;
 use crate::ipc;
-use crate::macros::MacroKind;
+use crate::macros::{MacroKind, RunState};
 use crate::roblox::{Builds, OnNewBuild};
 use crate::testing::fake_program;
 
@@ -33,13 +33,13 @@ fn the_bridges_lines_set_the_run_state_and_ask_for_the_game() {
         (heard, lock(&n.seen).run_state)
     };
     assert_eq!(seen("ready"), (Heard::Nothing, None)); // Natro's window up is not Natro ready: a Start is dropped
-    assert_eq!(seen("state ready"), (Heard::Nothing, Some("stopped")));
-    assert_eq!(seen("state starting"), (Heard::Nothing, Some("starting")));
+    assert_eq!(seen("state ready"), (Heard::Nothing, Some(RunState::Stopped)));
+    assert_eq!(seen("state starting"), (Heard::Nothing, Some(RunState::Starting)));
     assert_eq!(seen("game join roblox://placeID=1537690962").0, Heard::Join("roblox://placeID=1537690962".into()));
-    assert_eq!(seen("state running").1, Some("running"));
-    assert_eq!(seen("state sideways").1, Some("running")); // not a state: ignored
+    assert_eq!(seen("state running").1, Some(RunState::Running));
+    assert_eq!(seen("state sideways").1, Some(RunState::Running)); // not a state: ignored
     assert_eq!(seen("game stop").0, Heard::GameStopped);
-    assert_eq!(seen("reload").1, Some("stopped")); // Natro's Stop reloads it
+    assert_eq!(seen("reload").1, Some(RunState::Stopped)); // Natro's Stop reloads it
     n.heard("status Gathering: Sunflower");
     assert_eq!(lock(&n.seen).status, "Gathering: Sunflower");
     assert_eq!(n.run_state(), None); // nothing of that counts while the process isn't running
@@ -206,20 +206,20 @@ async fn natro_opens_the_game_through_the_hub_and_its_wine_ends_with_it() {
     let game = home.join("prefix/drive_c/beehive/RobloxPlayerBeta.exe");
     assert!(game.is_file() && !game.is_symlink());
     assert!(home.join("app/submacros/natro_macro.ahk").exists());
-    until("Natro's window", || a.macro_run_state() == Some("stopped")).await;
+    until("Natro's window", || a.macro_run_state() == Some(RunState::Stopped)).await;
 
     a.drive_game().await; // Natro is waiting: start it, and it opens the game itself
     assert!(!a.roblox.running());
     let private = "roblox://experiences/start?placeId=1537690962&linkCode=abc";
     until("the join", || a.state().join_link.as_deref() == Some(private)).await;
-    until("running", || a.macro_run_state() == Some("running")).await;
+    until("running", || a.macro_run_state() == Some(RunState::Running)).await;
     assert_eq!(a.status(&crate::stats::Stats::default())["macro"]["status"], "Begin: Macro");
     a.drive_game().await;
     assert!(a.roblox.running());
     assert!(a.roblox.argv().contains(&private.to_string()));
 
     assert_eq!(a.macro_command("pause").await["ok"], true);
-    until("paused", || a.macro_run_state() == Some("paused")).await;
+    until("paused", || a.macro_run_state() == Some(RunState::Paused)).await;
     assert!(a.use_macro(MacroKind::Fuzzy).await.is_err()); // one macro per game: not while it plays
 
     a.natro.stop().await;

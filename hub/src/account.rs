@@ -43,7 +43,7 @@ use crate::cordial::{self, RuntimeControl};
 use crate::fuzzy::{Macro, MacroPaths};
 use crate::history::{History, Report, Sample};
 use crate::ipc;
-use crate::macros::MacroKind;
+use crate::macros::{MacroKind, RunState};
 use crate::natro::{self, Natro, NatroPaths};
 use crate::procs::{Events, Managed};
 use crate::roblox::Builds;
@@ -93,17 +93,47 @@ pub enum Phase {
     Blocked,
 }
 
-impl Phase {
+/// What an account is doing, as one word for the dashboard to colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Doing {
+    Stopped,
+    Blocked,
+    Waiting,
+    SignIn,
+    Ready,
+    Opening,
+    Joining,
+    Rejoining,
+    Starting,
+    Running,
+    Paused,
+}
+
+impl Doing {
+    /// The word a statistics sample keeps.
     pub fn as_str(self) -> &'static str {
         match self {
-            Phase::Stopped => "stopped",
-            Phase::Waiting => "waiting",
-            Phase::SignIn => "sign_in",
-            Phase::Ready => "ready",
-            Phase::Playing => "playing",
-            Phase::Blocked => "blocked",
+            Doing::Stopped => "stopped",
+            Doing::Blocked => "blocked",
+            Doing::Waiting => "waiting",
+            Doing::SignIn => "sign_in",
+            Doing::Ready => "ready",
+            Doing::Opening => "opening",
+            Doing::Joining => "joining",
+            Doing::Rejoining => "rejoining",
+            Doing::Starting => "starting",
+            Doing::Running => "running",
+            Doing::Paused => "paused",
         }
     }
+}
+
+/// What an account is doing: the word, and what the dashboard says about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Activity {
+    pub key: Doing,
+    pub label: String,
 }
 
 /// What is kept in /data/hub/accounts.json for an account.
@@ -149,7 +179,7 @@ pub(crate) struct State {
     /// The macro closed the game and will ask for it again before this.
     pub held_until: Option<Instant>,
     /// The macro's run state at the last tick.
-    pub macro_was: Option<&'static str>,
+    pub macro_was: Option<RunState>,
     /// When the hub last told the macro to start.
     pub start_sent: Option<Instant>,
     /// The Roblox start whose loading was checked (`check_loaded`).
@@ -325,8 +355,8 @@ impl Account {
 
     // ---- the macro, whichever it is ----
 
-    /// running | paused | starting | stopping | stopped, or `None` while the macro can't be asked.
-    pub fn macro_run_state(&self) -> Option<&'static str> {
+    /// `None` while the macro can't be asked.
+    pub fn macro_run_state(&self) -> Option<RunState> {
         match self.macro_kind() {
             MacroKind::Fuzzy => self.fuzzy.run_state(),
             MacroKind::Natro => self.natro.run_state(),
@@ -536,40 +566,42 @@ impl Account {
         }
     }
 
-    /// What the account is doing, as one key and the words the dashboard shows. The only place this is decided.
-    pub fn activity(&self) -> (&'static str, String) {
+    /// What the account is doing. The only place this is decided.
+    pub fn activity(&self) -> Activity {
         let (phase, problem, held, joining) = {
             let s = self.state();
             (s.phase, s.problem.clone(), s.held(), s.join.is_some())
         };
-        let say = |key, label: &str| (key, label.to_string());
+        let say = |key, label: &str| Activity { key, label: label.to_string() };
         match phase {
-            Phase::Stopped => return say("stopped", "Switched off"),
-            Phase::Blocked => return ("blocked", problem.unwrap_or_else(|| "Needs attention".into())),
-            Phase::Waiting => return say("waiting", "Waiting for Roblox to download"),
-            Phase::SignIn => return say("sign_in", "Sign in to Roblox on the Screen tab"),
-            Phase::Ready => return say("ready", "Ready: start the macro to open the game"),
+            Phase::Stopped => return say(Doing::Stopped, "Switched off"),
+            Phase::Blocked => {
+                return Activity { key: Doing::Blocked, label: problem.unwrap_or_else(|| "Needs attention".into()) };
+            }
+            Phase::Waiting => return say(Doing::Waiting, "Waiting for Roblox to download"),
+            Phase::SignIn => return say(Doing::SignIn, "Sign in to Roblox on the Screen tab"),
+            Phase::Ready => return say(Doing::Ready, "Ready: start the macro to open the game"),
             Phase::Playing => {}
         }
         if let Some(halt) = self.roblox.halt() {
-            return say("blocked", halt.reason);
+            return say(Doing::Blocked, halt.reason);
         }
         if held {
-            return say("rejoining", "The macro is rejoining");
+            return say(Doing::Rejoining, "The macro is rejoining");
         }
         if joining {
-            return say("joining", "Changing server");
+            return say(Doing::Joining, "Changing server");
         }
         if !self.roblox.running() {
-            return say("opening", "Opening the game");
+            return say(Doing::Opening, "Opening the game");
         }
         if !self.control.in_game() {
-            return say("joining", "Joining Bee Swarm Simulator");
+            return say(Doing::Joining, "Joining Bee Swarm Simulator");
         }
         match self.macro_run_state() {
-            Some("running") => say("running", "Macro running"),
-            Some("paused") => say("paused", "Macro paused"),
-            _ => say("starting", "Starting the macro"),
+            Some(RunState::Running) => say(Doing::Running, "Macro running"),
+            Some(RunState::Paused) => say(Doing::Paused, "Macro paused"),
+            _ => say(Doing::Starting, "Starting the macro"),
         }
     }
 
@@ -601,7 +633,7 @@ impl Account {
 
     /// Pause and resume go straight to the macro; they leave the game as it is.
     pub async fn macro_command(&self, action: &str) -> Value {
-        if !matches!(self.macro_run_state(), Some("running" | "paused")) {
+        if !self.macro_run_state().is_some_and(RunState::is_active) {
             return json!({"ok": false, "error": "The macro is not running."});
         }
         let result = self.tell_macro(action).await;
@@ -684,12 +716,12 @@ impl Account {
 
     /// The honey counter is on the screen: the game runs and the macro plays it.
     pub fn honey_visible(&self) -> bool {
-        self.activity().0 == "running"
+        self.activity().key == Doing::Running
     }
 
     /// This minute of the account. `honey` is what the hub read off its screen.
     pub async fn sample(&self, t: u64, honey: Option<u64>) -> Sample {
-        let (state, _) = self.activity();
+        let doing = self.activity().key;
         let kind = self.macro_kind();
         // Natro's planters and quests mean something while it is off too; its file is read, never written
         let natro_report = if kind == MacroKind::Natro {
@@ -717,7 +749,7 @@ impl Account {
         s.last_cpu = Some((t, cpu_seconds));
         let sample = Sample {
             t,
-            state: state.to_string(),
+            state: doing.as_str().to_string(),
             on: s.record.macro_on,
             honey,
             backpack: report.backpack,
@@ -741,7 +773,7 @@ impl Account {
 
     /// The snapshot the dashboard shows. Built from what the loop already knows; asks nobody.
     pub fn status(&self, stats: &Stats) -> Value {
-        let (key, label) = self.activity();
+        let activity = self.activity();
         let kind = self.macro_kind();
         let run_state = self.macro_run_state();
         let running = self.macro_proc().running();
@@ -762,7 +794,7 @@ impl Account {
         json!({
             "name": self.name,
             "phase": s.phase,
-            "activity": {"key": key, "label": label},
+            "activity": activity,
             "macro_on": s.record.macro_on,
             "problem": s.problem.clone().or_else(|| self.roblox.halt().map(|h| h.reason.to_string())),
             "uptime_seconds": self.started.elapsed().as_secs(),
