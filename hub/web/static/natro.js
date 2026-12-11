@@ -5,32 +5,13 @@
 // defaults (not its window, hotkeys, updates or what it records). The hub checks each value it writes.
 // "Patterns & paths" uploads .ahk files for every Natro account; they join Natro when it next starts.
 import { html, useState, useEffect, useCallback, useContext, useRef } from "/static/vendor/preact-htm.js";
-import { MACROS, api, accountPath, Toasts, Icon, remember } from "/static/lib.js";
-import { Option, Group, JoinServer, plain } from "/static/macro.js";
-
-let layoutLoad = null;
-function useLayout() {
-  const [layout, setLayout] = useState(null);
-  useEffect(() => {
-    layoutLoad ??= fetch("/static/macro/natro.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    layoutLoad.then(setLayout);
-  }, []);
-  return layout;
-}
-
-function useSettings(name) {
-  const [data, setData] = useState(null);
-  const load = useCallback(async () => {
-    setData(await api(accountPath(name, "macro/settings")).catch(() => ({ ok: false })));
-  }, [name]);
-  useEffect(() => { load(); }, [load]);
-  return [data, load];
-}
+import { MACROS, api, accountPath, useStaticJson, Toasts, Icon, remember } from "/static/lib.js";
+import { Option, Group, JoinServer, plain, useMacroSettings } from "/static/macro.js";
 
 export function NatroSettings({ a }) {
   const toast = useContext(Toasts);
-  const layout = useLayout();
-  const [data, reload] = useSettings(a.name);
+  const layout = useStaticJson("/static/macro/natro.json");
+  const [data, reload] = useMacroSettings(a.name);
   const [cat, setCat] = useState(() => remember.get("beehive.natro.category", "gather"));
   const [query, setQuery] = useState("");
   // the file changes when the macro stops (Natro writes its stats): read it again then
