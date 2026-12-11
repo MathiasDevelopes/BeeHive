@@ -8,7 +8,7 @@
 #   patches.sh <project> bump SHA   move the pin to SHA and rebase the patches onto it
 set -euo pipefail
 cd "$(dirname "$0")/.."
-project="${1:?project: fuzzy or cordial}"; action="${2:-}"
+project="${1:?project: fuzzy, cordial, natro or wine}"; action="${2:-}"
 PATCHES="patches/$project"
 [ -f "$PATCHES/UPSTREAM" ] || { echo "no $PATCHES/UPSTREAM" >&2; exit 2; }
 # shellcheck disable=SC1090
@@ -48,6 +48,9 @@ case "$action" in
     case "$project" in
       fuzzy)   sed -i "s/^ARG FUZZY_COMMIT=.*/ARG FUZZY_COMMIT=$new/" docker/Dockerfile ;;
       cordial) sed -i "s/^ARG CORDIAL_SRC_COMMIT=.*/ARG CORDIAL_SRC_COMMIT=$new/" docker/Dockerfile ;;
+      natro)   sed -i "s/^ARG NATRO_COMMIT=.*/ARG NATRO_COMMIT=$new/" docker/Dockerfile ;;
+      # the tag is yours to set: ARG WINE_TAG and the tag named in patches/wine/UPSTREAM
+      wine)    sed -i "s/^ARG WINE_COMMIT=.*/ARG WINE_COMMIT=$new/" docker/Dockerfile ;;
     esac
     "$0" "$project" refresh
     ;;
