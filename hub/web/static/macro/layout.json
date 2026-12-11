@@ -190,6 +190,20 @@
          ]
         },
         {
+         "id": "alignment",
+         "title": "Alignment",
+         "desc": "Studs the pattern moves to line itself back up after its repetitions. Only for patterns that align",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "repetitions",
+         "title": "Repetitions",
+         "desc": "Times the pattern repeats before it aligns. Only for patterns that align",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
          "id": "invert_lr",
          "title": "Invert Left/Right",
          "desc": "Invert left and right of the pattern. Instead of going left, it will go right and vice versa",
@@ -204,8 +218,8 @@
        ]
       },
       {
-       "title": "Rotate Camera",
-       "desc": "Rotate camera before gathering",
+       "title": "Camera",
+       "desc": "How to set the camera before gathering. Tilt and zoom are undone when the gather ends",
        "settings": [
         {
          "id": "turn",
@@ -248,6 +262,86 @@
           {
            "value": 4,
            "label": "4"
+          }
+         ]
+        },
+        {
+         "id": "camera_tilt",
+         "title": "Tilt",
+         "desc": "Steps to tilt the camera up or down from where it is",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": -6,
+           "label": "Down 6"
+          },
+          {
+           "value": -5,
+           "label": "Down 5"
+          },
+          {
+           "value": -4,
+           "label": "Down 4"
+          },
+          {
+           "value": -3,
+           "label": "Down 3"
+          },
+          {
+           "value": -2,
+           "label": "Down 2"
+          },
+          {
+           "value": -1,
+           "label": "Down 1"
+          },
+          {
+           "value": 0,
+           "label": "None"
+          },
+          {
+           "value": 1,
+           "label": "Up 1"
+          },
+          {
+           "value": 2,
+           "label": "Up 2"
+          },
+          {
+           "value": 3,
+           "label": "Up 3"
+          }
+         ]
+        },
+        {
+         "id": "camera_zoom",
+         "title": "Zoom In",
+         "desc": "Steps to zoom the camera in from where it is",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 0,
+           "label": "None"
+          },
+          {
+           "value": 1,
+           "label": "1"
+          },
+          {
+           "value": 2,
+           "label": "2"
+          },
+          {
+           "value": 3,
+           "label": "3"
+          },
+          {
+           "value": 4,
+           "label": "4"
+          },
+          {
+           "value": 5,
+           "label": "5"
           }
          ]
         }
@@ -655,8 +749,8 @@
         },
         {
          "id": "memory_match_rewards",
-         "title": "Preferred Rewards",
-         "desc": "When any rewards are selected, known matching pairs for those rewards are prioritized. Tile badges show where each reward can appear: N = normal, M = mega, E = extreme, W = winter. Leave empty to solve normally.",
+         "title": "High-Priority Rewards",
+         "desc": "When any rewards are selected, known matching pairs for those rewards are claimed first. They only rank rewards that are not disabled. Tile badges show where each reward can appear: N = normal, M = mega, E = extreme, W = winter. Leave empty to solve normally.",
          "kind": "multicheck",
          "options": [
           {
@@ -820,6 +914,562 @@
            "label": "Swirled Wax"
           }
          ]
+        },
+        {
+         "id": "memory_match_disabled_rewards",
+         "title": "Disabled Rewards",
+         "desc": "Known matching pairs for the selected rewards are never claimed on any board, even on the last chance. Rewards the macro cannot recognize on a tile can still be matched. Quests that need pairs follow this too.",
+         "kind": "multicheck",
+         "options": [
+          {
+           "value": "blueberries",
+           "label": "Blueberries"
+          },
+          {
+           "value": "enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "field dice",
+           "label": "Field Dice"
+          },
+          {
+           "value": "glitter",
+           "label": "Glitter"
+          },
+          {
+           "value": "gumdrops",
+           "label": "Gumdrops"
+          },
+          {
+           "value": "honeysuckles",
+           "label": "Honeysuckles"
+          },
+          {
+           "value": "jelly beans",
+           "label": "Jelly Beans"
+          },
+          {
+           "value": "magic bean",
+           "label": "Magic Bean"
+          },
+          {
+           "value": "micro-converter",
+           "label": "Micro-Converter"
+          },
+          {
+           "value": "moon charms",
+           "label": "Moon Charms"
+          },
+          {
+           "value": "oil",
+           "label": "Oil"
+          },
+          {
+           "value": "pineapples",
+           "label": "Pineapples"
+          },
+          {
+           "value": "royal jelly",
+           "label": "Royal Jelly"
+          },
+          {
+           "value": "strawberries",
+           "label": "Strawberries"
+          },
+          {
+           "value": "sunflower seeds",
+           "label": "Sunflower Seeds"
+          },
+          {
+           "value": "tickets",
+           "label": "Tickets"
+          },
+          {
+           "value": "treats",
+           "label": "Treats"
+          },
+          {
+           "value": "coconuts",
+           "label": "Coconuts"
+          },
+          {
+           "value": "glue",
+           "label": "Glue"
+          },
+          {
+           "value": "cyan decorative border sticker",
+           "label": "Cyan Decorative Border Sticker"
+          },
+          {
+           "value": "star jelly",
+           "label": "Star Jelly"
+          },
+          {
+           "value": "blue extract",
+           "label": "Blue Extract"
+          },
+          {
+           "value": "cloud vial",
+           "label": "Cloud Vial"
+          },
+          {
+           "value": "diamond egg",
+           "label": "Diamond Egg"
+          },
+          {
+           "value": "gold egg",
+           "label": "Gold Egg"
+          },
+          {
+           "value": "sideways spirit bear sticker",
+           "label": "Sideways Spirit Bear Sticker"
+          },
+          {
+           "value": "red extract",
+           "label": "Red Extract"
+          },
+          {
+           "value": "star treat",
+           "label": "Star Treat"
+          },
+          {
+           "value": "stingers",
+           "label": "Stingers"
+          },
+          {
+           "value": "tropical drink",
+           "label": "Tropical Drink"
+          },
+          {
+           "value": "festive bean",
+           "label": "Festive Bean"
+          },
+          {
+           "value": "gingerbread bear",
+           "label": "Gingerbread Bear"
+          },
+          {
+           "value": "hard wax",
+           "label": "Hard Wax"
+          },
+          {
+           "value": "mythic egg",
+           "label": "Mythic Egg"
+          },
+          {
+           "value": "night bell",
+           "label": "Night Bell"
+          },
+          {
+           "value": "silver egg",
+           "label": "Silver Egg"
+          },
+          {
+           "value": "smooth dice",
+           "label": "Smooth Dice"
+          },
+          {
+           "value": "soft wax",
+           "label": "Soft Wax"
+          },
+          {
+           "value": "super smoothie",
+           "label": "Super Smoothie"
+          },
+          {
+           "value": "swirled wax",
+           "label": "Swirled Wax"
+          }
+         ]
+        },
+        {
+         "id": "memory_match_disabled_rewards_normal",
+         "title": "Memory Match Rewards",
+         "desc": "Rewards this board may claim. Click a tile to turn it off for this board only. Rewards disabled for all boards stay off here too.",
+         "kind": "multicheck",
+         "options": [
+          {
+           "value": "blueberries",
+           "label": "Blueberries"
+          },
+          {
+           "value": "enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "field dice",
+           "label": "Field Dice"
+          },
+          {
+           "value": "glitter",
+           "label": "Glitter"
+          },
+          {
+           "value": "gumdrops",
+           "label": "Gumdrops"
+          },
+          {
+           "value": "honeysuckles",
+           "label": "Honeysuckles"
+          },
+          {
+           "value": "jelly beans",
+           "label": "Jelly Beans"
+          },
+          {
+           "value": "magic bean",
+           "label": "Magic Bean"
+          },
+          {
+           "value": "micro-converter",
+           "label": "Micro-Converter"
+          },
+          {
+           "value": "moon charms",
+           "label": "Moon Charms"
+          },
+          {
+           "value": "oil",
+           "label": "Oil"
+          },
+          {
+           "value": "pineapples",
+           "label": "Pineapples"
+          },
+          {
+           "value": "royal jelly",
+           "label": "Royal Jelly"
+          },
+          {
+           "value": "strawberries",
+           "label": "Strawberries"
+          },
+          {
+           "value": "sunflower seeds",
+           "label": "Sunflower Seeds"
+          },
+          {
+           "value": "tickets",
+           "label": "Tickets"
+          },
+          {
+           "value": "treats",
+           "label": "Treats"
+          }
+         ]
+        },
+        {
+         "id": "memory_match_disabled_rewards_mega",
+         "title": "Mega Memory Match Rewards",
+         "desc": "Rewards this board may claim. Click a tile to turn it off for this board only. Rewards disabled for all boards stay off here too.",
+         "kind": "multicheck",
+         "options": [
+          {
+           "value": "blueberries",
+           "label": "Blueberries"
+          },
+          {
+           "value": "enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "field dice",
+           "label": "Field Dice"
+          },
+          {
+           "value": "glitter",
+           "label": "Glitter"
+          },
+          {
+           "value": "gumdrops",
+           "label": "Gumdrops"
+          },
+          {
+           "value": "honeysuckles",
+           "label": "Honeysuckles"
+          },
+          {
+           "value": "jelly beans",
+           "label": "Jelly Beans"
+          },
+          {
+           "value": "magic bean",
+           "label": "Magic Bean"
+          },
+          {
+           "value": "micro-converter",
+           "label": "Micro-Converter"
+          },
+          {
+           "value": "moon charms",
+           "label": "Moon Charms"
+          },
+          {
+           "value": "oil",
+           "label": "Oil"
+          },
+          {
+           "value": "pineapples",
+           "label": "Pineapples"
+          },
+          {
+           "value": "royal jelly",
+           "label": "Royal Jelly"
+          },
+          {
+           "value": "strawberries",
+           "label": "Strawberries"
+          },
+          {
+           "value": "sunflower seeds",
+           "label": "Sunflower Seeds"
+          },
+          {
+           "value": "tickets",
+           "label": "Tickets"
+          },
+          {
+           "value": "treats",
+           "label": "Treats"
+          },
+          {
+           "value": "coconuts",
+           "label": "Coconuts"
+          },
+          {
+           "value": "glue",
+           "label": "Glue"
+          },
+          {
+           "value": "cyan decorative border sticker",
+           "label": "Cyan Decorative Border Sticker"
+          },
+          {
+           "value": "star jelly",
+           "label": "Star Jelly"
+          }
+         ]
+        },
+        {
+         "id": "memory_match_disabled_rewards_extreme",
+         "title": "Extreme Memory Match Rewards",
+         "desc": "Rewards this board may claim. Click a tile to turn it off for this board only. Rewards disabled for all boards stay off here too.",
+         "kind": "multicheck",
+         "options": [
+          {
+           "value": "blueberries",
+           "label": "Blueberries"
+          },
+          {
+           "value": "enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "glitter",
+           "label": "Glitter"
+          },
+          {
+           "value": "gumdrops",
+           "label": "Gumdrops"
+          },
+          {
+           "value": "honeysuckles",
+           "label": "Honeysuckles"
+          },
+          {
+           "value": "jelly beans",
+           "label": "Jelly Beans"
+          },
+          {
+           "value": "magic bean",
+           "label": "Magic Bean"
+          },
+          {
+           "value": "micro-converter",
+           "label": "Micro-Converter"
+          },
+          {
+           "value": "oil",
+           "label": "Oil"
+          },
+          {
+           "value": "pineapples",
+           "label": "Pineapples"
+          },
+          {
+           "value": "royal jelly",
+           "label": "Royal Jelly"
+          },
+          {
+           "value": "strawberries",
+           "label": "Strawberries"
+          },
+          {
+           "value": "sunflower seeds",
+           "label": "Sunflower Seeds"
+          },
+          {
+           "value": "tickets",
+           "label": "Tickets"
+          },
+          {
+           "value": "treats",
+           "label": "Treats"
+          },
+          {
+           "value": "coconuts",
+           "label": "Coconuts"
+          },
+          {
+           "value": "star jelly",
+           "label": "Star Jelly"
+          },
+          {
+           "value": "blue extract",
+           "label": "Blue Extract"
+          },
+          {
+           "value": "cloud vial",
+           "label": "Cloud Vial"
+          },
+          {
+           "value": "diamond egg",
+           "label": "Diamond Egg"
+          },
+          {
+           "value": "gold egg",
+           "label": "Gold Egg"
+          },
+          {
+           "value": "sideways spirit bear sticker",
+           "label": "Sideways Spirit Bear Sticker"
+          },
+          {
+           "value": "red extract",
+           "label": "Red Extract"
+          },
+          {
+           "value": "star treat",
+           "label": "Star Treat"
+          },
+          {
+           "value": "stingers",
+           "label": "Stingers"
+          },
+          {
+           "value": "tropical drink",
+           "label": "Tropical Drink"
+          }
+         ]
+        },
+        {
+         "id": "memory_match_disabled_rewards_winter",
+         "title": "Winter Memory Match Rewards",
+         "desc": "Rewards this board may claim. Click a tile to turn it off for this board only. Rewards disabled for all boards stay off here too.",
+         "kind": "multicheck",
+         "options": [
+          {
+           "value": "enzymes",
+           "label": "Enzymes"
+          },
+          {
+           "value": "field dice",
+           "label": "Field Dice"
+          },
+          {
+           "value": "glitter",
+           "label": "Glitter"
+          },
+          {
+           "value": "gumdrops",
+           "label": "Gumdrops"
+          },
+          {
+           "value": "honeysuckles",
+           "label": "Honeysuckles"
+          },
+          {
+           "value": "jelly beans",
+           "label": "Jelly Beans"
+          },
+          {
+           "value": "magic bean",
+           "label": "Magic Bean"
+          },
+          {
+           "value": "micro-converter",
+           "label": "Micro-Converter"
+          },
+          {
+           "value": "oil",
+           "label": "Oil"
+          },
+          {
+           "value": "tickets",
+           "label": "Tickets"
+          },
+          {
+           "value": "star jelly",
+           "label": "Star Jelly"
+          },
+          {
+           "value": "diamond egg",
+           "label": "Diamond Egg"
+          },
+          {
+           "value": "gold egg",
+           "label": "Gold Egg"
+          },
+          {
+           "value": "star treat",
+           "label": "Star Treat"
+          },
+          {
+           "value": "tropical drink",
+           "label": "Tropical Drink"
+          },
+          {
+           "value": "festive bean",
+           "label": "Festive Bean"
+          },
+          {
+           "value": "gingerbread bear",
+           "label": "Gingerbread Bear"
+          },
+          {
+           "value": "hard wax",
+           "label": "Hard Wax"
+          },
+          {
+           "value": "mythic egg",
+           "label": "Mythic Egg"
+          },
+          {
+           "value": "night bell",
+           "label": "Night Bell"
+          },
+          {
+           "value": "silver egg",
+           "label": "Silver Egg"
+          },
+          {
+           "value": "smooth dice",
+           "label": "Smooth Dice"
+          },
+          {
+           "value": "soft wax",
+           "label": "Soft Wax"
+          },
+          {
+           "value": "super smoothie",
+           "label": "Super Smoothie"
+          },
+          {
+           "value": "swirled wax",
+           "label": "Swirled Wax"
+          }
+         ]
         }
        ]
       },
@@ -931,78 +1581,6 @@
          "desc": "Quantity to offer",
          "kind": "textbox",
          "input": "int"
-        },
-        {
-         "id": "wind_shrine_fields",
-         "title": "Gather In Winds Field",
-         "desc": "After a donation, if the shrine sends winds to one of these fields, gather there for 14 minutes instead of the planned field",
-         "kind": "multicheck",
-         "options": [
-          {
-           "value": "sunflower",
-           "label": "Sunflower"
-          },
-          {
-           "value": "dandelion",
-           "label": "Dandelion"
-          },
-          {
-           "value": "mushroom",
-           "label": "Mushroom"
-          },
-          {
-           "value": "clover",
-           "label": "Clover"
-          },
-          {
-           "value": "blue flower",
-           "label": "Blue Flower"
-          },
-          {
-           "value": "strawberry",
-           "label": "Strawberry"
-          },
-          {
-           "value": "spider",
-           "label": "Spider"
-          },
-          {
-           "value": "bamboo",
-           "label": "Bamboo"
-          },
-          {
-           "value": "pineapple",
-           "label": "Pineapple"
-          },
-          {
-           "value": "stump",
-           "label": "Stump"
-          },
-          {
-           "value": "rose",
-           "label": "Rose"
-          },
-          {
-           "value": "cactus",
-           "label": "Cactus"
-          },
-          {
-           "value": "pumpkin",
-           "label": "Pumpkin"
-          },
-          {
-           "value": "mountain top",
-           "label": "Mountain Top"
-          },
-          {
-           "value": "coconut",
-           "label": "Coconut"
-          },
-          {
-           "value": "pepper",
-           "label": "Pepper"
-          }
-         ]
         }
        ]
       },
@@ -1300,34 +1878,6 @@
          "desc": "How many Magic Beans to plant each time night is detected.",
          "kind": "textbox",
          "input": "int"
-        },
-        {
-         "id": "sprouts_ai_model",
-         "title": "AI Model",
-         "desc": "Model used to search for sprout drops. Loot models chase loot drops; token models use the token priority list.",
-         "kind": "dropdown",
-         "options": [
-          {
-           "value": "standard",
-           "label": "Standard"
-          },
-          {
-           "value": "loot_light",
-           "label": "Loot Light (macOS 12+)"
-          },
-          {
-           "value": "token_light",
-           "label": "Token Light (macOS 12+)"
-          },
-          {
-           "value": "loot_mini",
-           "label": "Loot Mini (macOS 12+)"
-          },
-          {
-           "value": "token_mini",
-           "label": "Token Mini (macOS 12+)"
-          }
-         ]
         },
         {
          "id": "configure-sprout-ai-tokens-button",
@@ -1644,16 +2194,99 @@
          "kind": "checkbox"
         },
         {
+         "id": "ladybug_fields",
+         "title": "Ladybugs: Fields",
+         "desc": "Fields the bug run kills them in. Quests ignore this.",
+         "kind": "multicheck",
+         "options": [
+          {
+           "value": "strawberry",
+           "label": "Strawberry"
+          },
+          {
+           "value": "mushroom",
+           "label": "Mushroom"
+          },
+          {
+           "value": "clover",
+           "label": "Clover"
+          }
+         ]
+        },
+        {
+         "id": "ladybug_loot",
+         "title": "Ladybugs: Collect Loot",
+         "desc": "Walk the field for loot after the kill. Off leaves right away.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "ladybug_min_kill_interval",
+         "title": "Ladybugs: Minimum Time Between Kills (Mins)",
+         "desc": "Minutes to wait after the last kill in any field. 0 kills whenever they respawn.",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
          "id": "rhinobeetle",
          "title": "Rhino Beetles",
          "desc": "Kill and loot rhino beetles",
          "kind": "checkbox"
         },
         {
+         "id": "rhinobeetle_fields",
+         "title": "Rhino Beetles: Fields",
+         "desc": "Fields the bug run kills them in. Quests ignore this.",
+         "kind": "multicheck",
+         "options": [
+          {
+           "value": "clover",
+           "label": "Clover"
+          },
+          {
+           "value": "blue flower",
+           "label": "Blue Flower"
+          },
+          {
+           "value": "bamboo",
+           "label": "Bamboo"
+          },
+          {
+           "value": "pineapple",
+           "label": "Pineapple"
+          }
+         ]
+        },
+        {
+         "id": "rhinobeetle_loot",
+         "title": "Rhino Beetles: Collect Loot",
+         "desc": "Walk the field for loot after the kill. Off leaves right away.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "rhinobeetle_min_kill_interval",
+         "title": "Rhino Beetles: Minimum Time Between Kills (Mins)",
+         "desc": "Minutes to wait after the last kill in any field. 0 kills whenever they respawn.",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
          "id": "scorpion",
          "title": "Scorpions",
-         "desc": "Kill and loot scoprions",
+         "desc": "Kill and loot scorpions",
          "kind": "checkbox"
+        },
+        {
+         "id": "scorpion_loot",
+         "title": "Scorpions: Collect Loot",
+         "desc": "Walk the field for loot after the kill. Off leaves right away.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "scorpion_min_kill_interval",
+         "title": "Scorpions: Minimum Time Between Kills (Mins)",
+         "desc": "Minutes to wait after the last kill in any field. 0 kills whenever they respawn.",
+         "kind": "textbox",
+         "input": "int"
         },
         {
          "id": "mantis",
@@ -1662,16 +2295,71 @@
          "kind": "checkbox"
         },
         {
+         "id": "mantis_fields",
+         "title": "Mantises: Fields",
+         "desc": "Fields the bug run kills them in. Quests ignore this.",
+         "kind": "multicheck",
+         "options": [
+          {
+           "value": "pineapple",
+           "label": "Pineapple"
+          },
+          {
+           "value": "pine tree",
+           "label": "Pine Tree"
+          }
+         ]
+        },
+        {
+         "id": "mantis_loot",
+         "title": "Mantises: Collect Loot",
+         "desc": "Walk the field for loot after the kill. Off leaves right away.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "mantis_min_kill_interval",
+         "title": "Mantises: Minimum Time Between Kills (Mins)",
+         "desc": "Minutes to wait after the last kill in any field. 0 kills whenever they respawn.",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
          "id": "spider",
          "title": "Spider",
          "desc": "Kill and loot the spider",
          "kind": "checkbox"
         },
         {
+         "id": "spider_loot",
+         "title": "Spider: Collect Loot",
+         "desc": "Walk the field for loot after the kill. Off leaves right away.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "spider_min_kill_interval",
+         "title": "Spider: Minimum Time Between Kills (Mins)",
+         "desc": "Minutes to wait after the last kill in any field. 0 kills whenever they respawn.",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
          "id": "werewolf",
          "title": "Werewolf",
          "desc": "Kill and loot the werewolf",
          "kind": "checkbox"
+        },
+        {
+         "id": "werewolf_loot",
+         "title": "Werewolf: Collect Loot",
+         "desc": "Walk the field for loot after the kill. Off leaves right away.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "werewolf_min_kill_interval",
+         "title": "Werewolf: Minimum Time Between Kills (Mins)",
+         "desc": "Minutes to wait after the last kill in any field. 0 kills whenever they respawn.",
+         "kind": "textbox",
+         "input": "int"
         }
        ]
       },
@@ -1819,6 +2507,13 @@
          "title": "Convert When Backpack Is Full",
          "desc": "Walk back to the hive to convert whenever your backpack fills up while attacking, then return to the stump snail.",
          "kind": "checkbox"
+        },
+        {
+         "id": "stump_snail_max_kill_time",
+         "title": "Max Fight Time (Mins)",
+         "desc": "Leave the stump snail after this many minutes and come back to it after the other tasks. Set to 0 for no limit.",
+         "kind": "textbox",
+         "input": "int"
         }
        ]
       },
@@ -2324,7 +3019,7 @@
      "groups": [
       {
        "title": "TAD Alt Sync",
-       "desc": "Start up to two Alt Mode accounts in the default field, then move them with detected field boosts.",
+       "desc": "Start up to three Alt Mode accounts in the default field, then move them with detected field boosts.",
        "settings": [
         {
          "id": "tad_alt_sync_enabled",
@@ -2359,15 +3054,24 @@
          "input": "string"
         },
         {
+         "id": "tad_alt_3_enabled",
+         "title": "TAD Alt 3",
+         "desc": "Enable the third alt.",
+         "kind": "checkbox"
+        },
+        {
+         "id": "tad_alt_3_webhook",
+         "title": "Alt 3 Remote-Control Webhook",
+         "desc": "A webhook in a channel visible to the third alt's Fuzzy Discord bot.",
+         "kind": "textbox",
+         "input": "string"
+        },
+        {
          "id": "tad_alt_default_field",
          "title": "Default Alt Field",
          "desc": "Field restored after the boost expires.",
          "kind": "dropdown",
          "options": [
-          {
-           "value": "none",
-           "label": "none"
-          },
           {
            "value": "sunflower",
            "label": "sunflower"
@@ -2381,8 +3085,8 @@
            "label": "mushroom"
           },
           {
-           "value": "blue_flower",
-           "label": "blue_flower"
+           "value": "blue flower",
+           "label": "blue flower"
           },
           {
            "value": "clover",
@@ -2417,16 +3121,16 @@
            "label": "pumpkin"
           },
           {
-           "value": "pine_tree",
-           "label": "pine_tree"
+           "value": "pine tree",
+           "label": "pine tree"
           },
           {
            "value": "rose",
            "label": "rose"
           },
           {
-           "value": "mountain_top",
-           "label": "mountain_top"
+           "value": "mountain top",
+           "label": "mountain top"
           },
           {
            "value": "pepper",
@@ -2443,6 +3147,133 @@
          "title": "Use My Field Settings For This Field",
          "desc": "Copy the host's current settings for the selected Default Alt Field into the Alt Gather preset.",
          "kind": "button"
+        }
+       ]
+      },
+      {
+       "title": "Send To Field",
+       "desc": "Move an alt right now. It stays in that field until the next boost, and the restore after the current boost skips it. Alts cannot reply over a webhook, so the status only shows what the host last sent.",
+       "settings": [
+        {
+         "id": "tad_alt_send_field",
+         "title": "Field",
+         "desc": "Field to send the alt to.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "sunflower",
+           "label": "sunflower"
+          },
+          {
+           "value": "dandelion",
+           "label": "dandelion"
+          },
+          {
+           "value": "mushroom",
+           "label": "mushroom"
+          },
+          {
+           "value": "blue flower",
+           "label": "blue flower"
+          },
+          {
+           "value": "clover",
+           "label": "clover"
+          },
+          {
+           "value": "strawberry",
+           "label": "strawberry"
+          },
+          {
+           "value": "spider",
+           "label": "spider"
+          },
+          {
+           "value": "bamboo",
+           "label": "bamboo"
+          },
+          {
+           "value": "pineapple",
+           "label": "pineapple"
+          },
+          {
+           "value": "stump",
+           "label": "stump"
+          },
+          {
+           "value": "cactus",
+           "label": "cactus"
+          },
+          {
+           "value": "pumpkin",
+           "label": "pumpkin"
+          },
+          {
+           "value": "pine tree",
+           "label": "pine tree"
+          },
+          {
+           "value": "rose",
+           "label": "rose"
+          },
+          {
+           "value": "mountain top",
+           "label": "mountain top"
+          },
+          {
+           "value": "pepper",
+           "label": "pepper"
+          },
+          {
+           "value": "coconut",
+           "label": "coconut"
+          }
+         ]
+        },
+        {
+         "id": "tad_alt_1_send",
+         "title": "Alt 1",
+         "desc": "Nothing sent yet",
+         "kind": "button"
+        },
+        {
+         "id": "tad_alt_2_send",
+         "title": "Alt 2",
+         "desc": "Nothing sent yet",
+         "kind": "button"
+        },
+        {
+         "id": "tad_alt_3_send",
+         "title": "Alt 3",
+         "desc": "Nothing sent yet",
+         "kind": "button"
+        }
+       ]
+      },
+      {
+       "title": "Boost Field Alt Patterns",
+       "desc": "Pattern the alts use when a boost sends them to one of these fields. Alt's own keeps whatever pattern each alt has for the field. Custom patterns must also exist on each alt.",
+       "settings": [
+        {
+         "id": "tad_alt_pine_pattern",
+         "title": "Pine Tree Pattern",
+         "desc": "Pattern for alts in Pine Tree.",
+         "kind": "dropdown",
+         "options": []
+        },
+        {
+         "id": "tad_alt_bamboo_pattern",
+         "title": "Bamboo Pattern",
+         "desc": "Pattern for alts in Bamboo.",
+         "kind": "dropdown",
+         "options": []
+        },
+        {
+         "id": "tad_alt_blue_flower_pattern",
+         "title": "Blue Flower Pattern",
+         "desc": "Pattern for alts in Blue Flower.",
+         "kind": "dropdown",
+         "options": []
         }
        ]
       },
@@ -2745,7 +3576,7 @@
         {
          "id": "tad_alt_glitter_extend_enabled",
          "title": "Glitter Extending",
-         "desc": "Have the host use Glitter five seconds before the TAD alt boost expires, then return alts after a second boost duration (30 minutes total when Boost Duration is 900).",
+         "desc": "Have the host use Glitter shortly before the TAD alt boost expires, then return alts after a second boost duration (30 minutes total when Boost Duration is 900).",
          "kind": "checkbox"
         },
         {
@@ -2785,6 +3616,89 @@
           {
            "value": 7,
            "label": "7"
+          }
+         ]
+        },
+        {
+         "id": "tad_alt_glitter_lead_seconds",
+         "title": "Glitter Lead Time",
+         "desc": "Seconds before the alt boost ends that the host uses Glitter. Leave room for the host to find Glitter in the inventory.",
+         "kind": "textbox",
+         "input": "float"
+        },
+        {
+         "id": "tad_alt_glitter_fields",
+         "title": "Glitter Fields",
+         "desc": "Only extend boosts in these fields. Leave empty to extend a boost in any field.",
+         "kind": "multicheck",
+         "options": [
+          {
+           "value": "sunflower",
+           "label": "sunflower"
+          },
+          {
+           "value": "dandelion",
+           "label": "dandelion"
+          },
+          {
+           "value": "mushroom",
+           "label": "mushroom"
+          },
+          {
+           "value": "blue flower",
+           "label": "blue flower"
+          },
+          {
+           "value": "clover",
+           "label": "clover"
+          },
+          {
+           "value": "strawberry",
+           "label": "strawberry"
+          },
+          {
+           "value": "spider",
+           "label": "spider"
+          },
+          {
+           "value": "bamboo",
+           "label": "bamboo"
+          },
+          {
+           "value": "pineapple",
+           "label": "pineapple"
+          },
+          {
+           "value": "stump",
+           "label": "stump"
+          },
+          {
+           "value": "cactus",
+           "label": "cactus"
+          },
+          {
+           "value": "pumpkin",
+           "label": "pumpkin"
+          },
+          {
+           "value": "pine tree",
+           "label": "pine tree"
+          },
+          {
+           "value": "rose",
+           "label": "rose"
+          },
+          {
+           "value": "mountain top",
+           "label": "mountain top"
+          },
+          {
+           "value": "pepper",
+           "label": "pepper"
+          },
+          {
+           "value": "coconut",
+           "label": "coconut"
           }
          ]
         }
@@ -4137,6 +5051,14 @@
          "scope": "general"
         },
         {
+         "id": "sprinkler_spacing",
+         "title": "Sprinkler Spacing (studs)",
+         "desc": "With Spread Out Sprinklers on: studs between Silver, Golden and Diamond sprinklers, placed around the start location. Set to 0 to spread them across the whole field",
+         "kind": "textbox",
+         "input": "int",
+         "scope": "general"
+        },
+        {
          "id": "sprinkler_slot",
          "title": "Sprinkler Slot",
          "desc": "The hotbar slot of the sprinkler",
@@ -4303,6 +5225,34 @@
          "input": "int"
         },
         {
+         "id": "convert_max_backpack",
+         "title": "Always Convert At Backpack %",
+         "desc": "After a gather, always go back to convert when the backpack is at least this full. Set to 0 to convert after every gather",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "convert_min_backpack",
+         "title": "Min Backpack % To Convert",
+         "desc": "Below the always-convert %, the backpack must be at least this full before the macro converts on the timer",
+         "kind": "textbox",
+         "input": "int"
+        },
+        {
+         "id": "convert_min_minutes",
+         "title": "Min Mins Between Converts",
+         "desc": "Below the always-convert %, wait at least this many minutes after the last convert before converting again",
+         "kind": "textbox",
+         "input": "float"
+        },
+        {
+         "id": "convert_max_minutes",
+         "title": "Max Mins Between Converts",
+         "desc": "Below the always-convert %, convert once this many minutes have passed since the last convert and the backpack is at the minimum %. Set to 0 to turn this timer off",
+         "kind": "textbox",
+         "input": "float"
+        },
+        {
          "id": "convert_wait",
          "title": "Wait X secs after converting",
          "desc": "Wait for X seconds after converting before moving. Useful for converting the last amount of pollen",
@@ -4346,27 +5296,6 @@
          "title": "Use Sprinkler Model For Field Drift Compensation",
          "desc": "Use AI to detect your sprinkler for field drift compensation instead of the color-based method. If the model cannot run, the macro falls back automatically.",
          "kind": "checkbox",
-         "scope": "general"
-        },
-        {
-         "id": "ai_gather_model",
-         "title": "AI Gather Model",
-         "desc": "Choose the token detection model used by AI Gathering. Light and Mini automatically fall back to Standard if they cannot load.",
-         "kind": "dropdown",
-         "options": [
-          {
-           "value": "standard",
-           "label": "Standard"
-          },
-          {
-           "value": "light",
-           "label": "Light (macOS 12+)"
-          },
-          {
-           "value": "mini",
-           "label": "Mini (macOS 12+)"
-          }
-         ],
          "scope": "general"
         },
         {
@@ -4533,6 +5462,22 @@
          "scope": "general"
         },
         {
+         "id": "inactive_honey_timeout",
+         "title": "Inactive Honey Timeout (secs)",
+         "desc": "With Inactive Honey Reset on, how long a gather can go without making honey before it stops",
+         "kind": "textbox",
+         "input": "int",
+         "scope": "general"
+        },
+        {
+         "id": "full_bag_timeout",
+         "title": "Full Bag Timeout (secs)",
+         "desc": "End an infinite gather once the backpack has been full for this long. Set to 0 to keep gathering. Alt gathers are never ended by it",
+         "kind": "textbox",
+         "input": "int",
+         "scope": "general"
+        },
+        {
          "id": "auto_stop_after",
          "title": "Stop Macro After X Hours",
          "desc": "Automatically stop the macro after this many hours from startup. Set to 0 to disable auto stop.",
@@ -4553,9 +5498,30 @@
        "settings": [
         {
          "id": "use_1080p_virtual_display",
-         "title": "Use 1080p virtual display",
-         "desc": "Runs Roblox with a 1920×1080 game area for consistent detection on Retina screens. Requires macOS 13 or later. Changes apply the next time you start the macro.",
+         "title": "Use virtual display",
+         "desc": "Runs Roblox on a virtual display at 1x scale for consistent detection on Retina screens. Requires macOS 13 or later. Changes apply the next time you start the macro.",
          "kind": "checkbox",
+         "scope": "general"
+        },
+        {
+         "id": "virtual_display_resolution",
+         "title": "Virtual Display Resolution",
+         "desc": "Size of Roblox's game area on the virtual display. Changes apply the next time you start the macro.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "1920x1080",
+           "label": "1920×1080"
+          },
+          {
+           "value": "1600x900",
+           "label": "1600×900"
+          },
+          {
+           "value": "1366x768",
+           "label": "1366×768"
+          }
+         ],
          "scope": "general"
         }
        ]
@@ -4653,6 +5619,52 @@
           {
            "value": "custom",
            "label": "Custom Theme"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "gui_font",
+         "title": "Font",
+         "desc": "The font used across the macro window, picked from the fonts installed on this Mac.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": "default",
+           "label": "Default (Poppins)"
+          }
+         ],
+         "scope": "general"
+        },
+        {
+         "id": "font_scale",
+         "title": "Text Size",
+         "desc": "Makes the text and layout in the macro window larger or smaller.",
+         "kind": "dropdown",
+         "options": [
+          {
+           "value": 80,
+           "label": "80%"
+          },
+          {
+           "value": 90,
+           "label": "90%"
+          },
+          {
+           "value": 100,
+           "label": "100%"
+          },
+          {
+           "value": 110,
+           "label": "110%"
+          },
+          {
+           "value": 125,
+           "label": "125%"
+          },
+          {
+           "value": 150,
+           "label": "150%"
           }
          ],
          "scope": "general"
@@ -4860,7 +5872,7 @@
         {
          "id": "discord_channel_id",
          "title": "Channel ID",
-         "desc": "Default Discord channel ID used for bot-sent notifications.",
+         "desc": "Default Discord channel ID (or channel link) used for bot-sent notifications.",
          "kind": "textbox",
          "input": "string",
          "scope": "general"
@@ -5212,7 +6224,7 @@
       },
       {
        "title": "Notification Routes",
-       "desc": "Optional category-specific destinations. Paste a Discord webhook URL or a Discord channel ID.",
+       "desc": "Optional. Leave a box blank to use the default webhook. Paste a webhook URL (https://discord.com/api/webhooks/...), a numeric Discord channel ID, or a channel link (right-click a channel, Copy Link).",
        "settings": [
         {
          "id": "route_macro_status",
