@@ -3,7 +3,7 @@
 // everything else is plain fetch. Text from the game or the macro is always
 // rendered as text, never as HTML.
 import { html, render, useState, useEffect, useRef, useCallback, useContext } from "/static/vendor/preact-htm.js";
-import { MACROS, macroOf, LoginRequired, api, accountPath, useInterval, Toasts, words, Icon, remember,
+import { MACROS, macroOf, GRAPHICS, inGame, cpuWarning, LoginRequired, api, accountPath, useInterval, Toasts, words, Icon, remember,
   fmtBytes, fmtCores, fmtTime, fmtUptime, fmtHoney } from "/static/lib.js";
 import { FuzzySettings } from "/static/macro.js";
 import { NatroSettings } from "/static/natro.js";
@@ -268,7 +268,7 @@ function AccountCard({ a }) {
   const href = `#/a/${encodeURIComponent(a.name)}${signIn ? "/screen" : ""}`;
   return html`<article class="card">
     <a class="thumb" href=${href} aria-label=${`Open ${a.name}`}>
-      ${a.phase === "playing" && a.roblox?.running ? html`<${LiveImage} name=${a.name} width=${480} every=${4000} alt=${`${a.name} screen`} />`
+      ${inGame(a) ? html`<${LiveImage} name=${a.name} width=${480} every=${4000} alt=${`${a.name} screen`} />`
                               : html`<div class="placeholder">${stateOf(a).label}</div>`}
       <div class="overlay"><${Pill} state=${stateOf(a)} /></div>
     </a>
@@ -279,7 +279,7 @@ function AccountCard({ a }) {
         <span><b>${fmtHoney(a.honey.per_hour)}</b> honey/h</span>
         <${Spark} values=${a.honey.spark} label=${`${a.name}: honey made in each of the last 24 hours`} />
         <span class="muted">${fmtHoney(a.honey.day)} in 24h</span></a>`}
-      ${a.phase === "playing" && (a.graphics === "cpu" || a.graphics === "cpu_fallback") && html`<div class="sub warn-text">Drawn on the CPU: no GPU</div>`}
+      ${cpuWarning(a) && html`<div class="sub warn-text">Drawn on the CPU: no GPU</div>`}
       <div class="meters">
         <${Meter} label="CPU" value=${cpu} max=${4} text=${`${fmtCores(cpu)} cores`} />
         <${Meter} label="Memory" value=${mem} max=${4 * 2 ** 30} text=${fmtBytes(mem)} />
@@ -310,11 +310,7 @@ function Detail({ hive, route }) {
       ${(a.phase === "ready" || a.phase === "playing") && html`<${MacroButtons} a=${a} />`}
       ${a.phase === "playing" && html`<${Action} path=${accountPath(a.name, "restart")} label="Restart game" icon="restart" quiet />`}
     </div>
-    ${a.phase === "playing" && (a.graphics === "cpu" || a.graphics === "cpu_fallback") && html`<div class="notice warn gpu-warn">
-      ${a.graphics === "cpu_fallback"
-        ? "The game is drawn on the CPU because the GPU did not start (see Events). This takes about 4 cores per account."
-        : "The game is drawn on the CPU: no GPU is passed to BeeHive. This takes about 4 cores per account. The README's GPU section says how to give it the card."}
-    </div>`}
+    ${cpuWarning(a) && html`<div class="notice warn gpu-warn">${cpuWarning(a)}</div>`}
     <nav class="tabs" role="tablist">${TABS.map(([id, label]) => html`
       <a class="tab" role="tab" aria-selected=${String(tab === id)} href=${`#/a/${encodeURIComponent(a.name)}/${id}`}>${label}</a>`)}
     </nav>
@@ -357,12 +353,12 @@ function Overview({ a, roblox }) {
     ["Roblox user", g.user_id ?? "—"],
     ["Roblox version", g.engine_version || a.roblox?.pinned || roblox?.version || "—"],
     ["Roblox restarts", a.roblox?.restarts ?? 0],
-    ["Graphics", { gpu: "GPU", directx: "GPU (DirectX, Windows)", cpu: "CPU", cpu_fallback: "CPU (the GPU did not start; see Events)" }[a.graphics] || "—"],
+    ["Graphics", GRAPHICS[a.graphics]?.name || "—"],
   ];
   const r = a.resources || {};
   const line = (name, x) => x && html`<tr><td>${name}</td><td>${fmtCores(x.cpu_cores_used)}</td><td>${fmtBytes(x.rss_bytes)}</td></tr>`;
   return html`<div class="two-col">
-    <div class="live">${a.phase === "playing" && a.roblox?.running
+    <div class="live">${inGame(a)
       ? html`<${LiveImage} name=${a.name} width=${1280} every=${1500} alt=${`${a.name} live screen`} />`
       : html`<div class="placeholder">${subtitle(a)}</div>`}</div>
     <div class="stack">
@@ -391,7 +387,7 @@ function ScreenTab({ a }) {
   const signIn = a.phase === "sign_in";
   const [status, setStatus] = useState("connecting…");
   const [viewOnly, setViewOnly] = useState(!signIn);
-  const watch = viewOnly && a.phase === "playing" && a.roblox?.running;
+  const watch = viewOnly && inGame(a);
   useEffect(() => {
     if (watch) return undefined;
     let closed = false;
