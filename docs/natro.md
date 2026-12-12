@@ -38,6 +38,7 @@ sees and drives the game exactly as Fuzzy does, with no new service.
 | No release check at start (BeeHive never runs downloaded code) | `patches/natro/0001` | 3 lines |
 | The fake game window and the hub's end | `docker/natro/beehive-natro.c` (one PE, two names) | ~250 lines |
 | Status line and run state to the hub | `patches/natro/0002` (`nm_BeeHive`) | ~20 lines |
+| GUI offset found by shape, not by picture: upstream's fix for "Unable to detect in-game GUI offset" (Dec 2026), taken alone from NatroMacroDev's `OCR-text-search` branch. Drop it when the pin reaches a release with it | `patches/natro/0003` (`GetYOffset`) | ~100 lines |
 | The hub's side: process, prefix, settings file, bridge lines | `hub/src/natro.rs`, `ipc::natro_lines` | |
 | The Wine modules we build | `docker/natro/wine-modules.txt` | ~150 of ~860 |
 
@@ -76,7 +77,8 @@ Prefix setup (once per account, by the hub on the first Start): `wineboot -i`, t
   | on top of the image | ~840 MB | ~320 MB |
 * Natro's pictures against the live game: its GUI-offset check (the first thing
   Start needs) finds the pollen bar in a screenshot from a live account on an
-  NVIDIA desktop (offset 22).
+  NVIDIA desktop (offset 22; 21 with the shape check of `patches/natro/0003`, ported
+  to Python for the test, which also follows the bar when the picture moves down).
 * Screen reads on a GPU desktop: each capture waits for the next refresh, so 100
   single pixels took 1.7 s on the live account. Serving reads from the last
   picture for 30 ms (and taking a 128 px tile for a read of a few pixels):
@@ -91,6 +93,12 @@ Prefix setup (once per account, by the hub on the first Start): `wineboot -i`, t
    Cordial's client as its GUI offset does.
 
 ## Left for later
+
+* Upstream Natro is moving its text reading to Windows' OCR engine
+  (`Windows.Media.Ocr`, NatroMacroDev's `OCR-text-search` branch) and starts it
+  at launch. Wine has no such engine, so a pin past that change needs one: a
+  small Wine module that hands the picture to the hub's reader (`hub/reader/`)
+  is the likely way.
 
 * Per-account prefixes could link `system32`/`syswow64` to a read-only template
   in the image instead of 128 MB copies (to verify that Wine accepts it).
