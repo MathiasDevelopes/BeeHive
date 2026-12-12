@@ -139,8 +139,9 @@ Rules:
 ### 4.6 Modules and visibility
 - Default to private; `pub(crate)` for cross-module use; `pub` only where the binary or tests
   need it. No glob imports or re-exports outside tests.
-- Dependencies point one way: `web → hub → account → (cordial, fuzzy, natro, procs, ipc) →
-  (config, util)`. No cycles.
+- Dependencies point one way: `web → hub → account → macros → (fuzzy, natro) → (history,
+  install, procs, state) → (config, util)`; `cordial` and `roblox` sit beside `macros`.
+  Words several layers share (`Phase`, `Doing`, `RunState`) live in `state.rs`. No cycles.
 
 ---
 
@@ -203,7 +204,7 @@ Rules:
   are not ours to fix), uses type hints on new functions, and catches specific exceptions,
   not bare `except:`.
 - **Natro (AutoHotkey).** Natro talks to the hub only through `beehive-natro.exe`'s stdin and
-  stdout (`natro.rs`, `ipc::natro_lines`). Its join links go through `normalize_join_link`.
+  stdout (`natro.rs`, `account::ipc`). Its join links go through `normalize_join_link`.
   Its settings file is written only while Natro is not running.
 - **Cordial.** Only `cordial-run` is rebuilt from patched source; the rest is the verified
   release `.deb`. `CORDIAL_SRC_COMMIT` and `fetch/Cargo.toml`'s rev equal the release tag's

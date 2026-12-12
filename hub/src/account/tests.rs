@@ -124,15 +124,15 @@ fn desktop_uses_the_gpu_only_when_there_is_one() {
 fn on_windows_the_game_draws_through_directx_when_wsl_libraries_are_there() {
     let tmp = tempfile::tempdir().unwrap();
     let a = account(tmp.path(), json!({}));
-    assert_eq!(graphics(&a.cfg, false), "cpu");
+    assert_eq!(graphics(&a.cfg, false), Graphics::Cpu);
     assert!(!a.roblox_env(true).contains_key("LD_LIBRARY_PATH"));
     fs::write(tmp.path().join("dxg"), "").unwrap();
-    assert_eq!(graphics(&a.cfg, false), "cpu"); // the device alone: Mesa cannot reach it
+    assert_eq!(graphics(&a.cfg, false), Graphics::Cpu); // the device alone: Mesa cannot reach it
     let libs = tmp.path().join("wsl/lib");
     fs::create_dir_all(&libs).unwrap();
     fs::write(libs.join("libdxcore.so"), "").unwrap();
     fs::write(libs.join("libd3d12.so"), "").unwrap();
-    assert_eq!(graphics(&a.cfg, false), "directx");
+    assert_eq!(graphics(&a.cfg, false), Graphics::DirectX);
     assert_eq!(a.roblox_env(true)["LD_LIBRARY_PATH"], libs.display().to_string());
     assert_eq!(a.roblox_env(true)["GALLIUM_DRIVER"], "d3d12"); // else Mesa picks llvmpipe, the CPU
     assert_eq!(a.roblox_env(false)["LD_LIBRARY_PATH"], libs.display().to_string()); // sign-in too
@@ -141,7 +141,7 @@ fn on_windows_the_game_draws_through_directx_when_wsl_libraries_are_there() {
     // a render node, when there is one, wins
     fs::create_dir_all(tmp.path().join("dri")).unwrap();
     fs::write(tmp.path().join("dri/renderD128"), "").unwrap();
-    assert_eq!(graphics(&a.cfg, false), "gpu");
+    assert_eq!(graphics(&a.cfg, false), Graphics::Gpu);
     assert!(!a.roblox_env(true).contains_key("LD_LIBRARY_PATH"));
     assert!(!a.roblox_env(true).contains_key("GALLIUM_DRIVER"));
 }
@@ -173,7 +173,7 @@ exec sleep 30"#,
     assert!(a.state().gpu_failed);
     assert!(!a.roblox.want()); // stopped, so the next reconcile starts it with the CPU's settings
     assert!(a.events.kinds().contains(&"roblox.gpu_failed".to_owned()));
-    assert_eq!(graphics(&a.cfg, true), "cpu_fallback");
+    assert_eq!(graphics(&a.cfg, true), Graphics::CpuFallback);
     assert!(!a.roblox_env(true).contains_key("GALLIUM_DRIVER"));
 }
 
@@ -199,7 +199,7 @@ async fn rollback_pins_the_last_build_that_ran() {
         fs::create_dir_all(a.cfg.builds_dir().join(v)).unwrap();
     }
     fs::create_dir_all(&a.profile_dir).unwrap();
-    fs::write(a.profile_dir.join(cordial::LAST_BUILD_FILE), "2.747.0.1").unwrap();
+    fs::write(a.profile_dir.join(cordial::profile::LAST_BUILD_FILE), "2.747.0.1").unwrap();
     a.roll_back().await;
     assert_eq!(a.pinned().as_deref(), Some("2.747.0.1"));
     assert!(a.record().auto_pinned);
@@ -474,7 +474,7 @@ async fn a_join_the_engine_dropped_is_restarted_within_seconds() {
     let a = account(tmp.path(), json!({}));
     a.roblox.configure(&["sleep", "30"], BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]), None);
     a.roblox.start();
-    write_log(&a.profile_dir, cordial::tests::DROPPED_JOIN);
+    write_log(&a.profile_dir, cordial::engine_log::tests::DROPPED_JOIN);
     a.check_loaded().await;
     assert!(a.roblox.running()); // too early to read anything into the log
     a.roblox.set_started_at(before(DROP_CHECK_AFTER + Duration::from_secs(1)));
@@ -490,18 +490,18 @@ async fn a_start_that_froze_is_restarted_within_seconds() {
     a.roblox.configure(&["sleep", "30"], BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]), None);
     a.roblox.start();
     a.roblox.set_started_at(before(DROP_CHECK_AFTER + Duration::from_secs(5)));
-    write_log(&a.profile_dir, cordial::tests::FROZEN_START);
+    write_log(&a.profile_dir, cordial::engine_log::tests::FROZEN_START);
     let log = a.profile_dir.join("data/files/appData/logs/Player_last.log");
-    let quiet = SystemTime::now() - cordial::QUIET_FOR - Duration::from_secs(1);
+    let quiet = SystemTime::now() - cordial::engine_log::QUIET_FOR - Duration::from_secs(1);
     fs::File::options().write(true).open(log).unwrap().set_modified(quiet).unwrap();
     fs::write(a.profile_dir.join(".lock"), "").unwrap();
-    let mut client = cordial::tests::client_holding(&a.profile_dir, false);
-    cordial::tests::wait_for_holder(&a.profile_dir).await;
+    let mut client = cordial::control::tests::client_holding(&a.profile_dir, false);
+    cordial::control::tests::wait_for_holder(&a.profile_dir).await;
     a.check_loaded().await;
     assert!(!a.roblox.running());
     assert!(a.events.kinds().contains(&"roblox.stuck_loading".to_owned()));
     assert!(client.wait().is_ok(), "the client outside the launcher's group is closed too");
-    assert!(cordial::profile_holders(&a.profile_dir).is_empty());
+    assert!(cordial::control::profile_holders(&a.profile_dir).is_empty());
 }
 
 #[tokio::test]
@@ -610,4 +610,10 @@ fn a_sample_keeps_the_word_the_dashboard_shows() {
     for doing in all {
         assert_eq!(json!(doing), doing.as_str());
     }
+}
+
+#[test]
+fn the_dashboard_reads_graphics_by_the_words_it_knows() {
+    let all = [Graphics::Gpu, Graphics::DirectX, Graphics::Cpu, Graphics::CpuFallback];
+    assert_eq!(json!(all), json!(["gpu", "directx", "cpu", "cpu_fallback"])); // app.js names them so
 }

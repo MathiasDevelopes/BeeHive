@@ -12,6 +12,19 @@ export const MACROS = {
 };
 export const macroOf = (a) => MACROS[a?.macro?.kind] || MACROS.fuzzy;
 
+// What draws an account's game (`Graphics` in the hub). `warn`: drawn on the CPU, and why it matters.
+const CPU_COST = "This takes about 4 cores per account.";
+export const GRAPHICS = {
+  gpu: { name: "GPU" },
+  directx: { name: "GPU (DirectX, Windows)" },
+  cpu: { name: "CPU", warn: `The game is drawn on the CPU: no GPU is passed to BeeHive. ${CPU_COST} The README's GPU section says how to give it the card.` },
+  cpu_fallback: { name: "CPU (the GPU did not start; see Events)", warn: `The game is drawn on the CPU because the GPU did not start (see Events). ${CPU_COST}` },
+};
+// The game runs and shows Bee Swarm: what the live picture is worth showing for.
+export const inGame = (a) => a.phase === "playing" && !!a.roblox?.running;
+// Playing, and drawn on the CPU: the dashboard warns.
+export const cpuWarning = (a) => (a.phase === "playing" && GRAPHICS[a.graphics]?.warn) || null;
+
 // ---------- api ----------
 export class LoginRequired extends Error {}
 

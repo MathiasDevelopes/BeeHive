@@ -11,6 +11,7 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::Value;
 use tokio::process::Command;
+use tokio::task::AbortHandle;
 
 use crate::config::{Config, is_commit};
 use crate::roblox::parse_line;
@@ -52,18 +53,20 @@ impl Release {
         Snapshot { image: image(&self.cfg.repository), newer: lock(&self.newer).clone() }
     }
 
-    /// Check now and every few hours, unless this is a local build or the check is off.
-    pub fn start(self: &Arc<Self>) {
+    /// Check now and every few hours, unless this is a local build or the check is off, until the
+    /// returned handle is aborted.
+    pub fn start(self: &Arc<Self>) -> Option<AbortHandle> {
         if !self.cfg.version_check || self.cfg.revision.is_none() {
-            return;
+            return None;
         }
         let me = Arc::clone(self);
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             loop {
                 me.check().await;
                 tokio::time::sleep(CHECK_EVERY).await;
             }
         });
+        Some(task.abort_handle())
     }
 
     pub async fn check(&self) {

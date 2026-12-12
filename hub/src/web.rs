@@ -31,14 +31,22 @@ use tokio::net::TcpStream;
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::WatchStream;
 
-use crate::account::{Account, Phase};
+use crate::account::Account;
 use crate::auth::{Auth, SESSION_TTL, SetupError};
-use crate::cordial::{self, normalize_join_link};
+use crate::cordial::{self, link::normalize_join_link};
 use crate::history::{self, combine};
 use crate::hub::{Hub, is_fresh};
 use crate::macros::MacroKind;
 use crate::natro::library;
+use crate::state::Phase;
 use crate::util::{blocking, unix_secs};
+
+/// A wrong password waits this long, so guessing is slow even within the lock-out's limit.
+const WRONG_PASSWORD_WAIT: Duration = Duration::from_secs(1);
+/// How often the live stream says it is still there, so proxies keep it open.
+const STREAM_KEEP_ALIVE: Duration = Duration::from_secs(15);
+/// How often the live screen pings the browser while nothing moves.
+const SCREEN_HEARTBEAT: Duration = Duration::from_secs(30);
 
 pub const SESSION_COOKIE: &str = "bh_session";
 
@@ -264,7 +272,7 @@ async fn setup(State(app): State<App>, ConnectInfo(peer): ConnectInfo<SocketAddr
         }
         Err(SetupError::Refused(message)) => {
             app.auth.failed(&address);
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            tokio::time::sleep(WRONG_PASSWORD_WAIT).await;
             error(StatusCode::FORBIDDEN, &message)
         }
         Err(SetupError::Invalid(message)) => error(StatusCode::BAD_REQUEST, &message),
@@ -280,7 +288,7 @@ async fn login(State(app): State<App>, ConnectInfo(peer): ConnectInfo<SocketAddr
     let auth = Arc::clone(&app.auth);
     if !blocking(move || auth.check_password(&password)).await {
         app.auth.failed(&address);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        tokio::time::sleep(WRONG_PASSWORD_WAIT).await;
         return error(StatusCode::UNAUTHORIZED, "Wrong password.");
     }
     app.auth.succeeded(&address);
@@ -310,7 +318,7 @@ async fn stream(State(app): State<App>) -> Response {
         let snapshot = snapshot.filter(|s| is_fresh(s))?;
         Some(Ok::<_, Infallible>(Event::default().event("hive").data(snapshot.to_string())))
     });
-    let keep_alive = KeepAlive::new().interval(Duration::from_secs(15)).text("keep-alive");
+    let keep_alive = KeepAlive::new().interval(STREAM_KEEP_ALIVE).text("keep-alive");
     ([("X-Accel-Buffering", "no")], Sse::new(snapshots).keep_alive(keep_alive)).into_response()
 }
 
@@ -404,7 +412,7 @@ async fn account_logs(
     if source == "game" {
         // the game engine's own log file, which says what a stuck loading screen waits on
         let profile = account.profile_dir.clone();
-        let lines = blocking(move || cordial::game_log_tail(&profile, limit)).await;
+        let lines = blocking(move || cordial::engine_log::game_log_tail(&profile, limit)).await;
         return Ok(reply(StatusCode::OK, json!({"ok": true, "source": source, "lines": lines})));
     }
     if let Some(proc) = account.process(&source) {
@@ -602,7 +610,7 @@ async fn relay(mut socket: WebSocket, port: u16) {
         }
     };
     let mut buf = vec![0u8; 64 * 1024];
-    let mut heartbeat = tokio::time::interval(Duration::from_secs(30));
+    let mut heartbeat = tokio::time::interval(SCREEN_HEARTBEAT);
     loop {
         tokio::select! {
             from_browser = socket.recv() => match from_browser {

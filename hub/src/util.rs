@@ -7,6 +7,9 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+/// How often `wait_for_path` looks.
+const PATH_POLL: Duration = Duration::from_millis(200);
+
 /// Lock a mutex. A panic elsewhere doesn't make the data unusable here: the hub keeps going.
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -56,14 +59,14 @@ pub fn round(x: f64, places: i32) -> f64 {
     (x * f).round() / f
 }
 
-/// Wait until `path` exists, checking every 200 ms.
+/// Wait until `path` exists, checking every `PATH_POLL`.
 pub async fn wait_for_path(path: &Path, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
         if path.exists() {
             return true;
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        tokio::time::sleep(PATH_POLL).await;
     }
     tracing::warn!("timed out waiting for {}", path.display());
     false

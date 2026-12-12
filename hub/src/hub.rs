@@ -12,12 +12,13 @@ use std::time::Duration;
 use regex_lite::Regex;
 use serde_json::{Value, json};
 use tokio::sync::{Notify, watch};
+use tokio::task::AbortHandle;
 
 use crate::account::{Account, Record};
 use crate::config::Config;
+use crate::events::Events;
 use crate::honey::Reader;
 use crate::macros::MacroKind;
-use crate::procs::Events;
 use crate::release::Release;
 use crate::roblox::Builds;
 use crate::stats::Stats;
@@ -47,6 +48,8 @@ pub struct Hub {
     snapshots: watch::Sender<Snapshot>,
     /// The snapshot loop is running.
     publishing: AtomicBool,
+    /// The hub's own loops (Roblox builds, release check, statistics, snapshots), stopped by `shutdown`.
+    tasks: Mutex<Vec<AbortHandle>>,
     wake: Notify,
     me: Weak<Hub>,
 }
@@ -77,6 +80,7 @@ impl Hub {
                 accounts: Mutex::default(),
                 snapshots: watch::channel(None).0,
                 publishing: AtomicBool::new(false),
+                tasks: Mutex::default(),
                 wake: Notify::new(),
                 me: Weak::clone(me),
             }
@@ -152,11 +156,12 @@ impl Hub {
             account.start();
         }
         self.save();
-        self.builds.start();
-        self.release.start();
+        let mut tasks = vec![self.builds.start()];
+        tasks.extend(self.release.start());
         if let Some(hub) = self.me.upgrade() {
-            tokio::spawn(async move { hub.keep_statistics().await });
+            tasks.push(tokio::spawn(async move { hub.keep_statistics().await }).abort_handle());
         }
+        lock(&self.tasks).extend(tasks);
         Ok(())
     }
 
@@ -201,6 +206,9 @@ impl Hub {
     }
 
     pub async fn shutdown(&self) {
+        for task in lock(&self.tasks).drain(..) {
+            task.abort();
+        }
         self.reader.stop().await;
         let stops = self.accounts().into_iter().map(|a| tokio::spawn(async move { a.shutdown().await }));
         for stop in stops.collect::<Vec<_>>() {
@@ -302,7 +310,10 @@ impl Hub {
         if !self.publishing.swap(true, Ordering::SeqCst)
             && let Some(hub) = self.me.upgrade()
         {
-            tokio::spawn(async move { hub.publish().await });
+            let task = tokio::spawn(async move { hub.publish().await }).abort_handle();
+            let mut tasks = lock(&self.tasks);
+            tasks.retain(|t| !t.is_finished()); // the snapshot loop ends when the last tab closes
+            tasks.push(task);
         }
         receiver
     }
@@ -366,5 +377,18 @@ mod tests {
         let before = hub.snapshots.borrow().as_ref().unwrap()["time"].as_f64();
         tokio::time::sleep(SNAPSHOT_EVERY + Duration::from_millis(200)).await;
         assert_eq!(hub.snapshots.borrow().as_ref().unwrap()["time"].as_f64(), before); // nobody listens: no work
+    }
+
+    #[tokio::test]
+    async fn shutting_down_stops_the_hubs_own_loops() {
+        let tmp = tempfile::tempdir().unwrap();
+        let hub = Hub::new(Arc::new(Config::for_tests(tmp.path())));
+        let _tab = hub.subscribe();
+        hub.start().await.unwrap();
+        let tasks: Vec<AbortHandle> = lock(&hub.tasks).clone();
+        assert!(tasks.len() >= 3); // builds, statistics, snapshots
+        hub.shutdown().await;
+        tokio::task::yield_now().await;
+        assert!(tasks.iter().all(AbortHandle::is_finished));
     }
 }

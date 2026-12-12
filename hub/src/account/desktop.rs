@@ -5,10 +5,27 @@
 use std::io::Cursor;
 use std::process::Stdio;
 
+use serde::Serialize;
 use tokio::process::Command;
 
 use super::{Account, Arc, BTreeMap, Config, Duration, Instant, NO_RENDERER, Path, PathBuf, blocking, fs, json};
 use crate::util::wait_for_path;
+
+/// How long the desktop gets to open its socket.
+const DESKTOP_START: Duration = Duration::from_secs(20);
+/// How often the desktop's helpers are checked while they start.
+const START_POLL: Duration = Duration::from_millis(200);
+/// How many times the sound server's socket is looked for, `START_POLL` apart.
+const AUDIO_TRIES: u32 = 50;
+/// How long the capture service gets to open its socket.
+const CAPTURE_START: Duration = Duration::from_secs(5);
+/// How often, and how many times, the screen relay's port is tried after it starts.
+const VNC_POLL: Duration = Duration::from_millis(100);
+const VNC_TRIES: u32 = 50;
+/// The screen relay stops this long after the last viewer leaves.
+const VNC_IDLE: Duration = Duration::from_secs(60);
+/// How long one screenshot may take.
+const SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The first render node this user may open, when the container was given a GPU.
 pub fn render_node(dir: &Path) -> Option<String> {
@@ -33,17 +50,29 @@ pub fn directx(device: &Path, libs: &Path) -> bool {
     usable && ["libdxcore.so", "libd3d12.so"].iter().all(|lib| libs.join(lib).exists())
 }
 
-/// What draws the game: `gpu` (a render node), `directx` (Windows), `cpu`, or
-/// `cpu_fallback` (a render node that could not start the desktop).
-pub fn graphics(cfg: &Config, gpu_failed: bool) -> &'static str {
+/// What draws the game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Graphics {
+    /// A render node passed in.
+    Gpu,
+    /// Windows: the GPU through Mesa's d3d12 driver.
+    #[serde(rename = "directx")]
+    DirectX,
+    Cpu,
+    /// A GPU that could not start the desktop or the game.
+    CpuFallback,
+}
+
+pub fn graphics(cfg: &Config, gpu_failed: bool) -> Graphics {
     if gpu_failed {
-        "cpu_fallback"
+        Graphics::CpuFallback
     } else if render_node(&cfg.render_nodes).is_some() {
-        "gpu"
+        Graphics::Gpu
     } else if directx(&cfg.directx_device, &cfg.directx_libs) {
-        "directx"
+        Graphics::DirectX
     } else {
-        "cpu"
+        Graphics::Cpu
     }
 }
 
@@ -139,7 +168,7 @@ impl Account {
     /// Until the desktop's socket appears, or the desktop says its GPU can't draw.
     pub(super) async fn wait_for_desktop(&self) -> bool {
         let socket = self.xdg_runtime().join("wayland-1");
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let deadline = Instant::now() + DESKTOP_START;
         while Instant::now() < deadline {
             if socket.exists() {
                 return true;
@@ -147,7 +176,7 @@ impl Account {
             if !self.state().gpu_failed && self.desktop.any_line(NO_RENDERER) {
                 return false;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            tokio::time::sleep(START_POLL).await;
         }
         tracing::warn!("{}: the desktop did not start", self.name);
         false
@@ -182,14 +211,14 @@ impl Account {
             None,
         );
         self.audio.start();
-        for _ in 0..50 {
+        for _ in 0..AUDIO_TRIES {
             if sock.exists() {
                 return true;
             }
             if !self.audio.want() {
                 return false; // it could not be started at all
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            tokio::time::sleep(START_POLL).await;
         }
         false
     }
@@ -210,7 +239,7 @@ impl Account {
             if !self.seat.want() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            tokio::time::sleep(START_POLL).await;
         }
         tracing::warn!("{}: the desktop has no keyboard or pointer; games may not start", self.name);
         false
@@ -227,7 +256,7 @@ impl Account {
         let _ = fs::remove_file(sock); // one left by an earlier run would look like a ready service
         self.capture.configure(&["beehive-capture", &sock.display().to_string()], self.wayland_env(), None);
         self.capture.start();
-        if !wait_for_path(sock, Duration::from_secs(5)).await {
+        if !wait_for_path(sock, CAPTURE_START).await {
             tracing::warn!("{}: the screen capture service did not start; the macro uses grim", self.name);
         }
     }
@@ -242,11 +271,11 @@ impl Account {
         }
         if !self.vnc.running() {
             self.vnc.start();
-            for _ in 0..50 {
+            for _ in 0..VNC_TRIES {
                 if tokio::net::TcpStream::connect(("127.0.0.1", self.vnc_port)).await.is_ok() {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(100)).await;
+                tokio::time::sleep(VNC_POLL).await;
             }
         }
     }
@@ -257,7 +286,7 @@ impl Account {
         if s.vnc_viewers == 0 {
             let vnc = Arc::clone(&self.vnc);
             let idle = tokio::spawn(async move {
-                tokio::time::sleep(Duration::from_secs(60)).await;
+                tokio::time::sleep(VNC_IDLE).await;
                 vnc.stop().await;
             });
             s.vnc_idle = Some(idle.abort_handle());
@@ -278,7 +307,7 @@ impl Account {
             .stdin(Stdio::null())
             .kill_on_drop(true)
             .output();
-        let output = match tokio::time::timeout(Duration::from_secs(10), grim).await {
+        let output = match tokio::time::timeout(SCREENSHOT_TIMEOUT, grim).await {
             Ok(Ok(output)) => output,
             Ok(Err(e)) => {
                 tracing::warn!("screenshot failed: {e}");

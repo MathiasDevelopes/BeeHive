@@ -15,6 +15,9 @@ use beehive_hub::web::{self, App};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::signal::unix::{SignalKind, signal};
 
+/// How long the container's health check waits for the hub's answer.
+const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let level = std::env::var("BEEHIVE_LOG_LEVEL").ok().and_then(|l| l.parse().ok()).unwrap_or(tracing::Level::INFO);
@@ -67,8 +70,8 @@ async fn run(cfg: Arc<Config>) -> std::io::Result<()> {
 /// Say once what will draw the games, and what to do when a Windows GPU is half passed in.
 fn log_graphics(cfg: &Config) {
     match account::graphics(cfg, false) {
-        "gpu" => tracing::info!("graphics: the GPU"),
-        "directx" => tracing::info!("graphics: the GPU through DirectX (Windows)"),
+        account::Graphics::Gpu => tracing::info!("graphics: the GPU"),
+        account::Graphics::DirectX => tracing::info!("graphics: the GPU through DirectX (Windows)"),
         _ if cfg.directx_device.exists() => tracing::warn!(
             "graphics: the CPU. The Windows GPU is passed in, but not WSL's libraries: \
              add compose.wsl.yaml (it mounts /usr/lib/wsl), see the README"
@@ -86,7 +89,7 @@ async fn healthcheck(port: u16) -> ExitCode {
         stream.read_exact(&mut head).await?;
         Ok::<_, std::io::Error>(head.ends_with(b" 200"))
     };
-    match tokio::time::timeout(Duration::from_secs(3), ask).await {
+    match tokio::time::timeout(HEALTH_TIMEOUT, ask).await {
         Ok(Ok(true)) => ExitCode::SUCCESS,
         _ => ExitCode::FAILURE,
     }

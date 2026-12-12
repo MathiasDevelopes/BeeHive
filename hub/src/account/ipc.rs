@@ -3,6 +3,9 @@
 //! the hub to start, stop or move the game, passes on messages for the dashboard, and reports its
 //! numbers for the statistics.
 //! Natro asks the same through its bridge's output (`natro.rs`, `natro_lines`).
+//!
+//! Both are turned into one `MacroRequest`, and `Account::on_macro` acts on it, so the two
+//! macros' requests are handled alike.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -18,11 +21,52 @@ use serde_json::{Value, json};
 use tokio::net::UnixListener;
 use tokio::task::AbortHandle;
 
-use crate::account::Account;
-use crate::cordial::normalize_join_link;
+use super::Account;
+use crate::cordial::link::normalize_join_link;
 use crate::history::Report;
 use crate::natro::Heard;
 use crate::util::same_secret;
+
+/// What a macro asks of its account, from either side: hub.sock or Natro's bridge.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MacroRequest {
+    /// Move the game to this link, already checked by `normalize_join_link`.
+    Join(String),
+    /// The macro sent a link BeeHive does not open, and why.
+    BadLink(String),
+    /// The macro opens the game again; the hub may restart it.
+    ReleaseGame,
+    /// The macro closed the game and will ask for it again.
+    HoldGame,
+    /// A message for the dashboard's events.
+    Event { kind: String, title: String, text: String },
+    /// The macro's numbers for the statistics.
+    Stats(Report),
+}
+
+impl MacroRequest {
+    /// A join link from a macro, checked once here.
+    pub fn join(link: &str) -> MacroRequest {
+        match normalize_join_link(link) {
+            Ok((link, _)) => MacroRequest::Join(link),
+            Err(error) => MacroRequest::BadLink(error),
+        }
+    }
+}
+
+impl Account {
+    /// Do what the macro asked. The one place both macros' requests are acted on.
+    pub async fn on_macro(&self, request: MacroRequest) {
+        match request {
+            MacroRequest::Join(link) => self.join(&link, "macro").await,
+            MacroRequest::BadLink(error) => self.events.add("roblox.join_refused", json!({"error": error})),
+            MacroRequest::ReleaseGame => self.release_game(),
+            MacroRequest::HoldGame => self.hold_game().await,
+            MacroRequest::Event { kind, title, text } => self.events.add(&kind, json!({"title": title, "text": text})),
+            MacroRequest::Stats(report) => self.macros.fuzzy.reported(report),
+        }
+    }
+}
 
 type Shared = Weak<Account>;
 
@@ -48,14 +92,12 @@ pub fn natro_lines(account: &Arc<Account>) -> Option<AbortHandle> {
     let task = tokio::spawn(async move {
         while let Some(line) = lines.recv().await {
             let Some(account) = account.upgrade() else { return };
-            match account.macros.natro.heard(&line) {
-                Heard::Join(link) => match normalize_join_link(&link) {
-                    Ok((link, _)) => account.join(&link, "macro").await,
-                    Err(error) => account.events.add("roblox.join_refused", json!({"error": error})),
-                },
-                Heard::GameStopped => account.hold_game().await,
-                Heard::Nothing => {}
-            }
+            let request = match account.macros.natro.heard(&line) {
+                Heard::Join(link) => MacroRequest::join(&link),
+                Heard::GameStopped => MacroRequest::HoldGame,
+                Heard::Nothing => continue,
+            };
+            account.on_macro(request).await;
         }
     });
     Some(task.abort_handle())
@@ -112,51 +154,56 @@ async fn client(State(account): State<Shared>) -> Response {
     reply(StatusCode::OK, json!({"ok": true, "running": account.roblox.running()}))
 }
 
-async fn join(State(account): State<Shared>, body: axum::body::Bytes) -> Response {
-    let Some(account) = account.upgrade() else { return StatusCode::SERVICE_UNAVAILABLE.into_response() };
-    let body = object(&body);
-    match normalize_join_link(&text(&body, "link", 2048)) {
-        Ok((link, _)) => {
-            account.join(&link, "macro").await;
-            reply(StatusCode::OK, json!({"ok": true}))
-        }
-        Err(error) => {
-            account.events.add("roblox.join_refused", json!({"error": error}));
-            reply(StatusCode::BAD_REQUEST, json!({"ok": false, "error": error}))
-        }
+/// Hand one request to the account and answer the macro: a link BeeHive does not open is refused.
+async fn hand_over(account: &Shared, request: MacroRequest) -> Response {
+    let refused = match &request {
+        MacroRequest::BadLink(error) => Some(error.clone()),
+        _ => None,
+    };
+    if let Some(account) = account.upgrade() {
+        account.on_macro(request).await;
     }
+    match refused {
+        Some(error) => reply(StatusCode::BAD_REQUEST, json!({"ok": false, "error": error})),
+        None => reply(StatusCode::OK, json!({"ok": true})),
+    }
+}
+
+async fn join(State(account): State<Shared>, body: axum::body::Bytes) -> Response {
+    hand_over(&account, MacroRequest::join(&text(&object(&body), "link", 2048))).await
 }
 
 async fn start(State(account): State<Shared>) -> Response {
-    if let Some(account) = account.upgrade() {
-        account.release_game();
-    }
-    reply(StatusCode::OK, json!({"ok": true}))
+    hand_over(&account, MacroRequest::ReleaseGame).await
 }
 
 async fn stop(State(account): State<Shared>) -> Response {
-    if let Some(account) = account.upgrade() {
-        account.hold_game().await;
-    }
-    reply(StatusCode::OK, json!({"ok": true}))
+    hand_over(&account, MacroRequest::HoldGame).await
 }
 
 async fn event(State(account): State<Shared>, body: axum::body::Bytes) -> Response {
-    if let Some(account) = account.upgrade() {
-        let body = object(&body);
-        let kind = match text(&body, "kind", 64) {
-            k if k.is_empty() => "macro.event".to_owned(),
-            k => k,
-        };
-        account.events.add(&kind, json!({"title": text(&body, "title", 200), "text": text(&body, "text", 2000)}));
-    }
-    reply(StatusCode::OK, json!({"ok": true}))
+    let body = object(&body);
+    let kind = match text(&body, "kind", 64) {
+        k if k.is_empty() => "macro.event".to_owned(),
+        k => k,
+    };
+    let request = MacroRequest::Event { kind, title: text(&body, "title", 200), text: text(&body, "text", 2000) };
+    hand_over(&account, request).await
 }
 
 /// The macro's numbers for the statistics, about once a minute: its session totals and the backpack.
 async fn stats(State(account): State<Shared>, body: axum::body::Bytes) -> Response {
-    if let Some(account) = account.upgrade() {
-        account.macros.fuzzy.reported(Report::from_json(&object(&body)));
+    hand_over(&account, MacroRequest::Stats(Report::from_json(&object(&body)))).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_macros_join_link_is_checked_once_on_the_way_in() {
+        let ok = MacroRequest::join("roblox://placeId=1537690962");
+        assert!(matches!(ok, MacroRequest::Join(link) if link.contains("1537690962")));
+        assert!(matches!(MacroRequest::join("https://example.com/"), MacroRequest::BadLink(_)));
     }
-    reply(StatusCode::OK, json!({"ok": true}))
 }

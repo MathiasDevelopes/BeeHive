@@ -14,8 +14,12 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use crate::config::Config;
-use crate::procs::{Events, Managed};
+use crate::events::Events;
+use crate::procs::Managed;
 use crate::util::lock;
+
+/// The longest back-off of a crashing reader.
+const MAX_BACKOFF: Duration = Duration::from_secs(120);
 
 /// How long one read may take, the first one included (loading the reader takes a few seconds).
 const READ_TIME: Duration = Duration::from_secs(15);
@@ -50,7 +54,7 @@ pub struct Reader {
 
 impl Reader {
     pub fn new(cfg: &Config, events: Arc<Events>) -> Reader {
-        let (proc, answers) = Managed::talking("reader", events, Duration::from_secs(120));
+        let (proc, answers) = Managed::talking("reader", events, MAX_BACKOFF);
         let mut env: BTreeMap<String, String> = cfg.child_env.clone();
         env.insert("PATH".into(), cfg.path.clone());
         env.insert("PYTHONUNBUFFERED".into(), "1".into());

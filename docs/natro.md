@@ -39,7 +39,7 @@ sees and drives the game exactly as Fuzzy does, with no new service.
 | The fake game window and the hub's end | `docker/natro/beehive-natro.c` (one PE, two names) | ~250 lines |
 | Status line and run state to the hub | `patches/natro/0002` (`nm_BeeHive`) | ~20 lines |
 | GUI offset found by shape, not by picture: upstream's fix for "Unable to detect in-game GUI offset" (Dec 2026), taken alone from NatroMacroDev's `OCR-text-search` branch. Drop it when the pin reaches a release with it | `patches/natro/0003` (`GetYOffset`) | ~100 lines |
-| The hub's side: process, prefix, settings file, bridge lines | `hub/src/natro.rs`, `ipc::natro_lines` | |
+| The hub's side: process, prefix, settings file, bridge lines | `hub/src/natro.rs`, `account::ipc::natro_lines` | |
 | The Wine modules we build | `docker/natro/wine-modules.txt` | ~150 of ~860 |
 
 Prefix setup (once per account, by the hub on the first Start): `wineboot -i`, then

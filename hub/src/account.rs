@@ -14,7 +14,7 @@
 //!
 //! The macro decides what happens in the game, the hub decides which processes
 //! run. Starting the macro opens the game; the macro asking for a rejoin or a
-//! new server goes through the hub (hub.sock or the Natro bridge, `ipc.rs`), which
+//! new server goes through the hub (hub.sock or the Natro bridge, `account/ipc.rs`), which
 //! sends the link straight into the running client (Cordial's `join`) and restarts
 //! the client only if that does not land. Stopping the macro closes the game.
 //!
@@ -39,21 +39,23 @@ use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
 use crate::config::Config;
-use crate::cordial::{self, RuntimeControl};
+use crate::cordial::{self, control::RuntimeControl};
+use crate::events::Events;
 use crate::fuzzy::{Fuzzy, FuzzyPaths};
 use crate::history::{History, Report, Sample};
-use crate::ipc;
-use crate::macros::{MacroKind, Macros, RunState};
+use crate::macros::{MacroKind, Macros};
 use crate::natro::{Natro, NatroPaths};
-use crate::procs::{Events, Managed};
+use crate::procs::Managed;
 use crate::roblox::Builds;
+use crate::state::{Doing, Phase, RunState};
 use crate::stats::{Stats, cpu_and_memory};
 use crate::util::{AbortOnDrop, blocking, lock, random_hex, round};
 
 mod desktop;
 mod game;
+pub mod ipc;
 
-pub use desktop::{directx, graphics, ppm_to_jpeg, render_node};
+pub use desktop::{Graphics, directx, graphics, ppm_to_jpeg, render_node};
 pub use game::{HoverTimes, hover_while_loading};
 
 const TICK: Duration = Duration::from_secs(3);
@@ -73,59 +75,20 @@ const DROP_CHECK_AFTER: Duration = Duration::from_secs(10);
 const HOVER_FOR: Duration = Duration::from_secs(180);
 /// ...and until this long after Cordial reports the join (it reports it as the join starts).
 const HOVER_AFTER_JOIN: Duration = Duration::from_secs(30);
+/// The longest back-off of a crashing game client.
+const ROBLOX_MAX_BACKOFF: Duration = Duration::from_secs(60);
+/// How often the game is hovered while it loads (`hover_while_loading`).
+const HOVER_EVERY: Duration = Duration::from_millis(250);
+/// How long Cordial gets to answer a join sent into the running client.
+const JOIN_ANSWER: Duration = Duration::from_secs(5);
+/// How long Cordial gets to answer one pointer move.
+const MOVE_ANSWER: Duration = Duration::from_secs(1);
 /// How long a game client gets to save and exit before it is killed.
 const CLIENT_GRACE: Duration = Duration::from_secs(8);
 /// What sway prints when the GPU it was given can't draw.
 const NO_RENDERER: &str = "Failed to create renderer";
 /// What Mesa's EGL prints when the driver it was told to use (on Windows: d3d12) can't start.
 const NO_DIRECTX: &str = "failed to create dri2 screen";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Phase {
-    Stopped,
-    Waiting,
-    SignIn,
-    Ready,
-    Playing,
-    Blocked,
-}
-
-/// What an account is doing, as one word for the dashboard to colour.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Doing {
-    Stopped,
-    Blocked,
-    Waiting,
-    SignIn,
-    Ready,
-    Opening,
-    Joining,
-    Rejoining,
-    Starting,
-    Running,
-    Paused,
-}
-
-impl Doing {
-    /// The word a statistics sample keeps.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Doing::Stopped => "stopped",
-            Doing::Blocked => "blocked",
-            Doing::Waiting => "waiting",
-            Doing::SignIn => "sign_in",
-            Doing::Ready => "ready",
-            Doing::Opening => "opening",
-            Doing::Joining => "joining",
-            Doing::Rejoining => "rejoining",
-            Doing::Starting => "starting",
-            Doing::Running => "running",
-            Doing::Paused => "paused",
-        }
-    }
-}
 
 /// What an account is doing: the word, and what the dashboard says about it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -246,7 +209,7 @@ impl Account {
         let profile = record.name.clone();
         let profile_dir = cfg.profile_dir(&profile);
         let roblox =
-            Managed::build("roblox", Arc::clone(&events), true, Duration::from_secs(60), Some(cordial::watch_line));
+            Managed::build("roblox", Arc::clone(&events), true, ROBLOX_MAX_BACKOFF, Some(cordial::control::watch_line));
         let ipc_token = random_hex(32);
         let xdg_runtime = run_dir.join("xdg");
         let devctl_socket = run_dir.join("devctl.sock");
@@ -475,7 +438,7 @@ impl Account {
             Phase::Blocked
         } else if self.builds.installed().is_empty() {
             Phase::Waiting
-        } else if sign_in_requested || !cordial::signed_in(&self.profile_dir) {
+        } else if sign_in_requested || !cordial::profile::signed_in(&self.profile_dir) {
             Phase::SignIn
         } else if macro_on {
             Phase::Playing
@@ -531,7 +494,7 @@ impl Account {
     /// On Windows, a game whose DirectX driver can't start is restarted on the CPU.
     pub(crate) async fn check_directx(&self) {
         let gpu_failed = self.state().gpu_failed;
-        if graphics(&self.cfg, gpu_failed) != "directx" || !self.roblox.any_line(NO_DIRECTX) {
+        if graphics(&self.cfg, gpu_failed) != Graphics::DirectX || !self.roblox.any_line(NO_DIRECTX) {
             return;
         }
         self.state().gpu_failed = true;
