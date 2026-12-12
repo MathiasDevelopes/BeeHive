@@ -14,6 +14,7 @@ use serde_json::{Map, Value, json};
 use tokio::io::BufReader;
 use tokio::process::Command;
 use tokio::sync::Notify;
+use tokio::task::AbortHandle;
 
 use crate::config::Config;
 use crate::cordial;
@@ -100,9 +101,10 @@ impl Builds {
         }
     }
 
-    pub fn start(self: &Arc<Self>) {
+    /// Keep the store up to date until the returned handle is aborted.
+    pub fn start(self: &Arc<Self>) -> AbortHandle {
         let me = Arc::clone(self);
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             loop {
                 me.update().await;
                 // back off quickly after a failure, otherwise wait the configured interval
@@ -114,6 +116,7 @@ impl Builds {
                 let _ = tokio::time::timeout(wait, me.wake.notified()).await;
             }
         });
+        task.abort_handle()
     }
 
     pub fn check_now(&self) {
