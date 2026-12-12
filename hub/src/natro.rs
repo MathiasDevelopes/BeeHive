@@ -7,7 +7,7 @@
 //!
 //! ```text
 //!   -> start | pause | stop
-//!   <- state <ready|starting|running|paused|stopped> | status <text>
+//!   <- state <ready|starting|running|paused|stopped> | status <text> | lost <walk|reset>
 //!      game join <roblox:// link> | game stop | reload | exit <code> | error <text>
 //! ```
 //!
@@ -166,7 +166,28 @@ impl NatroPaths {
 pub enum Heard {
     Join(String),
     GameStopped,
+    /// Natro did not find its hive and will reset (patches/natro 0006).
+    Lost(Lost),
     Nothing,
+}
+
+/// Where Natro was when it did not find its hive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lost {
+    /// Back from a field, with the pollen still to convert.
+    Walk,
+    /// Just after a reset, which should have put it at the hive.
+    Reset,
+}
+
+impl Lost {
+    /// What the event says; the dashboard explains the picture beside it.
+    pub fn text(self) -> &'static str {
+        match self {
+            Lost::Walk => "walked back but did not see the Make Honey prompt, so it resets instead of converting.",
+            Lost::Reset => "reset but did not see its hive afterwards, so it resets again.",
+        }
+    }
 }
 
 #[derive(Default)]
@@ -247,6 +268,8 @@ impl Natro {
             ("state", "paused") => seen.run_state = Some(RunState::Paused),
             ("status", text) => seen.status = text.chars().take(200).collect(),
             ("game", "stop") => return Heard::GameStopped,
+            ("lost", "walk") => return Heard::Lost(Lost::Walk),
+            ("lost", "reset") => return Heard::Lost(Lost::Reset),
             ("game", join) if join.starts_with("join ") => return Heard::Join(join["join ".len()..].to_string()),
             ("exit" | "error", _) => self.events.add("macro.event", json!({"title": "Natro", "text": line})),
             _ => {}

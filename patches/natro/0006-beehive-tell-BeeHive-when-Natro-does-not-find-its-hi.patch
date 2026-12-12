@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: beehive <beehive@localhost>
+Date: Sat, 12 Dec 2026 16:54:58 +0000
+Subject: [PATCH] beehive: tell BeeHive when Natro does not find its hive
+
+kind 4 to beehive-natro.exe: "walk" when the walk back did not find
+the hive (Natro resets next), "reset" when a reset did not land at
+it. The hub keeps a picture of the screen at that moment, so a missed
+hive shows whether the character stood at its hive with the Make Honey
+prompt on screen (Natro did not read the screen right) or somewhere
+else (the walk went wrong).
+---
+ submacros/natro_macro.ahk | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/submacros/natro_macro.ahk b/submacros/natro_macro.ahk
+index d8394e5..8125cde 100644
+--- a/submacros/natro_macro.ahk
++++ b/submacros/natro_macro.ahk
+@@ -11152,6 +11152,7 @@ nm_Reset(checkAll := 1, wait := 2000, convert := 1, force := 0)
+ 			HiveConfirmed := 1
+ 			break
+ 		}
++		nm_BeeHive(4, "reset") ; BeeHive: keep the screen, the reset did not land at the hive
+ 
+ 		; Dully's Hivecheck for if we spawn at baseplate
+ 
+@@ -11701,6 +11702,9 @@ nm_findHiveSlot(){
+ 		}
+ 	}
+ 
++	if !HiveConfirmed
++		nm_BeeHive(4, "walk") ; BeeHive: keep the screen, the walk back did not find the hive
++
+ 	return HiveConfirmed
+ }
+ 

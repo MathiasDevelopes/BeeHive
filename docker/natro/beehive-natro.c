@@ -5,8 +5,8 @@
  *     the script as a new process: that one is followed, not counted as an exit);
  *   - stdin, one command per line: start | pause | stop  (Natro's own remote-control messages);
  *   - stdout, one event per line: state <ready|starting|running|paused|stopped> | status <text> |
- *     game join <roblox:// link> | game stop | reload | exit <code> | error <text>.
- *     Natro sends its status line and run state to our window (patches/natro: nm_BeeHive).
+ *     lost <walk|reset> | game join <roblox:// link> | game stop | reload | exit <code> | error <text>.
+ *     Natro sends its status line, run state and missed hives to our window (patches/natro: nm_BeeHive).
  *
  * As RobloxPlayerBeta.exe [roblox:// link], which is what Natro starts, finds and closes:
  *   - shows the window Natro looks for ("Roblox", the size of the screen) and nothing else;
@@ -74,14 +74,14 @@ static BOOL CALLBACK find_natro( HWND hwnd, LPARAM found )
 }
 
 /* What arrives in WM_COPYDATA: 1 the link the game was started with (RobloxPlayerBeta.exe),
- * 2 Natro's status line, 3 Natro's run state (both from patches/natro). */
+ * 2 Natro's status line, 3 Natro's run state, 4 Natro did not find its hive (all three from patches/natro). */
 static void copied( ULONG_PTR kind, const wchar_t *text, DWORD bytes )
 {
-    static const char *const prefix[] = { NULL, "game join", "status", "state" };
+    static const char *const prefix[] = { NULL, "game join", "status", "state", "lost" };
     char utf8[1024], line[1100], *p;
     int n;
 
-    if (kind < 1 || kind > 3 || bytes < sizeof(wchar_t)) return;
+    if (kind < 1 || kind >= ARRAYSIZE(prefix) || bytes < sizeof(wchar_t)) return;
     n = WideCharToMultiByte( CP_UTF8, 0, text, (int)(bytes / sizeof(wchar_t)), utf8, sizeof(utf8) - 1, NULL, NULL );
     if (n <= 0) return;
     utf8[n] = 0;

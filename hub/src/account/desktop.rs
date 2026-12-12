@@ -295,13 +295,20 @@ impl Account {
 
     /// A JPEG of the account's desktop, `width` pixels wide, or `None` when there is no desktop.
     pub async fn screenshot(&self, width: u32) -> Option<Vec<u8>> {
+        let scale = (f64::from(width) / f64::from(self.cfg.width)).min(1.0);
+        // Debian's grim has no JPEG encoder; take raw pixels and encode here
+        let ppm = self.grim(&["-t", "ppm", "-s", &format!("{scale:.3}")]).await?;
+        blocking(move || ppm_to_jpeg(&ppm)).await.inspect_err(|e| tracing::warn!("screenshot failed: {e}")).ok()
+    }
+
+    /// The desktop as grim writes it with `args`, or `None` when there is no desktop or grim failed.
+    pub(super) async fn grim(&self, args: &[&str]) -> Option<Vec<u8>> {
         if !self.desktop.running() {
             return None;
         }
-        let scale = (f64::from(width) / f64::from(self.cfg.width)).min(1.0);
-        // Debian's grim has no JPEG encoder; take raw pixels and encode here
         let grim = Command::new("grim")
-            .args(["-t", "ppm", "-s", &format!("{scale:.3}"), "-"])
+            .args(args)
+            .arg("-")
             .env_clear()
             .envs(self.wayland_env())
             .stdin(Stdio::null())
@@ -323,9 +330,6 @@ impl Account {
             tracing::warn!("screenshot failed: {err}");
             return None;
         }
-        blocking(move || ppm_to_jpeg(&output.stdout))
-            .await
-            .inspect_err(|e| tracing::warn!("screenshot failed: {e}"))
-            .ok()
+        Some(output.stdout)
     }
 }

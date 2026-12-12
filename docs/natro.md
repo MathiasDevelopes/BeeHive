@@ -39,6 +39,10 @@ sees and drives the game exactly as Fuzzy does, with no new service.
 | The fake game window and the hub's end | `docker/natro/beehive-natro.c` (one PE, two names) | ~250 lines |
 | Status line and run state to the hub | `patches/natro/0002` (`nm_BeeHive`) | ~20 lines |
 | GUI offset found by shape, not by picture: upstream's fix for "Unable to detect in-game GUI offset" (Dec 2026), taken alone from NatroMacroDev's `OCR-text-search` branch. Drop it when the pin reaches a release with it | `patches/natro/0003` (`GetYOffset`) | ~100 lines |
+| Back from Pine Tree on foot, not by cannon: upstream rolled the 1.1.2 path back (NatroMacroDev main, #123), after which it came back with a full bag, missed the hive and reset instead of converting | `patches/natro/0004` (`paths/wf-pinetree.ahk`) | ~75 lines |
+| Upstream's new reset (NatroMacroDev main, #111 and #124): it confirms the hive by the Make Honey prompt or the honeycomb's colour, where 1.1.2's checks reset nine times and restarted Roblox | `patches/natro/0005` (`nm_Reset`) | ~350 lines |
+| Upstream's small fixes since 1.1.2 (NatroMacroDev main): a cheaper move speed check in every walk step (#100), an Unlock fix (#103), no field boost dice under the E prompt (#119), vicious bee fields (#115), new inventory and planter pictures (#111) | `patches/natro/0007` | ~60 lines |
+| Natro says when it does not find its hive (after the walk back, after a reset); the hub keeps a full-size picture of that moment and shows it in the account's events | `patches/natro/0006`, `lost` in `beehive-natro.c`, `hub/src/account/screens.rs` | ~10 + ~100 lines |
 | The hub's side: process, prefix, settings file, bridge lines | `hub/src/natro.rs`, `account::ipc::natro_lines` | |
 | The Wine modules we build | `docker/natro/wine-modules.txt` | ~150 of ~860 |
 
@@ -83,6 +87,21 @@ Prefix setup (once per account, by the hub on the first Start): `wineboot -i`, t
   single pixels took 1.7 s on the live account. Serving reads from the last
   picture for 30 ms (and taking a 128 px tile for a read of a few pixels):
   3 ms against a capture service paced like a GPU (17 ms per picture).
+
+## Natro or BeeHive?
+
+When Natro misses its hive, the Events tab says so ("Natro missed its hive") with a
+link to the picture of that moment (`/data/accounts/<name>/screens`, the newest 12,
+PNG at full size):
+
+* At its hive with the Make Honey prompt on screen: Natro did not read the screen
+  right. Suspect the screen read (`patches/wine/0001`, beehive-capture) or the GUI
+  offset, and run Natro's picture check on the PNG: it is the same pixels Natro got.
+* Somewhere else: the walk went wrong. A wrong path or move speed setting is Natro's
+  (try another field, or check upstream's issues); keys that arrive late or not at
+  all are BeeHive's (input goes through Cordial's control socket).
+* Natro's own log (`settings/debug_log.txt`, the Logs tab's "Macro log") shows what
+  it did before: `Traveling: Hive` then `Resetting` is a missed hive after a walk.
 
 ## Not known until a live game
 

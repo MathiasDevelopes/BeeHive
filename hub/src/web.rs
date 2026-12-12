@@ -87,6 +87,7 @@ pub fn router(app: App) -> Router {
         .route("/api/accounts/{name}/logs", get(account_logs))
         .route("/api/accounts/{name}/screenshot.jpg", get(account_screenshot))
         .route("/api/accounts/{name}/screen", get(account_screen))
+        .route("/api/accounts/{name}/screens/{file}", get(kept_screen))
         .route("/api/accounts/{name}/{action}", post(account_command))
         .route("/api/accounts/{name}/macro/settings", get(macro_settings))
         .route("/api/accounts/{name}/macro/logs", get(macro_logs))
@@ -437,6 +438,18 @@ async fn account_screenshot(
             Ok(([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "no-store")], jpeg).into_response())
         }
         None => Err(error(StatusCode::CONFLICT, "no picture right now")),
+    }
+}
+
+/// A picture the account kept when its macro missed something (`account::screens`).
+async fn kept_screen(State(app): State<App>, UrlPath((name, file)): UrlPath<(String, String)>) -> Answer {
+    let account = account(&app, &name)?;
+    match blocking(move || account.kept_screen(&file)).await {
+        Some(png) => {
+            Ok(([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "private, max-age=86400")], png)
+                .into_response())
+        }
+        None => Err(error(StatusCode::NOT_FOUND, "no such picture; an account keeps only its newest few")),
     }
 }
 

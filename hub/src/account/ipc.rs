@@ -42,6 +42,8 @@ pub enum MacroRequest {
     Event { kind: String, title: String, text: String },
     /// The macro's numbers for the statistics.
     Stats(Report),
+    /// The macro missed something: keep a picture of the screen, with why.
+    KeepScreen { title: String, text: String },
 }
 
 impl MacroRequest {
@@ -64,6 +66,7 @@ impl Account {
             MacroRequest::HoldGame => self.hold_game().await,
             MacroRequest::Event { kind, title, text } => self.events.add(&kind, json!({"title": title, "text": text})),
             MacroRequest::Stats(report) => self.macros.fuzzy.reported(report),
+            MacroRequest::KeepScreen { title, text } => self.keep_screen(&title, &text).await,
         }
     }
 }
@@ -95,6 +98,9 @@ pub fn natro_lines(account: &Arc<Account>) -> Option<AbortHandle> {
             let request = match account.macros.natro.heard(&line) {
                 Heard::Join(link) => MacroRequest::join(&link),
                 Heard::GameStopped => MacroRequest::HoldGame,
+                Heard::Lost(lost) => {
+                    MacroRequest::KeepScreen { title: "Natro missed its hive".into(), text: lost.text().into() }
+                }
                 Heard::Nothing => continue,
             };
             account.on_macro(request).await;
