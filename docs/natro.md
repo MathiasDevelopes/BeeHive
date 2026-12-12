@@ -39,6 +39,8 @@ sees and drives the game exactly as Fuzzy does, with no new service.
 | The fake game window and the hub's end | `docker/natro/beehive-natro.c` (one PE, two names) | ~250 lines |
 | Status line and run state to the hub | `patches/natro/0002` (`nm_BeeHive`) | ~20 lines |
 | GUI offset found by shape, not by picture: upstream's fix for "Unable to detect in-game GUI offset" (Dec 2026), taken alone from NatroMacroDev's `OCR-text-search` branch. Drop it when the pin reaches a release with it | `patches/natro/0003` (`GetYOffset`) | ~100 lines |
+| Back from Pine Tree on foot, not by cannon: upstream rolled the 1.1.2 path back (NatroMacroDev main, #123), after which it came back with a full bag, missed the hive and reset instead of converting | `patches/natro/0004` (`paths/wf-pinetree.ahk`) | ~75 lines |
+| Upstream's new reset (NatroMacroDev main, #111 and #124): it confirms the hive by the Make Honey prompt or the honeycomb's colour, where 1.1.2's checks reset nine times and restarted Roblox | `patches/natro/0005` (`nm_Reset`) | ~350 lines |
 | The hub's side: process, prefix, settings file, bridge lines | `hub/src/natro.rs`, `account::ipc::natro_lines` | |
 | The Wine modules we build | `docker/natro/wine-modules.txt` | ~150 of ~860 |
 
