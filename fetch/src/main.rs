@@ -9,6 +9,9 @@
 //! Usage: beehive-fetch [--protect VERSION]...
 //!   VERSION  a build a profile is pinned to; never collected.
 //!
+//! `beehive-fetch beehive-release REPO REVISION` asks instead whether a newer
+//! BeeHive image is published (`release.rs`); it shares this binary's HTTP client.
+//!
 //! Output: one JSON object per line on stdout. The last line is either
 //!   {"event":"done","version":"2.748.0.123"}  or  {"event":"failed","kind":...,"error":...}
 //! Exit code 0 on success, 1 on failure, 2 on bad arguments.
@@ -21,7 +24,36 @@ use cordial_update::install::Store;
 use cordial_update::provider::{self, Cancel, Progress};
 use serde_json::json;
 
+mod release;
+
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [mode, repo, revision] = args.as_slice()
+        && mode == "beehive-release"
+    {
+        beehive_release(repo, revision);
+    }
+    update_roblox();
+}
+
+fn beehive_release(repo: &str, revision: &str) -> ! {
+    if !release::is_repository(repo) || !release::is_commit(revision) {
+        eprintln!("usage: beehive-fetch beehive-release OWNER/NAME COMMIT");
+        std::process::exit(2);
+    }
+    match release::check(repo, revision) {
+        Ok((latest, behind)) => {
+            println!("{}", json!({"event": "done", "latest": latest, "behind": behind}));
+            std::process::exit(0);
+        }
+        Err(error) => {
+            println!("{}", json!({"event": "failed", "error": error}));
+            std::process::exit(1);
+        }
+    }
+}
+
+fn update_roblox() {
     let mut protect = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {

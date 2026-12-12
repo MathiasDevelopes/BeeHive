@@ -18,6 +18,7 @@ use crate::config::Config;
 use crate::honey::Reader;
 use crate::macros::MacroKind;
 use crate::procs::Events;
+use crate::release::Release;
 use crate::roblox::Builds;
 use crate::stats::Stats;
 use crate::util::{blocking, lock, pattern, unix_now, unix_secs, write_atomic};
@@ -37,6 +38,8 @@ pub struct Hub {
     pub events: Arc<Events>,
     pub stats: Stats,
     pub builds: Arc<Builds>,
+    /// Whether a newer BeeHive image is published.
+    pub release: Arc<Release>,
     /// Reads the honey off every account's game, for the statistics.
     pub reader: Reader,
     /// In the order they were added, which is the order they are saved and shown in.
@@ -66,6 +69,7 @@ impl Hub {
             );
             Hub {
                 reader: Reader::new(&cfg, Arc::clone(&events)),
+                release: Release::new(Arc::clone(&cfg)),
                 cfg,
                 events,
                 stats: Stats::default(),
@@ -149,6 +153,7 @@ impl Hub {
         }
         self.save();
         self.builds.start();
+        self.release.start();
         if let Some(hub) = self.me.upgrade() {
             tokio::spawn(async move { hub.keep_statistics().await });
         }
@@ -277,6 +282,7 @@ impl Hub {
             "time": unix_now(),
             "accounts": accounts,
             "roblox": self.builds.snapshot(),
+            "beehive": self.release.snapshot(),
             "resources": self.stats.container(),
         }));
         self.snapshots.send_replace(Some(Arc::clone(&snapshot)));
