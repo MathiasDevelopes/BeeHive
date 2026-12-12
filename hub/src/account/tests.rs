@@ -199,7 +199,7 @@ async fn rollback_pins_the_last_build_that_ran() {
         fs::create_dir_all(a.cfg.builds_dir().join(v)).unwrap();
     }
     fs::create_dir_all(&a.profile_dir).unwrap();
-    fs::write(a.profile_dir.join(cordial::LAST_BUILD_FILE), "2.747.0.1").unwrap();
+    fs::write(a.profile_dir.join(cordial::profile::LAST_BUILD_FILE), "2.747.0.1").unwrap();
     a.roll_back().await;
     assert_eq!(a.pinned().as_deref(), Some("2.747.0.1"));
     assert!(a.record().auto_pinned);
@@ -474,7 +474,7 @@ async fn a_join_the_engine_dropped_is_restarted_within_seconds() {
     let a = account(tmp.path(), json!({}));
     a.roblox.configure(&["sleep", "30"], BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]), None);
     a.roblox.start();
-    write_log(&a.profile_dir, cordial::tests::DROPPED_JOIN);
+    write_log(&a.profile_dir, cordial::engine_log::tests::DROPPED_JOIN);
     a.check_loaded().await;
     assert!(a.roblox.running()); // too early to read anything into the log
     a.roblox.set_started_at(before(DROP_CHECK_AFTER + Duration::from_secs(1)));
@@ -490,18 +490,18 @@ async fn a_start_that_froze_is_restarted_within_seconds() {
     a.roblox.configure(&["sleep", "30"], BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]), None);
     a.roblox.start();
     a.roblox.set_started_at(before(DROP_CHECK_AFTER + Duration::from_secs(5)));
-    write_log(&a.profile_dir, cordial::tests::FROZEN_START);
+    write_log(&a.profile_dir, cordial::engine_log::tests::FROZEN_START);
     let log = a.profile_dir.join("data/files/appData/logs/Player_last.log");
-    let quiet = SystemTime::now() - cordial::QUIET_FOR - Duration::from_secs(1);
+    let quiet = SystemTime::now() - cordial::engine_log::QUIET_FOR - Duration::from_secs(1);
     fs::File::options().write(true).open(log).unwrap().set_modified(quiet).unwrap();
     fs::write(a.profile_dir.join(".lock"), "").unwrap();
-    let mut client = cordial::tests::client_holding(&a.profile_dir, false);
-    cordial::tests::wait_for_holder(&a.profile_dir).await;
+    let mut client = cordial::control::tests::client_holding(&a.profile_dir, false);
+    cordial::control::tests::wait_for_holder(&a.profile_dir).await;
     a.check_loaded().await;
     assert!(!a.roblox.running());
     assert!(a.events.kinds().contains(&"roblox.stuck_loading".to_owned()));
     assert!(client.wait().is_ok(), "the client outside the launcher's group is closed too");
-    assert!(cordial::profile_holders(&a.profile_dir).is_empty());
+    assert!(cordial::control::profile_holders(&a.profile_dir).is_empty());
 }
 
 #[tokio::test]

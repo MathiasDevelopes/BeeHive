@@ -17,7 +17,8 @@ use tokio::sync::Notify;
 
 use crate::config::Config;
 use crate::cordial;
-use crate::procs::{Events, read_line_capped};
+use crate::events::Events;
+use crate::procs::read_line_capped;
 use crate::util::{lock, unix_now};
 
 /// What a failure kind from beehive-fetch means to someone who doesn't know the tools.
@@ -81,7 +82,7 @@ impl Builds {
     }
 
     pub fn installed(&self) -> Vec<String> {
-        cordial::builds(&self.cfg.builds_dir())
+        cordial::profile::builds(&self.cfg.builds_dir())
     }
 
     pub fn current(&self) -> Option<String> {

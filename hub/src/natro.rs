@@ -30,9 +30,10 @@ use serde_json::{Map, Value, json};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
+use crate::events::Events;
 use crate::history::{Planter, Quest, Report, short_text};
 use crate::install::install;
-use crate::procs::{Events, Managed};
+use crate::procs::Managed;
 use crate::state::RunState;
 use crate::util::{blocking, lock};
 

@@ -15,9 +15,9 @@ use tokio::sync::{Notify, watch};
 
 use crate::account::{Account, Record};
 use crate::config::Config;
+use crate::events::Events;
 use crate::honey::Reader;
 use crate::macros::MacroKind;
-use crate::procs::Events;
 use crate::release::Release;
 use crate::roblox::Builds;
 use crate::stats::Stats;

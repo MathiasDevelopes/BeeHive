@@ -16,9 +16,10 @@ use serde_json::{Map, Value, json};
 use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
+use crate::events::Events;
 use crate::history::Report;
 use crate::install::install;
-use crate::procs::{Events, Managed, read_line_capped};
+use crate::procs::{Managed, read_line_capped};
 use crate::state::RunState;
 use crate::util::{blocking, lock};
 

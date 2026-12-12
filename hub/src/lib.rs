@@ -5,6 +5,7 @@ pub mod account;
 pub mod auth;
 pub mod config;
 pub mod cordial;
+pub mod events;
 pub mod fuzzy;
 pub mod history;
 pub mod honey;

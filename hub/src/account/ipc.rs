@@ -22,7 +22,7 @@ use tokio::net::UnixListener;
 use tokio::task::AbortHandle;
 
 use super::Account;
-use crate::cordial::normalize_join_link;
+use crate::cordial::link::normalize_join_link;
 use crate::history::Report;
 use crate::natro::Heard;
 use crate::util::same_secret;

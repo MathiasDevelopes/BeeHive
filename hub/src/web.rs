@@ -33,7 +33,7 @@ use tokio_stream::wrappers::WatchStream;
 
 use crate::account::Account;
 use crate::auth::{Auth, SESSION_TTL, SetupError};
-use crate::cordial::{self, normalize_join_link};
+use crate::cordial::{self, link::normalize_join_link};
 use crate::history::{self, combine};
 use crate::hub::{Hub, is_fresh};
 use crate::macros::MacroKind;
@@ -405,7 +405,7 @@ async fn account_logs(
     if source == "game" {
         // the game engine's own log file, which says what a stuck loading screen waits on
         let profile = account.profile_dir.clone();
-        let lines = blocking(move || cordial::game_log_tail(&profile, limit)).await;
+        let lines = blocking(move || cordial::engine_log::game_log_tail(&profile, limit)).await;
         return Ok(reply(StatusCode::OK, json!({"ok": true, "source": source, "lines": lines})));
     }
     if let Some(proc) = account.process(&source) {

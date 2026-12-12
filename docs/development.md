@@ -12,7 +12,7 @@ browser ──:8080──▶ hub (hub/beehive)
                     ├ hub.rs      accounts (/data/hub/accounts.json), live snapshot over SSE
                     ├ roblox.rs   runs beehive-fetch: Roblox build store shared by all accounts
                     └ account.rs  one per account: its phase, commands and status
-                         (account/desktop.rs, account/game.rs, account/ipc.rs; cordial.rs, macros.rs)
+                         (account/desktop.rs, account/game.rs, account/ipc.rs; cordial/, macros.rs)
                          desktop  sway, headless (GPU render node when /dev/dri is passed in),
                                   with its seat, capture service and sound server (desktop.rs)
                          roblox   Cordial: the launcher (sign-in) or --play (in the game) (game.rs);
@@ -66,7 +66,7 @@ in, the engine ignores a link published there.
 Cordial's client runs outside the launcher's process group and outlives it on
 purpose, so stopping the `roblox` process alone leaves the game running and
 holding the profile. `Account::stop_roblox` therefore also closes whatever
-still has `<profile>/.lock` open (`cordial::close_client`), and every start
+still has `<profile>/.lock` open (`cordial::control::close_client`), and every start
 does the same first. Without it, each restart failed with "profile ... is
 already open in another Cordial client" until the old client died by itself.
 

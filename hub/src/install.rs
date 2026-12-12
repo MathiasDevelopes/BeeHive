@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
-use crate::procs::Events;
+use crate::events::Events;
 
 /// Copy a macro as the image carries it to its folder on /data, on first start and after an image update.
 ///

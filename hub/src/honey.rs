@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use crate::config::Config;
-use crate::procs::{Events, Managed};
+use crate::events::Events;
+use crate::procs::Managed;
 use crate::util::lock;
 
 /// How long one read may take, the first one included (loading the reader takes a few seconds).

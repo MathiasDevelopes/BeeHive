@@ -39,12 +39,13 @@ use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
 use crate::config::Config;
-use crate::cordial::{self, RuntimeControl};
+use crate::cordial::{self, control::RuntimeControl};
+use crate::events::Events;
 use crate::fuzzy::{Fuzzy, FuzzyPaths};
 use crate::history::{History, Report, Sample};
 use crate::macros::{MacroKind, Macros};
 use crate::natro::{Natro, NatroPaths};
-use crate::procs::{Events, Managed};
+use crate::procs::Managed;
 use crate::roblox::Builds;
 use crate::state::{Doing, Phase, RunState};
 use crate::stats::{Stats, cpu_and_memory};
@@ -199,8 +200,13 @@ impl Account {
         let run_dir = cfg.run.join(&record.name);
         let profile = record.name.clone();
         let profile_dir = cfg.profile_dir(&profile);
-        let roblox =
-            Managed::build("roblox", Arc::clone(&events), true, Duration::from_secs(60), Some(cordial::watch_line));
+        let roblox = Managed::build(
+            "roblox",
+            Arc::clone(&events),
+            true,
+            Duration::from_secs(60),
+            Some(cordial::control::watch_line),
+        );
         let ipc_token = random_hex(32);
         let xdg_runtime = run_dir.join("xdg");
         let devctl_socket = run_dir.join("devctl.sock");
@@ -429,7 +435,7 @@ impl Account {
             Phase::Blocked
         } else if self.builds.installed().is_empty() {
             Phase::Waiting
-        } else if sign_in_requested || !cordial::signed_in(&self.profile_dir) {
+        } else if sign_in_requested || !cordial::profile::signed_in(&self.profile_dir) {
             Phase::SignIn
         } else if macro_on {
             Phase::Playing

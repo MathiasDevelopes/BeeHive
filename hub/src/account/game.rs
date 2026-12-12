@@ -8,7 +8,7 @@ use super::{
     JOIN_GRACE, LOAD_TIME, MACRO_HOLD, MACRO_OPENS, Path, PendingJoin, Phase, RunState, Value, blocking, cordial,
     graphics, json,
 };
-use crate::cordial::devctl;
+use crate::cordial::control::devctl;
 
 impl Account {
     pub(crate) fn roblox_env(&self, playing: bool) -> BTreeMap<String, String> {
@@ -55,19 +55,22 @@ impl Account {
     /// process group. Left running, it holds the profile and the next start exits at once.
     pub(crate) async fn stop_roblox(&self) {
         self.roblox.stop().await;
-        cordial::close_client(&self.profile_dir, CLIENT_GRACE).await;
+        cordial::control::close_client(&self.profile_dir, CLIENT_GRACE).await;
     }
 
     pub(crate) async fn ensure_roblox(self: &Arc<Self>, playing: bool) {
         if self.roblox.want() {
             return;
         }
-        if let Err(e) =
-            cordial::apply_flags(&self.profile_dir, &self.cfg.flag_profiles, &self.cfg.graphics_profile, &self.events)
-        {
+        if let Err(e) = cordial::profile::apply_flags(
+            &self.profile_dir,
+            &self.cfg.flag_profiles,
+            &self.cfg.graphics_profile,
+            &self.events,
+        ) {
             tracing::warn!("{}: cannot write the game's flags: {e}", self.name);
         }
-        if let Err(e) = cordial::apply_shell_settings(&self.cfg.xdg_config()) {
+        if let Err(e) = cordial::profile::apply_shell_settings(&self.cfg.xdg_config()) {
             tracing::warn!("{}: cannot write Cordial's settings: {e}", self.name);
         }
         if !self.ensure_audio().await {
@@ -84,7 +87,7 @@ impl Account {
         } // otherwise the launcher: sign in, settings
         let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
         // a client left over from before the hub (re)started would refuse this one the profile
-        cordial::close_client(&self.profile_dir, CLIENT_GRACE).await;
+        cordial::control::close_client(&self.profile_dir, CLIENT_GRACE).await;
         self.roblox.configure(&argv, self.roblox_env(playing), Some(self.cfg.data.clone()));
         self.roblox.start();
         self.control.watch();
@@ -158,8 +161,8 @@ impl Account {
     ///
     /// On some cold starts the engine joins the server from its home screen before Cordial has started
     /// its app shell; starting the shell then tears that join down halfway, and the client waits on
-    /// "Joining server" forever (see `cordial::Load::Dropped`), or the engine freezes in that teardown
-    /// (`cordial::Load::Frozen`). A second start does not race the same
+    /// "Joining server" forever (see `cordial::engine_log::Load::Dropped`), or the engine freezes in that teardown
+    /// (`cordial::engine_log::Load::Frozen`). A second start does not race the same
     /// way: Restart game always got in. The engine's log shows the dropped join within seconds; a game
     /// that is simply not loaded after `LOAD_TIME` is restarted too.
     pub(crate) async fn check_loaded(&self) {
@@ -170,17 +173,17 @@ impl Account {
         }
         let since = SystemTime::now() - started.elapsed();
         let profile = self.profile_dir.clone();
-        let load = blocking(move || cordial::game_load(&profile, since)).await;
+        let load = blocking(move || cordial::engine_log::game_load(&profile, since)).await;
         let timed_out = started.elapsed() >= LOAD_TIME;
-        let stuck = matches!(load, cordial::Load::Dropped | cordial::Load::Frozen);
-        let restart = stuck || (timed_out && load == cordial::Load::Loading);
-        if load == cordial::Load::Loaded || restart || timed_out {
+        let stuck = matches!(load, cordial::engine_log::Load::Dropped | cordial::engine_log::Load::Frozen);
+        let restart = stuck || (timed_out && load == cordial::engine_log::Load::Loading);
+        if load == cordial::engine_log::Load::Loaded || restart || timed_out {
             self.state().load_checked = Some(started); // decided for this start
         }
         if restart {
             let reason = match load {
-                cordial::Load::Dropped => "dropped_join",
-                cordial::Load::Frozen => "frozen",
+                cordial::engine_log::Load::Dropped => "dropped_join",
+                cordial::engine_log::Load::Frozen => "frozen",
                 _ => "timeout",
             };
             let seconds = started.elapsed().as_secs();
@@ -199,11 +202,11 @@ impl Account {
     pub(crate) async fn roll_back(&self) {
         self.roblox.clear_halt();
         self.stop_roblox().await;
-        let last = cordial::read_version(&self.profile_dir.join(cordial::LAST_BUILD_FILE));
+        let last = cordial::profile::read_version(&self.profile_dir.join(cordial::profile::LAST_BUILD_FILE));
         let pinned = self.pinned();
         let fallback = last.filter(|v| Some(v) != pinned.as_ref() && self.builds.installed().contains(v));
         if let Some(last) = fallback
-            && cordial::set_pin(&self.profile_dir, Some(&last)).is_ok()
+            && cordial::profile::set_pin(&self.profile_dir, Some(&last)).is_ok()
         {
             self.state().record.auto_pinned = true;
             (self.on_change)();
@@ -221,14 +224,14 @@ impl Account {
     pub fn clear_auto_pin(&self) {
         let mut s = self.state();
         if s.record.auto_pinned {
-            let _ = cordial::set_pin(&self.profile_dir, None);
+            let _ = cordial::profile::set_pin(&self.profile_dir, None);
             s.record.auto_pinned = false;
             s.problem = None;
         }
     }
 
     pub fn pinned(&self) -> Option<String> {
-        cordial::read_version(&self.profile_dir.join(cordial::PIN_FILE))
+        cordial::profile::read_version(&self.profile_dir.join(cordial::profile::PIN_FILE))
     }
 
     /// Send the game to a server: into the running client when it is in a game, else on the next start.
