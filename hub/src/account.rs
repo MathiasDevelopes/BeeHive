@@ -53,7 +53,7 @@ use crate::util::{AbortOnDrop, blocking, lock, random_hex, round};
 mod desktop;
 mod game;
 
-pub use desktop::{directx, graphics, ppm_to_jpeg, render_node};
+pub use desktop::{Graphics, directx, graphics, ppm_to_jpeg, render_node};
 pub use game::{HoverTimes, hover_while_loading};
 
 const TICK: Duration = Duration::from_secs(3);
@@ -531,7 +531,7 @@ impl Account {
     /// On Windows, a game whose DirectX driver can't start is restarted on the CPU.
     pub(crate) async fn check_directx(&self) {
         let gpu_failed = self.state().gpu_failed;
-        if graphics(&self.cfg, gpu_failed) != "directx" || !self.roblox.any_line(NO_DIRECTX) {
+        if graphics(&self.cfg, gpu_failed) != Graphics::DirectX || !self.roblox.any_line(NO_DIRECTX) {
             return;
         }
         self.state().gpu_failed = true;

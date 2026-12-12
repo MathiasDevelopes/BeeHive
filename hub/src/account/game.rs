@@ -4,8 +4,9 @@
 use std::time::SystemTime;
 
 use super::{
-    Account, Arc, BTreeMap, CLIENT_GRACE, DROP_CHECK_AFTER, Duration, HOVER_AFTER_JOIN, HOVER_FOR, Instant, JOIN_GRACE,
-    LOAD_TIME, MACRO_HOLD, MACRO_OPENS, Path, PendingJoin, Phase, RunState, Value, blocking, cordial, graphics, json,
+    Account, Arc, BTreeMap, CLIENT_GRACE, DROP_CHECK_AFTER, Duration, Graphics, HOVER_AFTER_JOIN, HOVER_FOR, Instant,
+    JOIN_GRACE, LOAD_TIME, MACRO_HOLD, MACRO_OPENS, Path, PendingJoin, Phase, RunState, Value, blocking, cordial,
+    graphics, json,
 };
 use crate::cordial::devctl;
 
@@ -27,7 +28,7 @@ impl Account {
             set("CORDIAL_GRAPHICS", self.cfg.graphics_backend.clone());
         }
         let gpu_failed = self.state().gpu_failed;
-        if graphics(&self.cfg, gpu_failed) == "directx" {
+        if graphics(&self.cfg, gpu_failed) == Graphics::DirectX {
             // Windows: the desktop has no GPU, so Cordial picks OpenGL ES, and Mesa draws it
             // through DirectX (its d3d12 driver) with WSL's libraries. Mesa only tries d3d12 when
             // asked by name: left to choose, it takes llvmpipe and the game eats every CPU core.

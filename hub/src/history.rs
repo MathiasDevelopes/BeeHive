@@ -17,6 +17,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::account::Doing;
 use crate::util::{blocking, lock};
 
 pub const KEEP_DAYS: u64 = 60;
@@ -429,7 +430,7 @@ pub fn summarize(samples: &[Sample], from: u64, to: u64, step: u64) -> Summary {
     for s in &inside {
         let (p, sum) = (&mut points[at(s.t)], &mut sums[at(s.t)]);
         p.minutes += 1;
-        p.running += u32::from(s.state == "running");
+        p.running += u32::from(s.state == Doing::Running.as_str());
         p.on += u32::from(s.on);
         if let Some(b) = s.backpack {
             sum.0 += f64::from(b);

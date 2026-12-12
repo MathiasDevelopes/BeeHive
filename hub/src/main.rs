@@ -67,8 +67,8 @@ async fn run(cfg: Arc<Config>) -> std::io::Result<()> {
 /// Say once what will draw the games, and what to do when a Windows GPU is half passed in.
 fn log_graphics(cfg: &Config) {
     match account::graphics(cfg, false) {
-        "gpu" => tracing::info!("graphics: the GPU"),
-        "directx" => tracing::info!("graphics: the GPU through DirectX (Windows)"),
+        account::Graphics::Gpu => tracing::info!("graphics: the GPU"),
+        account::Graphics::DirectX => tracing::info!("graphics: the GPU through DirectX (Windows)"),
         _ if cfg.directx_device.exists() => tracing::warn!(
             "graphics: the CPU. The Windows GPU is passed in, but not WSL's libraries: \
              add compose.wsl.yaml (it mounts /usr/lib/wsl), see the README"

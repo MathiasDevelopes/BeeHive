@@ -31,11 +31,21 @@ fn plain(kind: &str) -> &'static str {
     }
 }
 
+/// Where the Roblox download stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DownloadState {
+    Idle,
+    Checking,
+    Downloading,
+    Verifying,
+    Failed,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Snapshot {
     pub version: Option<String>,
-    /// idle | checking | downloading | verifying | failed
-    pub state: &'static str,
+    pub state: DownloadState,
     /// 0-100 while downloading, when the source says the size.
     pub progress: Option<u64>,
     pub error: Option<String>,
@@ -44,7 +54,7 @@ pub struct Snapshot {
 
 /// Where the Roblox download stands; `Snapshot` is what the dashboard sees of it.
 struct Download {
-    state: &'static str,
+    state: DownloadState,
     progress: Option<u64>,
     error: Option<String>,
     checked_at: Option<f64>,
@@ -66,7 +76,7 @@ pub struct Builds {
 
 impl Builds {
     pub fn new(cfg: Arc<Config>, events: Arc<Events>, protected: Protected, on_new_build: OnNewBuild) -> Arc<Builds> {
-        let now = Download { state: "idle", progress: None, error: None, checked_at: None };
+        let now = Download { state: DownloadState::Idle, progress: None, error: None, checked_at: None };
         Arc::new(Builds { cfg, events, protected, on_new_build, now: Mutex::new(now), wake: Notify::new() })
     }
 
@@ -95,7 +105,7 @@ impl Builds {
             loop {
                 me.update().await;
                 // back off quickly after a failure, otherwise wait the configured interval
-                let wait = if lock(&me.now).state == "failed" {
+                let wait = if lock(&me.now).state == DownloadState::Failed {
                     Duration::from_secs(600)
                 } else {
                     Duration::from_secs_f64(me.cfg.update_hours * 3600.0)
@@ -112,7 +122,7 @@ impl Builds {
     pub async fn update(&self) {
         let before = self.current();
         self.set(|p| {
-            p.state = "checking";
+            p.state = DownloadState::Checking;
             p.progress = None;
             p.error = None;
         });
@@ -150,7 +160,7 @@ impl Builds {
         let last = last.unwrap_or_default();
         if last.get("event").and_then(Value::as_str) == Some("done") {
             self.set(|p| {
-                p.state = "idle";
+                p.state = DownloadState::Idle;
                 p.progress = None;
             });
             let version = last.get("version").and_then(Value::as_str).map(str::to_owned);
@@ -183,12 +193,12 @@ impl Builds {
                 let total = line.get("total").and_then(Value::as_u64).filter(|t| *t > 0);
                 let done = line.get("done").and_then(Value::as_u64).unwrap_or(0);
                 self.set(|p| {
-                    p.state = "downloading";
+                    p.state = DownloadState::Downloading;
                     p.progress = total.map(|t| done * 100 / t);
                 });
             }
             Some("verifying") => self.set(|p| {
-                p.state = "verifying";
+                p.state = DownloadState::Verifying;
                 p.progress = None;
             }),
             _ => {}
@@ -197,7 +207,7 @@ impl Builds {
 
     fn failed(&self, kind: &str, detail: &str) {
         self.set(|p| {
-            p.state = "failed";
+            p.state = DownloadState::Failed;
             p.progress = None;
             p.error = Some(plain(kind).to_owned());
         });
@@ -251,7 +261,7 @@ mod tests {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let b = builds(tmp.path(), vec!["2.700.0.1".into()], Arc::clone(&seen));
         b.update().await;
-        assert_eq!(b.snapshot().state, "idle");
+        assert_eq!(b.snapshot().state, DownloadState::Idle);
         assert_eq!(*lock(&seen), ["2.748.0.1"]);
         assert_eq!(fs::read_to_string(tmp.path().join("args")).unwrap().trim(), "--protect 2.700.0.1");
     }
@@ -263,7 +273,7 @@ mod tests {
         let b = builds(tmp.path(), vec![], Arc::default());
         b.update().await;
         let snap = b.snapshot();
-        assert_eq!(snap.state, "failed");
+        assert_eq!(snap.state, DownloadState::Failed);
         let error = snap.error.unwrap();
         assert!(error.contains("internet connection"));
         assert!(!error.contains("CONNECT"));
@@ -274,7 +284,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let b = builds(tmp.path(), vec![], Arc::default());
         b.update().await;
-        assert_eq!(b.snapshot().state, "failed");
+        assert_eq!(b.snapshot().state, DownloadState::Failed);
     }
 
     #[test]

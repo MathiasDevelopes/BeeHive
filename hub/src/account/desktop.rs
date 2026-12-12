@@ -5,6 +5,7 @@
 use std::io::Cursor;
 use std::process::Stdio;
 
+use serde::Serialize;
 use tokio::process::Command;
 
 use super::{Account, Arc, BTreeMap, Config, Duration, Instant, NO_RENDERER, Path, PathBuf, blocking, fs, json};
@@ -33,17 +34,29 @@ pub fn directx(device: &Path, libs: &Path) -> bool {
     usable && ["libdxcore.so", "libd3d12.so"].iter().all(|lib| libs.join(lib).exists())
 }
 
-/// What draws the game: `gpu` (a render node), `directx` (Windows), `cpu`, or
-/// `cpu_fallback` (a render node that could not start the desktop).
-pub fn graphics(cfg: &Config, gpu_failed: bool) -> &'static str {
+/// What draws the game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Graphics {
+    /// A render node passed in.
+    Gpu,
+    /// Windows: the GPU through Mesa's d3d12 driver.
+    #[serde(rename = "directx")]
+    DirectX,
+    Cpu,
+    /// A GPU that could not start the desktop or the game.
+    CpuFallback,
+}
+
+pub fn graphics(cfg: &Config, gpu_failed: bool) -> Graphics {
     if gpu_failed {
-        "cpu_fallback"
+        Graphics::CpuFallback
     } else if render_node(&cfg.render_nodes).is_some() {
-        "gpu"
+        Graphics::Gpu
     } else if directx(&cfg.directx_device, &cfg.directx_libs) {
-        "directx"
+        Graphics::DirectX
     } else {
-        "cpu"
+        Graphics::Cpu
     }
 }
 
