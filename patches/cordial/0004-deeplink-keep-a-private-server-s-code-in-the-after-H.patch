@@ -1,0 +1,106 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: beehive <beehive@localhost>
+Date: Sat, 12 Dec 2026 16:37:49 +0000
+Subject: [PATCH] deeplink: keep a private server's code in the after-Home
+ retry
+
+The first retry rebuilt the link from placeId and gameInstanceId only, so a
+private server's linkCode or accessCode was dropped and the retry joined a
+public server. It now carries accessCode, linkCode and
+reservedServerAccessCode, which are in the engine's own link grammar.
+Game.launch's fields for a private server were never measured, so the
+second step is skipped for such a link rather than guessed.
+---
+ crates/cordial-runtime/src/deeplink.rs | 62 +++++++++++++++++++++-----
+ 1 file changed, 50 insertions(+), 12 deletions(-)
+
+diff --git a/crates/cordial-runtime/src/deeplink.rs b/crates/cordial-runtime/src/deeplink.rs
+index cd02863..6e50fb4 100644
+--- a/crates/cordial-runtime/src/deeplink.rs
++++ b/crates/cordial-runtime/src/deeplink.rs
+@@ -984,6 +984,23 @@ fn publish_raw(lib: linker::Library, message: &str, payload: &str, phase: &str)
+     }
+ }
+ 
++/// The query keys that send a join to a private or reserved server (the engine's own link grammar).
++const PRIVATE_SERVER_KEYS: [&str; 3] = ["accessCode", "linkCode", "reservedServerAccessCode"];
++
++/// The link the first retry publishes: the cold-start link's place, its server and its private
++/// server's code, with the join-attempt fields a real Join carries. Without the code a private
++/// server's link joined a public server instead.
++fn retry_link(raw: &str, place: &str, attempt: &str) -> String {
++    let mut link = format!("roblox://experiences/start?placeId={place}");
++    for key in std::iter::once("gameInstanceId").chain(PRIVATE_SERVER_KEYS) {
++        if let Some(value) = query_value(raw, key) {
++            link.push_str(&format!("&{key}={value}"));
++        }
++    }
++    link.push_str(&format!("&joinAttemptId={attempt}&joinAttemptOrigin=PlayButton"));
++    link
++}
++
+ /// Runs on the looper each pass, like [`tick`]; does nothing unless a link is waiting.
+ fn tick_after_home() {
+     let mut guard = AFTER_HOME.lock().expect("no other thread panics holding this");
+@@ -1024,21 +1041,22 @@ fn tick_after_home() {
+         return;
+     };
+     let instance = query_value(&raw, "gameInstanceId");
++    let private = PRIVATE_SERVER_KEYS.iter().any(|key| query_value(&raw, key).is_some());
+     let next = wait.step.map_or(1, |(n, _)| n + 1);
+     let sent = match next {
+-        1 => {
+-            let mut link = format!("roblox://experiences/start?placeId={place}");
+-            if let Some(id) = instance {
+-                link.push_str(&format!("&gameInstanceId={id}"));
+-            }
+-            link.push_str(&format!("&joinAttemptId={attempt}&joinAttemptOrigin=PlayButton"));
+-            match validate(&link) {
+-                Ok(url) => publish_url(wait.lib, &url, "after home, with join-attempt fields"),
+-                Err(e) => {
+-                    println!("[deeplink] (after home) built link refused: {e}");
+-                    false
+-                }
++        1 => match validate(&retry_link(&raw, place, &attempt)) {
++            Ok(url) => publish_url(wait.lib, &url, "after home, with join-attempt fields"),
++            Err(e) => {
++                println!("[deeplink] (after home) built link refused: {e}");
++                false
+             }
++        },
++        // Game.launch's fields for a private server were never measured: a guess that misses joins a
++        // public server, which for this link is worse than no join at all.
++        2 if private => {
++            println!("[deeplink] (after home) not publishing Game.launch: the link names a private server");
++            *guard = None;
++            return;
+         }
+         2 => {
+             let mut payload = format!(
+@@ -1393,6 +1411,26 @@ fn probe(lib: linker::Library) {
+ #[cfg(test)]
+ mod tests {
+ 
++    #[test]
++    fn the_after_home_retry_keeps_a_private_servers_code() {
++        let attempt = "00000000-0000-4000-8000-000000000000";
++        let link = retry_link(
++            "roblox://experiences/start?placeId=1537690962&linkCode=02187699430828959626955668485872",
++            "1537690962",
++            attempt,
++        );
++        assert_eq!(
++            link,
++            format!(
++                "roblox://experiences/start?placeId=1537690962&linkCode=02187699430828959626955668485872\
++                 &joinAttemptId={attempt}&joinAttemptOrigin=PlayButton"
++            )
++        );
++        assert!(validate(&link).is_ok());
++        let public = retry_link("roblox://experiences/start?placeId=1&gameInstanceId=ab-12", "1", attempt);
++        assert!(public.starts_with("roblox://experiences/start?placeId=1&gameInstanceId=ab-12&joinAttemptId="));
++    }
++
+     /// A private server's Join carries its access code into the link the
+     /// engine gets, and that link passes the same validation every launch
+     /// does. Fake, obviously-shaped values; no real code in a test.
