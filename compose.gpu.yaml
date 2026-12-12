@@ -3,7 +3,7 @@
 # Adds the GPU to compose.yaml; it does not work on its own. In .env:
 #   COMPOSE_FILE=compose.yaml:compose.gpu.yaml
 #   RENDER_GID=<output of: getent group render | cut -d: -f3>
-# NVIDIA: use examples/compose.nvidia.yaml instead of this file.
+# NVIDIA: use compose.nvidia.yaml instead of this file (not both).
 services:
   beehive:
     devices:

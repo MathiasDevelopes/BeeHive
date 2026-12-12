@@ -1,0 +1,68 @@
+"""BeeHive's text reader: reads a region of an account's game for the hub's statistics.
+
+The hub starts one for all accounts and talks to it over stdin and stdout, one
+JSON object per line:
+
+    -> {"capture": "<account's beehive-capture socket>", "region": [x, y, w, h]}
+    <- {"ok": true, "text": "123,456,789 (+1,234/sec)"}
+    <- {"ok": false, "error": "..."}
+
+It takes the picture itself from the account's capture service (the same one the
+macros use) and reads it with RapidOCR, the text reader already in the image for
+Fuzzy Macro. It only reads: what the text means is the hub's business.
+"""
+
+import json
+import socket
+import sys
+
+import numpy as np
+from rapidocr_onnxruntime import RapidOCR
+
+# One thread: it reads one small region a minute per account, next to games and macros.
+reader = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)
+
+
+def grab(path, x, y, w, h):
+    """The region as BGR pixels, as RapidOCR takes an array. beehive-capture's protocol is in
+    fetch/src/bin/beehive-capture.rs."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(5)
+        s.connect(path)
+        s.sendall(f"{x} {y} {w} {h}\n".encode())
+        stream = s.makefile("rb")
+        head = stream.readline(256).decode().split()
+        if not head or head[0] != "ok":
+            raise RuntimeError(" ".join(head[1:]) or "the capture service did not answer")
+        _, _, rw, rh, stride, _, y_invert = (int(v) for v in head[1:])
+        data = stream.read(stride * rh)
+        if len(data) != stride * rh:
+            raise RuntimeError("the picture was cut short")
+    pixels = np.frombuffer(data, np.uint8).reshape(rh, stride // 4, 4)[:, :rw]
+    if y_invert:
+        pixels = pixels[::-1]
+    return np.ascontiguousarray(pixels[:, :, :3])  # BGRA in memory
+
+
+def answer(line):
+    try:
+        request = json.loads(line)
+        x, y, w, h = (int(v) for v in request["region"])
+        image = grab(str(request["capture"]), x, y, w, h)
+        # The region holds one line, so only the recognition model runs: about 20 ms. Finding
+        # text boxes first split a counter like 12,345,678 into overlapping pieces.
+        result, _ = reader(image, use_det=False, use_cls=False, use_rec=True)
+        return {"ok": True, "text": " ".join(str(r[0]) for r in result or [])}
+    except Exception as e:  # noqa: BLE001  # why: one bad read must not end the reader
+        return {"ok": False, "error": str(e)[:200]}
+
+
+def main():
+    print(json.dumps({"ok": True, "ready": True}), flush=True)
+    for line in sys.stdin:
+        if line.strip():
+            print(json.dumps(answer(line)), flush=True)
+
+
+if __name__ == "__main__":
+    main()

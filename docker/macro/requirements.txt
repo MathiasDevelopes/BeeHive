@@ -1,0 +1,25 @@
+# The macro's Python environment (Python 3.12). The hub is Rust and needs none of it.
+# It mirrors Fuzzy Macro's install_dependencies.* upstream, minus the macOS/Windows-only
+# packages and the X11 input/capture stack (on Linux the macro sends input through
+# Cordial and reads frames through beehive-capture), plus the OCR stack.
+# numpy below 2 and OpenCV below 4.11, as Fuzzy's own installer pins them: its code is written for those
+numpy==1.26.4
+opencv-python-headless==4.10.0.84
+pillow==13.0.0
+eel==0.18.2
+gevent==26.9.0
+requests==2.34.2
+certifi==2026.11.20
+psutil==7.2.2
+fuzzywuzzy==0.18.0
+python-Levenshtein==0.27.5
+discord.py==2.7.1
+# discord.py's own dependency, pinned here so the build is the same every time
+aiohttp==3.14.5
+discord-webhook==1.4.1
+pypresence==4.6.2
+# RapidOCR and onnxruntime are installed with --no-deps (requirements-nodeps.txt); these are their real needs
+pyclipper==1.4.0
+shapely==2.2.0
+PyYAML==6.0.4
+six==1.17.0

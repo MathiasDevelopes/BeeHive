@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: beehive <beehive@localhost>
+Date: Sat, 5 Dec 2026 14:31:39 +0000
+Subject: [PATCH] beehive: no update check
+
+BeeHive pins Natro to a commit and checks it at build time. A release
+check at start only offers to download and run newer code, which BeeHive
+never does at runtime.
+---
+ submacros/natro_macro.ahk | 4 +---
+ 1 file changed, 1 insertion(+), 3 deletions(-)
+
+diff --git a/submacros/natro_macro.ahk b/submacros/natro_macro.ahk
+index 7014f5f..0584495 100644
+--- a/submacros/natro_macro.ahk
++++ b/submacros/natro_macro.ahk
+@@ -2597,9 +2597,7 @@ for k,v in ["PMondoGuid","PMondoGuidComplete","PFieldBoosted","PFieldGuidExtend"
+ TabArr := ["Gather","Collect/Kill","Boost","Quests","Planters","Status","Settings","Misc","Credits"], (BuffDetectReset = 1) && TabArr.Push("Advanced")
+ (TabCtrl := MainGui.Add("Tab", "x0 y-1 w500 h240 -Wrap", TabArr)).OnEvent("Change", (*) => TabCtrl.Focus())
+ SendMessage 0x1331, 0, 20, , TabCtrl ; set minimum tab width
+-; check for update
+-try AsyncHttpRequest("GET", "https://api.github.com/repos/NatroTeam/NatroMacro/releases", nm_AutoUpdateHandler
+-, Map("accept", "application/vnd.github+json", "X-GitHub-Api-Version", "2022-11-28"))
++; check for update: not under BeeHive, which pins and verifies Natro at build time and never runs downloaded code
+ ; open Timers
+ if (TimersOpen = 1)
+ 	run '"' exe_path32 '" /script "' A_WorkingDir '\submacros\PlanterTimers.ahk"'

@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: BeeHive <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 20:23:08 +0000
+Subject: [PATCH] beehive: report status and run state to BeeHive
+
+beehive-natro.exe passes them to the hub, which shows them in the dashboard and decides from the run state when the game is needed.
+---
+ submacros/natro_macro.ahk | 21 ++++++++++++++++++++-
+ 1 file changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/submacros/natro_macro.ahk b/submacros/natro_macro.ahk
+index 0584495..13d8e1a 100644
+--- a/submacros/natro_macro.ahk
++++ b/submacros/natro_macro.ahk
+@@ -3563,6 +3563,7 @@ try {
+ }
+ 
+ SetTimer Background, 2000
++nm_BeeHive(3, "ready") ; BeeHive: Start works from here on; before, nm_ForceLabel drops it
+ if (A_Args.Has(1) && (A_Args[1] = 1)){
+ 	ForceStart := 1
+ 	SetTimer start, -1000
+@@ -10687,6 +10688,18 @@ nm_setStats(){
+ 	MainGui["TotalStats"].Text := TotalStatsString
+ 	MainGui["SessionStats"].Text := SessionStatsString
+ }
++; BeeHive: tell beehive-natro.exe (the hub's end) what the macro does. kind 2: status line, 3: run state
++nm_BeeHive(kind, text){
++	hidden := A_DetectHiddenWindows
++	DetectHiddenWindows 1
++	if (hwnd := WinExist("beehive-natro ahk_class BeeHiveNatroBridge")) {
++		buf := Buffer(StrPut(text, "UTF-16") * 2), StrPut(text, buf, "UTF-16")
++		cds := Buffer(3 * A_PtrSize, 0)
++		NumPut("UPtr", kind, cds, 0), NumPut("UInt", buf.Size, cds, A_PtrSize), NumPut("Ptr", buf.Ptr, cds, 2 * A_PtrSize)
++		try SendMessage 0x4A, 0, cds, , hwnd ; WM_COPYDATA
++	}
++	DetectHiddenWindows hidden
++}
+ nm_setStatus(newState:=0, newObjective:=0){
+ 	global state, objective, StatusLogReverse, DebugLogEnabled
+ 	static statuslog:=[], status_number:=0
+@@ -10707,6 +10720,7 @@ nm_setStatus(newState:=0, newObjective:=0){
+ 			objective:=newObjective
+ 	}
+ 	stateString := ((newState ? newState : state) . ": " . (newObjective ? newObjective : objective))
++	nm_BeeHive(2, stateString)
+ 
+ 	statuslog.Push("[" A_Hour ":" A_Min ":" A_Sec "] " (InStr(stateString, "`n") ? SubStr(stateString, 1, InStr(stateString, "`n")-1) : stateString))
+ 	statuslog.RemoveAt(1,(statuslog.Length>15) ? statuslog.Length-15 : 0), len:=statuslog.Length
+@@ -22362,13 +22376,14 @@ Background(){
+  */
+ start(*){
+ 	global
+-	UnlockStartButton() => (MainGui["StartButton"].Enabled := 1, Hotkey(StartHotkey, "On"), nm_LockTabs(0), nm_setStatus("Error", "Incorrect Roblox Configuration"))
++	UnlockStartButton() => (MainGui["StartButton"].Enabled := 1, Hotkey(StartHotkey, "On"), nm_LockTabs(0), nm_setStatus("Error", "Incorrect Roblox Configuration"), nm_BeeHive(3, "stopped"))
+ 
+ 	SetKeyDelay 100+KeyDelay
+ 	nm_LockTabs()
+ 	MainGui["StartButton"].Enabled := 0
+ 	Hotkey StartHotkey, "Off"
+ 	nm_setStatus("Begin", "Macro")
++	nm_BeeHive(3, "starting")
+ 
+ 	;//todo: make startup errors an array
+ 	
+@@ -22535,6 +22550,7 @@ start(*){
+ 	MouseMove windowX+350, windowY+offsetY+100
+ 	DetectHiddenWindows 1
+ 	MacroState:=2
++	nm_BeeHive(3, "running")
+ 	if WinExist("Status.ahk ahk_class AutoHotkey")
+ 		try PostMessage 0x5552, 23, MacroState
+ 	if WinExist("Heartbeat.ahk ahk_class AutoHotkey")
+@@ -22680,6 +22696,7 @@ stop(*){
+ 	nm_setStatus("End", "Macro")
+ 	DetectHiddenWindows 1
+ 	MacroState:=0
++	nm_BeeHive(3, "stopped")
+ 	Reload
+ 	Sleep 10000
+ }
+@@ -22708,6 +22725,7 @@ nm_Pause(*){
+ 				sendinput "{" SC_Space " down}"
+ 		}
+ 		MacroState:=2
++		nm_BeeHive(3, "running")
+ 		if WinExist("Status.ahk ahk_class AutoHotkey")
+ 			try PostMessage 0x5552, 23, MacroState
+ 		if WinExist("Heartbeat.ahk ahk_class AutoHotkey")
+@@ -22733,6 +22751,7 @@ nm_Pause(*){
+ 			Click "Up"
+ 		}
+ 		MacroState:=1
++		nm_BeeHive(3, "paused")
+ 		if WinExist("Status.ahk ahk_class AutoHotkey")
+ 			try PostMessage 0x5552, 23, MacroState
+ 		if WinExist("Heartbeat.ahk ahk_class AutoHotkey")

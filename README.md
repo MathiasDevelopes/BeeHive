@@ -1,13 +1,49 @@
+<!-- prettier-ignore -->
+<div align="center">
+
+<img src="hub/web/static/icon.svg" alt="" align="center" height="96" />
+
 # BeeHive
 
-Runs Bee Swarm Simulator macros for one or more Roblox accounts, in one container.
+*Bee Swarm Simulator macros for many Roblox accounts, in one container*
 
-* **Roblox:** [Cordial](https://github.com/luohoa97/cordial) (GPL-3.0), which runs Roblox's official Android client natively on Linux.
-* **Macro:** [Fuzzy Macro](https://github.com/Fuzzy-Team/Fuzzy-Macro) (BSD-3), patched to run on Linux.
+[![Build Status](https://img.shields.io/github/actions/workflow/status/MathiasDevelopes/BeeHive/image.yml?style=flat-square&label=Build)](https://github.com/MathiasDevelopes/BeeHive/actions)
+[![Image](https://img.shields.io/badge/ghcr.io-beehive-f5b324?style=flat-square&logo=docker&logoColor=white)](https://github.com/MathiasDevelopes/BeeHive/pkgs/container/beehive)
+[![Rust](https://img.shields.io/badge/Rust-hub-b7410e?style=flat-square&logo=rust&logoColor=white)](hub)
 
-BeeHive downloads Roblox for you, keeps it updated, and gives every account its own screen, game and macro behind one dashboard.
+[Features](#features) • [Getting started](#getting-started) • [Usage](#usage) • [Configuration](#configuration) • [How it works](#how-it-works)
 
-## Run
+![The hive: one card per account, each with its game, macro state and resources](docs/screenshots/hive.webp)
+
+</div>
+
+BeeHive runs a Bee Swarm Simulator macro for each of your Roblox accounts, all in one Docker container behind one dashboard. It downloads Roblox for you, keeps it updated, and gives every account its own headless screen, game and macro. No Windows, no display.
+
+> [!TIP]
+> Pick the macro per account: [Fuzzy Macro](https://github.com/Fuzzy-Team/Fuzzy-Macro), patched for Linux, or [Natro Macro](https://github.com/NatroTeam/NatroMacro), running in a small Wine of our own.
+
+## Features
+
+- **Many accounts, one container**: each account gets its own desktop, game and macro, restarted for you if they fall over.
+- **One dashboard**: add accounts, sign in on a live screen, and set the macro in its own layout.
+- **Statistics**: honey per hour, honey made, uptime, quests and kills for every account and the whole hive, kept for 60 days, the same for both macros.
+- **Roblox kept current**: checked against Roblox's signature, with a rollback if a new build won't start.
+- **GPU or CPU**: Intel, AMD and NVIDIA on Linux, any card on Windows through DirectX.
+- **Private servers**: paste a link and a running game moves there.
+- **Locked down**: one loopback port, non-root, read-only, and every dependency pinned and verified.
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/overview.webp" alt="An account's overview: the live game, its status and resources" /></td>
+    <td><img src="docs/screenshots/macro.webp" alt="The Macro tab: Fuzzy Macro's fields and gather settings" /></td>
+  </tr>
+</table>
+
+<sub>Screenshots use made-up accounts; the game picture is a stand-in.</sub>
+
+## Getting started
+
+You need x86-64 Linux with Docker (or Docker Desktop on Windows), about 2 GB of memory per account, and ideally a GPU.
 
 ```bash
 docker run -d --name beehive --restart unless-stopped \
@@ -16,73 +52,79 @@ docker run -d --name beehive --restart unless-stopped \
   ghcr.io/mathiasdevelopes/beehive:latest
 ```
 
-Open http://127.0.0.1:8080 and enter the setup code from `docker logs beehive`, then choose a password.
+Open http://127.0.0.1:8080, enter the setup code from `docker logs beehive`, and choose a password.
 
-With Compose: `docker compose up -d`. For the GPU, copy `.env.example` to `.env` and set two lines once, then `docker compose up -d` uses the card:
+> [!IMPORTANT]
+> Without a GPU, Roblox renders on the CPU and takes about 4 cores per account.
+
+<details>
+<summary><b>With Docker Compose</b></summary>
+
+Copy `.env.example` to `.env`, set the GPU lines once, then `docker compose up -d`:
 
 ```bash
-COMPOSE_FILE=compose.yaml:compose.gpu.yaml
-RENDER_GID=989
+COMPOSE_FILE=compose.yaml:compose.gpu.yaml   # NVIDIA: compose.yaml:compose.nvidia.yaml
+RENDER_GID=989                               # getent group render | cut -d: -f3
 ```
 
-For NVIDIA, use `COMPOSE_FILE=compose.yaml:examples/compose.nvidia.yaml`. `RENDER_GID` is the output of `getent group render | cut -d: -f3`.
+To build from a checkout instead: `docker compose up -d --build`.
 
-To build the image from this checkout instead of pulling it: `docker compose up -d --build` (takes a while the first time).
+</details>
 
-## Add an account
+<details>
+<summary><b>On Windows (Docker Desktop)</b></summary>
+
+Use the WSL 2 backend and set this in `.env` (Windows separates the files with `;`):
+
+```bash
+COMPOSE_FILE=compose.yaml;compose.wsl.yaml
+```
+
+- Update your GPU driver and run `wsl --update`. Nothing goes inside WSL.
+- On a laptop with two GPUs, add `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA` (or `AMD`, `Intel`).
+- Give WSL 2 enough memory and processors in `%UserProfile%\.wslconfig`.
+- Keep `/data` on the Docker volume, not a Windows folder.
+
+Each account's **Overview** shows Graphics: GPU (DirectX, Windows) when the card is in use.
+
+</details>
+
+## Usage
 
 1. **Add an account** in the dashboard and give it a name.
-2. Sign in to Roblox on the account's screen. The first time, BeeHive downloads Roblox before the sign-in screen appears.
-3. Choose fields and settings under **Macro** and press **Start macro**. Roblox only runs while Fuzzy Macro is on: starting the macro opens the game, stopping it closes the game.
-4. To play on a private server, paste its link (or a roblox.com share link) under **Macro → Server**. A running game moves there; otherwise it opens there next time.
+2. **Sign in** to Roblox on the account's screen. The first time, BeeHive downloads Roblox first.
+3. Under **Macro**, pick Fuzzy or Natro, choose your fields and settings, and press **Start macro**. Roblox runs only while the macro does.
+4. For a **private server**, paste its link under **Macro → Server**.
 
-## Requirements
+> [!NOTE]
+> You can switch macros while the macro is stopped; each keeps its own settings. Natro's own patterns and paths (`.ahk`) go under **Macro → Patterns & paths**. They are code, so only add files from people you trust.
 
-* x86-64 Linux with Docker.
-* A GPU (Intel or AMD; NVIDIA: `examples/compose.nvidia.yaml`) is strongly recommended. Without one, Roblox renders on the CPU and takes about 4 cores per account.
-* About 2 GB of memory per account.
+To update BeeHive, `docker pull ghcr.io/mathiasdevelopes/beehive:latest` and recreate the container (with Compose: `docker compose pull && docker compose up -d`). The `/data` volume keeps everything. The dashboard says when a new version is out.
 
-## Updates
+## Configuration
 
-* **Roblox** updates by itself: BeeHive looks for a new build every 6 hours and checks Roblox's signature before using it. If a new Roblox build doesn't start, that account goes back to the build it ran before.
-* **BeeHive:** `docker pull ghcr.io/mathiasdevelopes/beehive:latest`, then recreate the container. The `/data` volume keeps everything.
+All optional, as environment variables or in `.env`. See [.env.example](.env.example).
 
-## Settings
-
-Optional, as environment variables (`-e NAME=value`, or `.env` with Compose):
-
-| Variable | Default | What it does |
+| Variable | Default | Description |
 |---|---|---|
-| `BEEHIVE_RESOLUTION` | `1920x1080` | Game size. The macro is tuned for 1080p. |
-| `BEEHIVE_FPS` | `30` | Frame cap per account. |
-| `BEEHIVE_GRAPHICS` | `lean` | Graphics flags: `lean`, `aggressive` (check detections), `off`. |
-| `BEEHIVE_UPDATE_HOURS` | `6` | How often to look for a new Roblox build. |
-| `BEEHIVE_COOKIE_SECURE` | `0` | `1` when a TLS reverse proxy serves the dashboard. |
+| `BEEHIVE_RESOLUTION` | `1920x1080` | Game size; the macros are tuned for 1080p |
+| `BEEHIVE_FPS` | `30` | Frame cap per account |
+| `BEEHIVE_GRAPHICS` | `lean` | Graphics flags: `lean`, `aggressive`, `off` |
+| `BEEHIVE_UPDATE_HOURS` | `6` | How often to look for a new Roblox build |
+| `BEEHIVE_VERSION_CHECK` | `1` | `0` stops asking GitHub whether a new BeeHive is out |
+| `BEEHIVE_COOKIE_SECURE` | `0` | `1` behind a TLS reverse proxy |
 
-## Security
+> [!WARNING]
+> `/data` holds each account's Roblox session: treat it like a password. Keep the dashboard on `127.0.0.1` and reach it from elsewhere through a VPN or TLS reverse proxy.
 
-* The dashboard is the only port. Keep it on `127.0.0.1` and use a VPN or TLS reverse proxy to reach it from elsewhere.
-* One admin password (argon2id). Login locks for a while after 8 failures.
-* The `/data` volume holds each account's Roblox session. Treat it like a password.
-* The container runs as a non-root user with a read-only root filesystem and no capabilities.
-* Everything in the image is pinned and checked when it is built: Cordial's release by hash and Sigstore signature, source by commit, packages by version.
+## How it works
 
-## Status
+<div align="center">
+  <img src="docs/architecture.svg" alt="From container to honey" width="100%" />
+</div>
 
-Tested here: the image's pieces build, the unit tests pass, and the dashboard's sign-in, accounts and live updates work.
-Not yet tested against a live Roblox session:
+A Rust hub owns the dashboard, the accounts and the Roblox builds. Each account is a headless desktop running Roblox through [Cordial](https://github.com/luohoa97/cordial) and one macro, which reads the game's frames and plays it through Cordial's input socket. To work on BeeHive, read [AGENTS.md](AGENTS.md), [CODERULES.md](CODERULES.md) and [docs/development.md](docs/development.md).
 
-* Signing in and playing in one desktop session, on a GPU and on the CPU.
-* The macro's detections on the Android client, and its input through Cordial (camera turns most of all).
-* Reading the screen through `beehive-capture` on a GPU desktop (tested on a CPU desktop only).
-* Moving a running game to another server with a link (without a restart). If the game doesn't move within 90 seconds, BeeHive restarts it on the new server.
-* Rolling back when a Roblox update breaks Cordial.
+---
 
-## Development
-
-`docs/development.md` covers the layout, the patch workflow and the tests. In short: `just test`, `just build`, `just up`.
-
-## Licences and terms
-
-Cordial is GPL-3.0 and Fuzzy Macro is BSD-3. Our patches to each, in `patches/`, are offered under that project's licence.
-Use a Roblox account you can afford to lose. Bee Swarm Simulator's developer has tolerated input-only macros, but Roblox's terms still apply.
+<sub>Cordial and Natro Macro are GPL-3.0, Fuzzy Macro is BSD-3 and Wine is LGPL-2.1; our patches in `patches/` follow each project's licence. Use an account you can afford to lose: Roblox's terms still apply.</sub>

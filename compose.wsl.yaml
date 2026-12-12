@@ -1,0 +1,17 @@
+# Roblox on the GPU in Docker Desktop on Windows (WSL 2), for any card: NVIDIA, AMD or Intel.
+# Adds the GPU to compose.yaml; it does not work on its own. In .env:
+#   COMPOSE_FILE=compose.yaml;compose.wsl.yaml
+# (Windows separates the files with ";", Linux and macOS with ":".)
+#
+# WSL 2 has no Linux GPU driver: it offers the card through DirectX (/dev/dxg) and
+# WSL's own libraries in /usr/lib/wsl, which Docker Desktop's Linux VM has. Mesa's
+# d3d12 driver draws the game's OpenGL ES through them. The desktop around the game
+# stays on the CPU. Windows host needs: Windows 11 or 10 21H2+, `wsl --update`, a
+# current GPU driver from NVIDIA, AMD or Intel.
+services:
+  beehive:
+    devices:
+      - /dev/dxg:/dev/dxg
+    volumes:
+      # paths inside Docker Desktop's Linux VM, not on the C: drive
+      - /usr/lib/wsl:/usr/lib/wsl:ro

@@ -1,4 +1,5 @@
-// The Macro tab: Fuzzy Macro's settings, grouped the way the macro groups them, in BeeHive's look.
+// Fuzzy Macro's settings on the Macro tab, grouped the way the macro groups them, in BeeHive's look.
+// The controls here (Option, Group, ...) are shared with Natro's settings (natro.js).
 //
 // Which settings exist and what each one is called comes from the macro: its defaults arrive with
 // its settings, and /static/macro/layout.json (written by scripts/macro-layout.mjs from Fuzzy's own
@@ -6,27 +7,18 @@
 // the macro does not know is not shown. Every change goes to the macro, which checks it; a refusal
 // comes back in its words. Text from the macro is rendered as text.
 import { html, useState, useEffect, useCallback, useContext } from "/static/vendor/preact-htm.js";
-import { MACRO, api, accountPath, useInterval, Toasts, words, Icon, remember } from "/static/lib.js";
+import { MACROS, api, accountPath, useInterval, useStaticJson, Toasts, words, Icon, remember } from "/static/lib.js";
 
 // ---------- data ----------
-let layoutLoad = null;
-function useLayout() {
-  const [layout, setLayout] = useState(null);
-  useEffect(() => {
-    layoutLoad ??= fetch("/static/macro/layout.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    layoutLoad.then(setLayout);
-  }, []);
-  return layout;
-}
-
-function useMacroSettings(name) {
+// Natro's settings (natro.js) load the same way.
+export function useMacroSettings(name) {
   const [data, setData] = useState(null);
   const load = useCallback(async () => {
     setData(await api(accountPath(name, "macro/settings")).catch(() => ({ ok: false })));
   }, [name]);
   useEffect(() => { load(); }, [load]);
   // the macro may still be starting: keep asking until it answers
-  useInterval(() => { if (data && !data.ok) load(); }, 3000, [data]);
+  useInterval(() => { if (data && !data.ok) load(); }, 3000, [data?.ok]);
   return [data, load];
 }
 
@@ -70,7 +62,7 @@ const PAGE_NAMES = { "App Settings": "Other", "Settings": "Quest settings" };
 const HIDDEN_GROUPS = new Set(["Display", "Detection Overlay", "Appearance", "Keybinds", "Updates", "Export Debug",
   "Stream", "AI Gathering", "Gather Settings"]);
 const CONTROLS = new Set(["checkbox", "dropdown", "textbox", "multicheck"]);
-const plain = (s) => (s || "").replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}️‍]/gu, "").replace(/\s+/g, " ").trim();
+export const plain = (s) => (s || "").replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}️‍]/gu, "").replace(/\s+/g, " ").trim();
 
 // The groups of a page that this macro can show, with only the settings it has.
 function visibleGroups(page, data) {
@@ -108,13 +100,13 @@ const ItemIcon = ({ file, label }) => (file
   : html`<span class="item-icon item-letter" aria-hidden="true">${(label || "?").slice(0, 1)}</span>`);
 
 // ---------- controls ----------
-function Switch({ checked, onChange, label }) {
+export function Switch({ checked, onChange, label }) {
   return html`<button type="button" role="switch" class="switch" aria-checked=${String(!!checked)} aria-label=${label}
     onClick=${() => onChange(!checked)}><i></i></button>`;
 }
 
 // A dropdown over [{value, label}]. Values keep their type; one the list lacks is still shown.
-function Select({ options, value, onChange, label, small }) {
+export function Select({ options, value, onChange, label, small }) {
   const list = options.some((o) => String(o.value) === String(value)) || value == null || value === ""
     ? options : [...options, { value, label: words(value) }];
   return html`<select class="select ${small ? "select-sm" : ""}" aria-label=${label} value=${String(value ?? "")}
@@ -130,7 +122,7 @@ function Chips({ options, value, onChange, label }) {
   </div>`;
 }
 
-function TextInput({ value, number, step, onChange, label }) {
+export function TextInput({ value, number, step, onChange, label }) {
   const commit = (e) => {
     const raw = e.target.value.trim();
     if (!number) return onChange(raw);
@@ -163,7 +155,7 @@ function Help({ text }) {
 }
 
 // One setting: its name and help on the left, its control on the right (below, on a phone).
-function Option({ s, value, onChange, options }) {
+export function Option({ s, value, onChange, options }) {
   if (s.kind === "heading") return html`<div class="opt-heading">${plain(s.title)}</div>`;
   const wide = s.kind === "multicheck" || s.multiple;
   return html`<div class="opt ${wide ? "opt-wide" : ""}">
@@ -172,7 +164,7 @@ function Option({ s, value, onChange, options }) {
   </div>`;
 }
 
-function Group({ g, children }) {
+export function Group({ g, children }) {
   return html`<section class="opt-group">
     <header><h3>${plain(g.title)}</h3>${g.desc && html`<p>${g.desc}</p>`}</header>
     <div class="opt-list">${children}</div>
@@ -186,17 +178,17 @@ function SettingsPage({ groups, data, save }) {
       onChange=${(v) => save.setting(s.id, v)} />`)}<//>`)}</div>`;
 }
 
-// ---------- the tab ----------
-export function MacroTab({ a }) {
+// ---------- Fuzzy's settings ----------
+export function FuzzySettings({ a }) {
   const [data, reload] = useMacroSettings(a.name);
-  const layout = useLayout();
+  const layout = useStaticJson("/static/macro/layout.json");
   const save = useSave(a.name, data, reload);
   const [cat, setCat] = useState(() => remember.get("beehive.macro.category", "gather"));
   const [query, setQuery] = useState("");
   const pick = (id) => { setCat(id); setQuery(""); remember.set("beehive.macro.category", id); };
 
   const head = html`<div class="toolbar macro-head">
-    <span class="muted">Settings of <a href=${MACRO.url} target="_blank" rel="noopener noreferrer">${MACRO.name}</a>
+    <span class="muted">Settings of <a href=${MACROS.fuzzy.url} target="_blank" rel="noopener noreferrer">${MACROS.fuzzy.name}</a>
       ${data?.ok && data.version ? ` ${data.version}` : ""}</span>
     <div class="spacer"></div>
     ${data?.ok && html`<label class="toggle">Profile
@@ -490,7 +482,7 @@ function TaskOrder({ data, save }) {
 }
 
 // ---------- the server to play on ----------
-function JoinServer({ a }) {
+export function JoinServer({ a }) {
   const toast = useContext(Toasts);
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {

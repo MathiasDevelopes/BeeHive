@@ -1,0 +1,3 @@
+# Natro Macro, GPL-3.0. Pinned commit; our changes are the patches next to this file.
+repo=https://github.com/NatroTeam/NatroMacro.git
+commit=094f9c7b97e27f05e23f04beebecb7396bff5fd9

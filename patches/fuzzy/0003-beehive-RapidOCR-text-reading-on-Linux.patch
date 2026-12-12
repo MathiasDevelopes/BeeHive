@@ -6,15 +6,29 @@ Subject: [PATCH] beehive: RapidOCR text reading on Linux
 easyocr pulls in torch (gigabytes). On Linux read text with RapidOCR on ONNX
 Runtime instead; FUZZY_OCR_ENGINE=easyocr keeps the old engine.
 ---
- src/modules/screen/ocr.py | 42 +++++++++++++++++++++++++++++++++++++--
- 1 file changed, 40 insertions(+), 2 deletions(-)
+ src/modules/misc/modelManager.py |  2 ++
+ src/modules/screen/ocr.py        | 42 ++++++++++++++++++++++++++++++--
+ 2 files changed, 42 insertions(+), 2 deletions(-)
 
+diff --git a/src/modules/misc/modelManager.py b/src/modules/misc/modelManager.py
+index 983eb297..24f57a01 100644
+--- a/src/modules/misc/modelManager.py
++++ b/src/modules/misc/modelManager.py
+@@ -186,6 +186,8 @@ def onnx_text_reading():
+     """True where text is read with TEXT_MODELS: onnxruntime is installed and Apple Vision (ocrmac)
+     isn't. Checked without importing either."""
+     import importlib.util
++    if sys.platform.startswith("linux"):
++        return False  # beehive: Linux reads text with RapidOCR (ocr.py), whose models ship in the image
+     if importlib.util.find_spec("ocrmac") is not None:
+         return False
+     return importlib.util.find_spec("onnxruntime") is not None
 diff --git a/src/modules/screen/ocr.py b/src/modules/screen/ocr.py
-index ac6515f9..06ceaf62 100644
+index 9f266056..ccef02b8 100644
 --- a/src/modules/screen/ocr.py
 +++ b/src/modules/screen/ocr.py
 @@ -1,6 +1,8 @@
- from modules.controls.sleep import InterruptRequested, hang_exit
+ from modules.controls.sleep import InterruptRequested, hang_exit, heartbeat, hang_watchdog_started
  from modules.screen.screenshot import mssScreenshot, mw, mh
  import numpy as np
 +import os
@@ -23,8 +37,8 @@ index ac6515f9..06ceaf62 100644
  import threading
  import time
 @@ -23,7 +25,7 @@ def loadOcrEngine():
-     Loading ocrmac/Vision (or easyocr) and running the startup Vision probe
-     here keeps those frameworks out of the macro's import path.
+     Loading ocrmac/Vision (or the ONNX text models, or easyocr) and running the
+     startup Vision probe here keeps those frameworks out of the macro's import path.
      """
 -    global ocrLib, ocrmac, easyocrReader, visionLevel, useLangPref, _ocrDispatch, _engineLoaded
 +    global ocrLib, ocrmac, easyocrReader, rapidReader, visionLevel, useLangPref, _ocrDispatch, _engineLoaded
@@ -42,11 +56,11 @@ index ac6515f9..06ceaf62 100644
 +                from rapidocr_onnxruntime import RapidOCR
 +                # ONNX Runtime takes every core by default; BeeHive runs several macros side by side
 +                threads = int(os.environ.get("FUZZY_OCR_THREADS", "0") or 0)
-+                options = dict(intra_op_num_threads=threads, inter_op_num_threads=1) if threads > 0 else {}
++                options = {"intra_op_num_threads": threads, "inter_op_num_threads": 1} if threads > 0 else {}
 +                # RapidOCR blows a picture up until its short side is 736 px before looking for text, so
 +                # a 40 px line of game text became an 18x larger picture. Bee Swarm's text is crisp and
 +                # big enough at 320: on Fuzzy's own game crops that read more words whole ("Polar Bear:"
-+                # where 736 gave "P | 0 | ar | B | ear:") for a fifth of the CPU (57 s -> 11 s for 80).
++                # where 736 gave "P 0 ar B ear:") for a fifth of the CPU (274 s -> 51 s for 180 crops).
 +                options["det_limit_side_len"] = int(os.environ.get("FUZZY_OCR_DET_SIDE", "320") or 320)
 +                rapidReader = RapidOCR(**options)
 +                lib = "rapidocr"
@@ -54,10 +68,10 @@ index ac6515f9..06ceaf62 100644
 +            except ImportError as e:
 +                print(f"RapidOCR is not installed ({e}); falling back to easyocr")
 +
+         # Windows and older Intel Macs read text with the ONNX text models, downloading them on
+         # first use. easyocr is used until the installer has set up onnxruntime.
          if lib is None:
-             try:
-                 import skimage.io
-@@ -76,7 +97,10 @@ def loadOcrEngine():
+@@ -90,7 +111,10 @@ def loadOcrEngine():
          ocrLib = lib
          # Vision's language preference API (supportedRecognitionLanguages) needs macOS 12
          useLangPref = mac_version >= (12, 0)
@@ -66,10 +80,10 @@ index ac6515f9..06ceaf62 100644
 +            visionLevel = "accurate"
 +            _ocrDispatch = lockedOcrRapid
 +        elif lib == "ocrmac":
-             visionLevel = "accurate" if accurateVisionWorks() else "fast"
+             visionLevel = "accurate" if probeVision() else "fast"
              print(f"Text reading: Vision {visionLevel} mode")
              _ocrDispatch = lockedOcrMac
-@@ -142,6 +166,20 @@ def ocrEasy(img):
+@@ -272,6 +296,20 @@ def ocrEasy(img):
      result = easyocrReader.readtext(img)
      return [[(x[0]), (x[1], x[2])] for x in result]
  

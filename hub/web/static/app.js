@@ -3,8 +3,11 @@
 // everything else is plain fetch. Text from the game or the macro is always
 // rendered as text, never as HTML.
 import { html, render, useState, useEffect, useRef, useCallback, useContext } from "/static/vendor/preact-htm.js";
-import { MACRO, LoginRequired, api, accountPath, useInterval, Toasts, words, Icon } from "/static/lib.js";
-import { MacroTab } from "/static/macro.js";
+import { MACROS, macroOf, LoginRequired, api, accountPath, useInterval, Toasts, words, Icon, remember,
+  fmtBytes, fmtCores, fmtTime, fmtUptime, fmtHoney } from "/static/lib.js";
+import { FuzzySettings } from "/static/macro.js";
+import { NatroSettings } from "/static/natro.js";
+import { StatsTab, HiveStats, HiveBanner, Spark } from "/static/stats.js";
 
 // ---------- small hooks ----------
 function useHash() {
@@ -15,7 +18,8 @@ function useHash() {
     return () => removeEventListener("hashchange", on);
   }, []);
   const m = hash.match(/^#\/a\/([^/]+)(?:\/([a-z]+))?/);
-  return m ? { view: "account", name: decodeURIComponent(m[1]), tab: m[2] } : { view: "hive" };
+  if (m) return { view: "account", name: decodeURIComponent(m[1]), tab: m[2] };
+  return { view: hash === "#/stats" ? "stats" : "hive" };
 }
 
 // The hive, live. One EventSource per tab; the hub builds one snapshot for everyone.
@@ -63,18 +67,6 @@ function Action({ path, body, method = "POST", label, icon, kind = "", disabled,
   };
   return html`<button class="btn ${kind} ${small ? "btn-sm" : ""} ${busy ? "busy" : ""}" disabled=${disabled || busy} onClick=${run}>
     ${icon && html`<${Icon} name=${icon} />`}${label}</button>`;
-}
-
-// ---------- formatting ----------
-const fmtBytes = (b) => b == null ? "—" : b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(2)} GB` : `${Math.round(b / 2 ** 20)} MB`;
-const fmtCores = (c) => c == null ? "—" : c.toFixed(2);
-const fmtTime = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-function fmtDuration(s) {
-  if (!s) return "—";
-  if (s < 60) return `${Math.round(s)}s`;
-  if (s < 3600) return `${Math.round(s / 60)}m`;
-  if (s < 86400) return `${(s / 3600).toFixed(1)}h`;
-  return `${(s / 86400).toFixed(1)}d`;
 }
 
 // What an account is doing. The hub decides it (activity) and the dashboard only colours it,
@@ -221,6 +213,7 @@ function Hive({ hive }) {
   const r = hive.roblox || {};
   return html`
     <div class="section-title"><h1>Hive</h1><span class="muted">one card per Roblox account</span></div>
+    ${hive.accounts.length > 0 && html`<${HiveBanner} accounts=${hive.accounts} />`}
     ${r.state === "failed" && html`<div class="notice warn">${r.error}
       <${Action} path="/api/roblox/check" label="Try again" small quiet /></div>`}
     <div class="grid">
@@ -280,8 +273,12 @@ function AccountCard({ a }) {
       <div class="overlay"><${Pill} state=${stateOf(a)} /></div>
     </a>
     <div class="card-body">
-      <div class="card-head"><h2>${a.name}</h2><span class="muted mono">up ${fmtDuration(a.uptime_seconds)}</span></div>
+      <div class="card-head"><h2>${a.name}</h2><span class="muted mono">up ${fmtUptime(a.uptime_seconds)}</span></div>
       <div class="sub" title=${subtitle(a)}>${subtitle(a)}</div>
+      ${a.honey?.spark?.some((v) => v > 0) && html`<a class="card-honey" href=${`#/a/${encodeURIComponent(a.name)}/stats`}>
+        <span><b>${fmtHoney(a.honey.per_hour)}</b> honey/h</span>
+        <${Spark} values=${a.honey.spark} label=${`${a.name}: honey made in each of the last 24 hours`} />
+        <span class="muted">${fmtHoney(a.honey.day)} in 24h</span></a>`}
       ${a.phase === "playing" && (a.graphics === "cpu" || a.graphics === "cpu_fallback") && html`<div class="sub warn-text">Drawn on the CPU: no GPU</div>`}
       <div class="meters">
         <${Meter} label="CPU" value=${cpu} max=${4} text=${`${fmtCores(cpu)} cores`} />
@@ -298,13 +295,13 @@ function AccountCard({ a }) {
 }
 
 // ---------- one account ----------
-const TABS = [["overview", "Overview"], ["macro", "Macro"], ["screen", "Screen"], ["logs", "Logs"], ["events", "Events"], ["account", "Account"]];
+const TABS = [["overview", "Overview"], ["stats", "Stats"], ["macro", "Macro"], ["screen", "Screen"], ["logs", "Logs"], ["events", "Events"], ["account", "Account"]];
 
 function Detail({ hive, route }) {
   const a = hive.accounts.find((x) => x.name === route.name);
   if (!a) return html`<div class="empty">${hive.time ? `No account named ${route.name}.` : "Loading…"}</div>`;
   const tab = route.tab || (a.phase === "sign_in" ? "screen" : "overview");
-  const Tab = { macro: MacroTab, screen: ScreenTab, logs: LogsTab, events: EventsTab, account: AccountTab }[tab] || Overview;
+  const Tab = { stats: StatsTab, macro: MacroTab, screen: ScreenTab, logs: LogsTab, events: EventsTab, account: AccountTab }[tab] || Overview;
   return html`
     <div class="detail-head">
       <a class="btn btn-ghost btn-icon" href="#/" aria-label="Back to the hive"><${Icon} name="back" /></a>
@@ -324,17 +321,40 @@ function Detail({ hive, route }) {
     <section class="tab-body"><${Tab} key=${a.name} a=${a} roblox=${hive.roblox} /></section>`;
 }
 
+// One macro plays an account. Which one is chosen here, while the macro is off; each keeps its own settings.
+function MacroPicker({ a }) {
+  const toast = useContext(Toasts);
+  const kind = a.macro?.kind || "fuzzy";
+  const use = async (id) => {
+    const r = await api(accountPath(a.name, "macro/use"), { method: "POST", body: { macro: id } }).catch(() => ({ ok: false }));
+    if (r.ok === false) toast(r.error || "That did not work", true);
+  };
+  return html`<div class="macro-pick">
+    <div class="segmented big" role="radiogroup" aria-label="Macro for this account">${Object.entries(MACROS).map(([id, m]) => html`
+      <button type="button" role="radio" key=${id} aria-checked=${String(id === kind)} disabled=${a.macro_on && id !== kind}
+        onClick=${() => id !== kind && use(id)}>${m.name}</button>`)}</div>
+    <p class="muted">${a.macro_on
+      ? `${macroOf(a).name} is playing. Stop the macro to switch: one macro plays a game at a time.`
+      : macroOf(a).about}</p>
+  </div>`;
+}
+
+function MacroTab({ a }) {
+  return html`<${MacroPicker} a=${a} />
+    ${a.macro?.kind === "natro" ? html`<${NatroSettings} key="natro" a=${a} />` : html`<${FuzzySettings} key="fuzzy" a=${a} />`}`;
+}
+
 function Overview({ a, roblox }) {
   const g = a.game || {};
   const rows = [
     ["Status", subtitle(a)],
-    ["Macro", `${MACRO.name}${a.macro?.version ? ` ${a.macro.version}` : ""}${a.macro?.run_state ? ` · ${a.macro.run_state}` : ""}`],
+    ["Macro", `${macroOf(a).name}${a.macro?.version ? ` ${a.macro.version}` : ""}${a.macro?.run_state ? ` · ${a.macro.run_state}` : ""}`],
     ["Macro profile", a.macro?.profile || "—"],
     ["In game", g.in_game ? "yes" : "no"],
     ["Roblox user", g.user_id ?? "—"],
     ["Roblox version", g.engine_version || a.roblox?.pinned || roblox?.version || "—"],
     ["Roblox restarts", a.roblox?.restarts ?? 0],
-    ["Graphics", { gpu: "GPU", cpu: "CPU", cpu_fallback: "CPU (the GPU did not start; see Events)" }[a.graphics] || "—"],
+    ["Graphics", { gpu: "GPU", directx: "GPU (DirectX, Windows)", cpu: "CPU", cpu_fallback: "CPU (the GPU did not start; see Events)" }[a.graphics] || "—"],
   ];
   const r = a.resources || {};
   const line = (name, x) => x && html`<tr><td>${name}</td><td>${fmtCores(x.cpu_cores_used)}</td><td>${fmtBytes(x.rss_bytes)}</td></tr>`;
@@ -444,6 +464,21 @@ function EventsTab({ a }) {
     : html`<p class="muted">Nothing yet.</p>`}</div>`;
 }
 
+// A clean slate for the macro that plays this account; the other macro's settings stay.
+function ResetMacro({ a }) {
+  const [confirm, setConfirm] = useState(false);
+  const name = macroOf(a).name;
+  return html`<div class="panel panel-pad"><h3>Start ${name} over</h3>
+    <p class="muted">Deletes ${name}'s settings and logs for this account${a.macro?.kind === "natro" ? ", with its Wine setup" : ""}.
+      The other macro's settings stay. ${a.macro_on ? "Stop the macro first." : ""}</p>
+    ${confirm
+      ? html`<div class="btn-group">
+          <${Action} path=${accountPath(a.name, "macro/reset")} label=${`Reset ${name}`} kind="btn-danger" small then=${() => setConfirm(false)} />
+          <button class="btn btn-sm" onClick=${() => setConfirm(false)}>Keep it</button></div>`
+      : html`<button class="btn btn-sm" disabled=${a.macro_on} onClick=${() => setConfirm(true)}>Reset ${name}…</button>`}
+  </div>`;
+}
+
 function AccountTab({ a }) {
   const [confirm, setConfirm] = useState(false);
   const path = (rest) => accountPath(a.name, rest);
@@ -464,6 +499,7 @@ function AccountTab({ a }) {
       </div>
     </div>
     <div class="stack">
+      <${ResetMacro} a=${a} />
       <div class="panel panel-pad"><h3>Remove</h3>
         <p class="muted">Deletes this account from BeeHive with its Roblox sign-in and macro settings. This cannot be undone.</p>
         ${confirm
@@ -479,13 +515,33 @@ function AccountTab({ a }) {
   </div>`;
 }
 
+// A newer BeeHive is published. The container can't update itself, so say how; "Later" hides
+// this version's banner in this browser until the next one.
+function UpdateBanner({ beehive }) {
+  const newer = beehive?.newer;
+  const [later, setLater] = useState(() => remember.get("beehive.update.later", ""));
+  if (!newer || later === newer.latest) return null;
+  const hide = () => { remember.set("beehive.update.later", newer.latest); setLater(newer.latest); };
+  return html`<div class="notice update" role="status">
+    <div class="update-text">
+      <b>A new BeeHive is out</b> with ${newer.behind} ${newer.behind === 1 ? "change" : "changes"}.
+      <a href=${newer.changes} target="_blank" rel="noopener noreferrer">What's new</a>
+      <p>Update from the folder with your compose.yaml: <code class="copyable">docker compose pull && docker compose up -d</code></p>
+      <p class="muted">With docker run: <code class="copyable">docker pull ${beehive.image}</code>, then remove the container
+        and start it again the same way. Accounts and settings stay on the /data volume.</p>
+    </div>
+    <button class="btn btn-ghost btn-sm" onClick=${hide}>Later</button>
+  </div>`;
+}
+
 // ---------- app ----------
 function Home({ onLoggedOut }) {
   const hive = useHive(onLoggedOut);
   const route = useHash();
   const logout = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); onLoggedOut(); };
   return html`<${Topbar} hive=${hive} onLogout=${logout} />
-    <main class="content">${route.view === "account" ? html`<${Detail} hive=${hive} route=${route} />` : html`<${Hive} hive=${hive} />`}</main>`;
+    <main class="content"><${UpdateBanner} beehive=${hive.beehive} />${route.view === "account" ? html`<${Detail} hive=${hive} route=${route} />`
+      : route.view === "stats" ? html`<${HiveStats} hive=${hive} />` : html`<${Hive} hive=${hive} />`}</main>`;
 }
 
 function App() {

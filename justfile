@@ -23,10 +23,16 @@ down:
 logs:
     docker compose logs -f --tail=200 beehive
 
-# compile and run the unit tests (no Docker or display needed)
+# check formatting and lints of both Rust crates, and run the unit tests (no Docker or display needed)
+# fetch/ is checked from hub/, so it gets the same pinned toolchain (hub/rust-toolchain.toml)
 test:
-    python3 -m compileall -q hub
-    python3 -m unittest discover -s tests -v
+    cd hub && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
+    cd hub && cargo fmt --check --manifest-path ../fetch/Cargo.toml && cargo clippy --all-targets --locked --manifest-path ../fetch/Cargo.toml -- -D warnings
+
+# lint our shell scripts and our own Python, as CI does (needs shellcheck and ruff)
+lint-scripts:
+    shellcheck scripts/*.sh docker/build/netenv.sh
+    ruff check --isolated hub/reader
 
 # patches: clone upstream + apply our patches into .work/<project> for editing (fuzzy or cordial)
 patch-setup project:

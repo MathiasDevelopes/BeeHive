@@ -1,0 +1,5 @@
+# The same Rust as the image's build stage (RUST_IMAGE in docker/Dockerfile). Move them together.
+[toolchain]
+channel = "1.100"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
