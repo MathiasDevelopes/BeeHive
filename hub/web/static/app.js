@@ -456,10 +456,14 @@ function EventsTab({ a }) {
     after.current = Math.max(...fresh.map((e) => e.seq));
     setItems((xs) => [...fresh.reverse(), ...xs].slice(0, 300));
   }, 3000, [a.name]);
-  const describe = ({ seq, time, kind, ...rest }) =>
+  const describe = ({ seq, time, kind, picture, ...rest }) =>
     rest.text ? `${rest.title ? `${rest.title}: ` : ""}${rest.text}` : Object.entries(rest).map(([k, v]) => `${k}=${v}`).join("  ");
+  // A picture kept when the macro missed its hive tells a macro problem from a BeeHive one.
+  const picture = (e) => e.picture && html`<span class="hint">
+    <a href=${accountPath(a.name, `screens/${e.picture}`)} target="_blank" rel="noopener">See what it saw</a>.
+    At its hive with the Make Honey prompt on screen: the macro misread the screen. Anywhere else: it walked wrong.</span>`;
   return html`<div class="panel panel-pad">${items.length ? html`<ol class="timeline">${items.map((e) => html`
-    <li key=${e.seq}><time>${fmtTime(e.time)}</time><span class="kind">${e.kind}</span><span class="data">${describe(e)}</span></li>`)}</ol>`
+    <li key=${e.seq}><time>${fmtTime(e.time)}</time><span class="kind">${e.kind}</span><span class="data">${describe(e)}${picture(e)}</span></li>`)}</ol>`
     : html`<p class="muted">Nothing yet.</p>`}</div>`;
 }
 

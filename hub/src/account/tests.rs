@@ -617,3 +617,16 @@ fn the_dashboard_reads_graphics_by_the_words_it_knows() {
     let all = [Graphics::Gpu, Graphics::DirectX, Graphics::Cpu, Graphics::CpuFallback];
     assert_eq!(json!(all), json!(["gpu", "directx", "cpu", "cpu_fallback"])); // app.js names them so
 }
+
+#[tokio::test]
+async fn a_missed_hive_is_an_event_even_when_the_screen_cannot_be_kept() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = account(tmp.path(), json!({}));
+    let lost = ipc::MacroRequest::KeepScreen { title: "Natro missed its hive".into(), text: "walked back".into() };
+    a.on_macro(lost).await; // no desktop here, so no picture
+    let events = a.events.since(0, 10);
+    let event = events.iter().find(|e| e.kind == "macro.screen").unwrap();
+    assert_eq!(event.data["title"], "Natro missed its hive");
+    assert!(event.data.get("picture").is_none());
+    assert!(a.kept_screen("../../hub/accounts.json").is_none());
+}

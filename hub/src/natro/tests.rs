@@ -41,6 +41,9 @@ fn the_bridges_lines_set_the_run_state_and_ask_for_the_game() {
     assert_eq!(seen("state running").1, Some(RunState::Running));
     assert_eq!(seen("state sideways").1, Some(RunState::Running)); // not a state: ignored
     assert_eq!(seen("game stop").0, Heard::GameStopped);
+    assert_eq!(seen("lost walk").0, Heard::Lost(Lost::Walk));
+    assert_eq!(seen("lost reset").0, Heard::Lost(Lost::Reset));
+    assert_eq!(seen("lost somewhere").0, Heard::Nothing);
     assert_eq!(seen("reload").1, Some(RunState::Stopped)); // Natro's Stop reloads it
     n.heard("status Gathering: Sunflower");
     assert_eq!(lock(&n.seen).status, "Gathering: Sunflower");

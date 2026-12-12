@@ -54,6 +54,7 @@ use crate::util::{AbortOnDrop, blocking, lock, random_hex, round};
 mod desktop;
 mod game;
 pub mod ipc;
+mod screens;
 
 pub use desktop::{Graphics, directx, graphics, ppm_to_jpeg, render_node};
 pub use game::{HoverTimes, hover_while_loading};
