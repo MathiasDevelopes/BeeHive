@@ -75,8 +75,9 @@ browser never reaches a process other than the hub.
 
 ### Natro Macro
 
-Natro is AutoHotkey for Windows. It runs unchanged but for two small patches
-(`patches/natro`: no update check; tell the hub its status and run state) in a
+Natro is AutoHotkey for Windows. It runs unchanged but for three small patches
+(`patches/natro`: no update check; tell the hub its status and run state; upstream's
+newer GUI-offset check) in a
 Wine we build with only the ~150 modules it needs (`docker/natro/wine-modules.txt`)
 and run with no display driver at all. Two Wine patches (`patches/wine`) make
 that work: in `win32u`, reads of the screen DC come from the account's
