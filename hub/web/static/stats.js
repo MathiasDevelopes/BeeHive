@@ -391,7 +391,9 @@ export function StatsTab({ a }) {
         <${Tile} label="Playing" value=${fmtPct(t.uptime)} now=${t.uptime} before=${b?.uptime} />
         <${Tile} label="Game restarts" value=${fmtCount(t.restarts)} now=${t.restarts} before=${b?.restarts} lowerIsBetter />
       </div>
-      ${t.honey_gained === 0 && !s.points.some((p) => p.honey != null) && html`<div class="notice">
+      ${data.honey_problem && html`<div class="notice">
+        BeeHive can't read the honey counter on this account's screen: ${data.honey_problem}. Honey per hour and honey made stay empty until it can.</div>`}
+      ${!data.honey_problem && t.honey_gained === 0 && !s.points.some((p) => p.honey != null) && html`<div class="notice">
         BeeHive reads the honey off the game once a minute while the macro plays. Start the macro, and the charts fill in from here.</div>`}
       <div class="board">
         <div class="panel panel-pad"><h3>Timeline</h3>

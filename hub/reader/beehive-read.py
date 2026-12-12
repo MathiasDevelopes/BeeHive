@@ -23,6 +23,20 @@ from rapidocr_onnxruntime import RapidOCR
 reader = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)
 
 
+# The desktop's pixel formats, by the number beehive-capture sends (a wl_shm format, which is the
+# DRM fourcc but for the first two): bytes per pixel, and where blue, green and red are in a pixel.
+# GPU desktops differ: an NVIDIA one sends BGR888, three bytes a pixel. Fuzzy's platformLinux.py
+# reads the same formats.
+LAYOUTS = {
+    0: (4, (0, 1, 2)),  # ARGB8888: B G R A in memory
+    1: (4, (0, 1, 2)),  # XRGB8888
+    0x34324241: (4, (2, 1, 0)),  # ABGR8888 'AB24': R G B A
+    0x34324258: (4, (2, 1, 0)),  # XBGR8888 'XB24'
+    0x34324752: (3, (0, 1, 2)),  # RGB888 'RG24': B G R
+    0x34324742: (3, (2, 1, 0)),  # BGR888 'BG24': R G B
+}
+
+
 def grab(path, x, y, w, h):
     """The region as BGR pixels, as RapidOCR takes an array. beehive-capture's protocol is in
     fetch/src/bin/beehive-capture.rs."""
@@ -34,14 +48,24 @@ def grab(path, x, y, w, h):
         head = stream.readline(256).decode().split()
         if not head or head[0] != "ok":
             raise RuntimeError(" ".join(head[1:]) or "the capture service did not answer")
-        _, _, rw, rh, stride, _, y_invert = (int(v) for v in head[1:])
+        _, _, rw, rh, stride, fmt, y_invert = (int(v) for v in head[1:])
         data = stream.read(stride * rh)
         if len(data) != stride * rh:
             raise RuntimeError("the picture was cut short")
-    pixels = np.frombuffer(data, np.uint8).reshape(rh, stride // 4, 4)[:, :rw]
+    return pixels(data, rw, rh, stride, fmt, y_invert)
+
+
+def pixels(data, w, h, stride, fmt, y_invert):
+    """BGR pixels of a picture in the desktop's format."""
+    if fmt not in LAYOUTS:
+        raise RuntimeError(f"the desktop sends pixel format {fmt:#x}, which the reader does not know")
+    size, bgr = LAYOUTS[fmt]
+    if w * size > stride:
+        raise RuntimeError("the picture's rows are shorter than its width")
+    rows = np.frombuffer(data, np.uint8).reshape(h, stride)[:, : w * size].reshape(h, w, size)
     if y_invert:
-        pixels = pixels[::-1]
-    return np.ascontiguousarray(pixels[:, :, :3])  # BGRA in memory
+        rows = rows[::-1]
+    return np.ascontiguousarray(rows[:, :, list(bgr)])
 
 
 def answer(line):

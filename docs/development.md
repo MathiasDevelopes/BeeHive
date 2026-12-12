@@ -30,7 +30,7 @@ bar, and the macro (patches/fuzzy, `platformLinux.py` and
 
 * **sees** the game through `beehive-capture` (fetch/src/bin), one per
   account: it keeps one wlr-screencopy connection and one shared-memory
-  buffer open and sends raw BGRA pixels over a Unix socket
+  buffer open and sends raw pixels (as the desktop gives them) over a Unix socket
   (`BEEHIVE_CAPTURE_SOCKET`), one connection per macro thread. Measured on a
   headless sway on the CPU, a 1080p frame takes 17 ms and ~10 ms of CPU in
   all, where starting grim per picture took 36 ms and ~33 ms of CPU; small
@@ -138,12 +138,16 @@ The hub keeps the statistics itself, the same way for both macros
   `hub/reader/beehive-read.py`, run with the image's Python and the same
   RapidOCR Fuzzy uses, but only its recognition model on the counter's
   245×36 region (about 20 ms). It takes the picture from the account's
-  `beehive-capture`, answers over stdin/stdout, and stops when no account plays;
+  `beehive-capture` in whatever pixel format the desktop sends (BGRA on the
+  CPU, BGR888 on an NVIDIA GPU), answers over stdin/stdout, and stops when no
+  account plays. Why a read fails is logged once and shown on the Stats tab;
 * the macro's running **totals** for its session (quests, bosses, Vicious
   Bees, bugs, planters, disconnects, gathering and converting seconds): Fuzzy
   posts them with its backpack to `hub.sock`'s `/local/stats` each minute
   (`platformLinux.reportStats`); for Natro the hub reads `[Status]` in its
-  `nm_config.ini`, which Natro keeps up to date as it plays;
+  `nm_config.ini`, which Natro keeps up to date as it plays. Natro writes its
+  gathering and converting seconds there only on Stop, so the hub times those
+  itself from Natro's status line (`Gathering: …`, `Converting: …`);
 * what the macro does in the game: when it last did each timed thing (Wealth
   Clock, dispensers, bosses, bug runs; a time that moves on counts as one more,
   stored as `done`), the loot it saw (`items`, Fuzzy's item monitor), how much

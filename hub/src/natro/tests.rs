@@ -76,8 +76,8 @@ fn the_statistics_come_from_natros_settings_file() {
     fs::write(n.paths.app().join(SETTINGS), ini).unwrap();
     let r = report(&n.paths.app());
     assert_eq!(r.totals.get("bugs"), Some(&12));
-    assert_eq!(r.totals.get("gather_seconds"), Some(&3600));
-    assert_eq!(r.totals.len(), 2); // not the all-time total, not a negative number
+    assert_eq!(r.totals.get("gather_seconds"), None); // written on Stop only: the hub times it (TimeSplit)
+    assert_eq!(r.totals.len(), 1); // not the all-time total, not a negative number
     assert_eq!(r.done, BTreeMap::from([("wealth_clock".to_owned(), 1_765_000_000)])); // 1 is never
     let planted = |name: &str, field: &str, ready_at| Planter { name: name.into(), field: field.into(), ready_at };
     assert_eq!(
@@ -86,6 +86,26 @@ fn the_statistics_come_from_natros_settings_file() {
     );
     let lines = ["Polar Bear Quest 4", "Kill 10 Ladybugs: Complete", "Collect Pollen: 45%"].map(String::from).to_vec();
     assert_eq!(r.quests, [Quest { giver: "Polar Bear".into(), lines }]);
+}
+
+#[test]
+fn gathering_and_converting_are_timed_from_the_status_line() {
+    assert_eq!(task_of("Gathering: Sunflower Limit 15 - Squares - M"), Some(Task::Gather));
+    assert_eq!(task_of("Gathering: Ended Time 15:00 - Time Limit - Return: Walk"), None);
+    assert_eq!(task_of("Converting: Balloon"), Some(Task::Convert));
+    assert_eq!(task_of("Converting: Backpack Emptied Time: 1:12"), None);
+    assert_eq!(task_of("Traveling: Hive"), None);
+
+    let mut split = TimeSplit::default();
+    split.status(1000, "Gathering: Sunflower");
+    split.running(1000, true);
+    split.status(1600, "Traveling: Hive"); // 600 s gathering
+    split.status(1630, "Converting: Backpack");
+    split.running(1700, false); // 70 s converting, then paused
+    split.running(1800, true);
+    assert_eq!(split.totals(1830), [("gather_seconds".into(), 600), ("convert_seconds".into(), 100)]);
+    split.status(1830, "Gathering: Ended Time 10:00");
+    assert_eq!(split.totals(5000)[0].1, 600); // nothing counts after a task ended
 }
 
 #[test]

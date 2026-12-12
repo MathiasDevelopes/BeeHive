@@ -35,7 +35,7 @@ use crate::history::{Planter, Quest, Report, short_text};
 use crate::install::install;
 use crate::procs::Managed;
 use crate::state::RunState;
-use crate::util::{blocking, lock};
+use crate::util::{blocking, lock, unix_secs};
 
 /// The longest back-off of a crashing Natro.
 const MAX_BACKOFF: Duration = Duration::from_secs(120);
@@ -53,16 +53,16 @@ const SETTINGS: &str = "settings/nm_config.ini";
 /// Natro keeps its manual planter cycles in a file of their own.
 const MANUAL_PLANTERS: &str = "settings/manual_planters.ini";
 const LOG: &str = "settings/debug_log.txt";
-/// Natro's session totals in [Status] of `nm_config.ini`, and their names in the statistics. Times are seconds.
-const SESSION_TOTALS: [(&str, &str); 8] = [
+/// Natro's session totals in [Status] of `nm_config.ini`, and their names in the statistics. Its
+/// gathering and converting times are left out: Natro writes them only when it stops, so the hub
+/// times them itself from Natro's status line (`TimeSplit`).
+const SESSION_TOTALS: [(&str, &str); 6] = [
     ("SessionBossKills", "bosses"),
     ("SessionViciousKills", "vicious"),
     ("SessionBugKills", "bugs"),
     ("SessionQuestsComplete", "quests"),
     ("SessionPlantersCollected", "planters"),
     ("SessionDisconnects", "disconnects"),
-    ("SessionGatherTime", "gather_seconds"),
-    ("SessionConvertTime", "convert_seconds"),
 ];
 /// When Natro last did each timed thing, in [Collect] and friends of `nm_config.ini` (Unix seconds),
 /// by the names Fuzzy uses for the same thing, so the statistics count them alike.
@@ -194,6 +194,66 @@ impl Lost {
 struct Seen {
     run_state: Option<RunState>,
     status: String,
+    split: TimeSplit,
+}
+
+/// What Natro's status line says it is busy with, when that is gathering or converting.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Task {
+    Gather,
+    Convert,
+}
+
+/// The task in a status line such as `Gathering: Sunflower Limit 15 - ...`. Natro also says when
+/// a task ended (`Gathering: Ended ...`, `Converting: Backpack Emptied ...`): that is no task.
+fn task_of(status: &str) -> Option<Task> {
+    let (state, rest) = status.split_once(": ")?;
+    match state {
+        "Gathering" if !rest.starts_with("Ended") => Some(Task::Gather),
+        "Converting" if !rest.contains("Emptied") && !rest.contains("Refreshed") => Some(Task::Convert),
+        _ => None,
+    }
+}
+
+/// Seconds Natro gathered and converted since it started, timed by the hub from its status line
+/// while it runs (not while paused). Natro's own totals reach its settings file only on Stop.
+#[derive(Debug, Default)]
+struct TimeSplit {
+    gather: u64,
+    convert: u64,
+    task: Option<Task>,
+    running: bool,
+    /// Counted up to here.
+    since: u64,
+}
+
+impl TimeSplit {
+    /// Count the time up to `now` for what Natro was doing until then.
+    fn settle(&mut self, now: u64) {
+        let seconds = now.saturating_sub(self.since);
+        self.since = now;
+        match self.task.filter(|_| self.running) {
+            Some(Task::Gather) => self.gather += seconds,
+            Some(Task::Convert) => self.convert += seconds,
+            None => {}
+        }
+    }
+
+    fn status(&mut self, now: u64, status: &str) {
+        self.settle(now);
+        self.task = task_of(status);
+    }
+
+    fn running(&mut self, now: u64, running: bool) {
+        self.settle(now);
+        self.running = running;
+    }
+
+    /// `gather_seconds` and `convert_seconds` up to `now`, as the statistics name them.
+    fn totals(&mut self, now: u64) -> [(String, u64); 2] {
+        self.settle(now);
+        [("gather_seconds".into(), self.gather), ("convert_seconds".into(), self.convert)]
+    }
 }
 
 pub struct Natro {
@@ -259,6 +319,7 @@ impl Natro {
     pub fn heard(&self, line: &str) -> Heard {
         let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
         let mut seen = lock(&self.seen);
+        let now = unix_secs();
         match (word, rest) {
             // Natro is up and takes Start (it says so once its Start button is on; a Start before that is
             // dropped, and the hub waited a minute to send it again), or it is back after its Stop reloaded it
@@ -266,7 +327,10 @@ impl Natro {
             ("state", "starting") => seen.run_state = Some(RunState::Starting),
             ("state", "running") => seen.run_state = Some(RunState::Running),
             ("state", "paused") => seen.run_state = Some(RunState::Paused),
-            ("status", text) => seen.status = text.chars().take(200).collect(),
+            ("status", text) => {
+                seen.status = text.chars().take(200).collect();
+                seen.split.status(now, text);
+            }
             ("game", "stop") => return Heard::GameStopped,
             ("lost", "walk") => return Heard::Lost(Lost::Walk),
             ("lost", "reset") => return Heard::Lost(Lost::Reset),
@@ -274,6 +338,8 @@ impl Natro {
             ("exit" | "error", _) => self.events.add("macro.event", json!({"title": "Natro", "text": line})),
             _ => {}
         }
+        let running = seen.run_state == Some(RunState::Running);
+        seen.split.running(now, running);
         Heard::Nothing
     }
 
@@ -433,7 +499,9 @@ impl Natro {
     /// Natro's planters and quests mean something while it is off too; its file is read, never written.
     pub async fn latest_report(&self) -> Report {
         let app = self.paths.app();
-        blocking(move || report(&app)).await
+        let mut report = blocking(move || report(&app)).await;
+        report.totals.extend(lock(&self.seen).split.totals(unix_secs()));
+        report
     }
 }
 
