@@ -88,6 +88,13 @@ impl Account {
         let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
         // a client left over from before the hub (re)started would refuse this one the profile
         cordial::control::close_client(&self.profile_dir, CLIENT_GRACE).await;
+        // after the old client is gone: it may still write the cache as it closes
+        let profile = self.profile_dir.clone();
+        match blocking(move || cordial::profile::keep_flag_cache(&profile)).await {
+            Ok(cordial::profile::FlagCache::Restored) => self.events.add("roblox.flag_cache_restored", Value::Null),
+            Ok(_) => {}
+            Err(e) => tracing::warn!("{}: cannot keep the game's flag cache: {e}", self.name),
+        }
         self.roblox.configure(&argv, self.roblox_env(playing), Some(self.cfg.data.clone()));
         self.roblox.start();
         self.control.watch();

@@ -70,6 +70,14 @@ still has `<profile>/.lock` open (`cordial::control::close_client`), and every s
 does the same first. Without it, each restart failed with "profile ... is
 already open in another Cordial client" until the old client died by itself.
 
+The engine reads its flag cache (`<profile>/data/cache/cache/flag_cache.dat`)
+once and deletes it, and writes a new one only after a game has played for a
+while. A start without one waits for Cordial to hand it the flags and restarts
+its app shell about a second in; if the join link has started a join by then,
+that restart tears it down and the engine freezes (Cordial issue 92, the hub's
+`Load::Frozen` restart). So every start first keeps a copy of the cache, or puts
+the copy back when the engine has burned it (`cordial::profile::keep_flag_cache`).
+
 All internal communication is local: Unix sockets and loopback only. The
 browser never reaches a process other than the hub.
 

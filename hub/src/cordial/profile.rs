@@ -18,6 +18,10 @@ pub const PIN_FILE: &str = "roblox-version";
 pub const LAST_BUILD_FILE: &str = "last-roblox-version";
 /// The 0600 session jar with `CORDIAL_SECRET_STORE=file`.
 pub const COOKIES_FILE: &str = "cookies";
+/// The engine's cache of Roblox's client settings (its flags), in the profile's engine data.
+pub const FLAG_CACHE: &str = "data/cache/cache/flag_cache.dat";
+/// BeeHive's copy of the last flag cache the engine wrote (`keep_flag_cache`).
+pub const FLAG_CACHE_COPY: &str = "beehive-flag-cache.dat";
 
 static VERSION: LazyLock<Regex> = LazyLock::new(|| pattern(r"^[0-9]{1,4}(\.[0-9]{1,9}){2,3}$"));
 
@@ -103,6 +107,42 @@ pub fn apply_flags(
     fs::write(state_path, state)
 }
 
+/// What `keep_flag_cache` did before a start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FlagCache {
+    /// The engine's cache was there; BeeHive kept a copy of it.
+    Kept,
+    /// The engine had burned its cache; BeeHive put its copy back.
+    Restored,
+    /// Neither the engine nor BeeHive has one yet.
+    None,
+}
+
+/// Before every start: make sure the engine finds a flag cache.
+///
+/// The engine reads its flag cache once and deletes it ("Read and burned flag cache file"), and
+/// writes a new one only once a game has played for a while. A start that finds none waits for
+/// Cordial to hand it the flags, and on that path its own app shell is restarted a second into the
+/// start: when the join link has already started a join by then, that restart tears the join down
+/// and the engine freezes in it (Cordial issue 92; `engine_log::Load::Frozen`). Jan's log,
+/// 2026-12-12: two starts without a cache froze, the one with a cache loaded in 4 s. The macro
+/// closes and opens the game often, well before a new cache is written, so most of its starts
+/// found none. A start that finds a cache loads its flags at once and takes the join link from
+/// its first screen. A cache the engine no longer takes costs nothing: it fetches the flags as
+/// it would without one.
+pub fn keep_flag_cache(profile_dir: &Path) -> std::io::Result<FlagCache> {
+    let cache = profile_dir.join(FLAG_CACHE);
+    let copy = profile_dir.join(FLAG_CACHE_COPY);
+    if let Ok(bytes) = fs::read(&cache) {
+        write_atomic(&copy, &bytes)?;
+        return Ok(FlagCache::Kept);
+    }
+    let Ok(bytes) = fs::read(&copy) else { return Ok(FlagCache::None) };
+    fs::create_dir_all(cache.parent().unwrap_or(profile_dir))?;
+    write_atomic(&cache, &bytes)?;
+    Ok(FlagCache::Restored)
+}
+
 /// Hide Cordial's title bar in its own settings file.
 ///
 /// `CORDIAL_TITLE_BAR=hidden` only sets the start: Cordial's launcher then pushes
@@ -138,6 +178,24 @@ mod tests {
         assert_eq!(read(), json!({"MyOwnFlag": true, "FIntDebugForceMSAASamples": 0}));
         apply_flags(&profile, flags, "aggressive", &Events::default()).unwrap(); // the old managed keys go
         assert_eq!(read(), json!({"MyOwnFlag": true, "DFFlagDebugPauseVoxelizer": true}));
+    }
+
+    #[test]
+    fn the_flag_cache_the_engine_burns_is_put_back_before_the_next_start() {
+        let tmp = tempfile::tempdir().unwrap();
+        let profile = tmp.path();
+        assert_eq!(keep_flag_cache(profile).unwrap(), FlagCache::None);
+        fs::create_dir_all(profile.join("data/cache/cache")).unwrap();
+        fs::write(profile.join(FLAG_CACHE), b"flags v1").unwrap();
+        assert_eq!(keep_flag_cache(profile).unwrap(), FlagCache::Kept);
+        fs::remove_file(profile.join(FLAG_CACHE)).unwrap(); // the engine read and burned it
+        assert_eq!(keep_flag_cache(profile).unwrap(), FlagCache::Restored);
+        assert_eq!(fs::read(profile.join(FLAG_CACHE)).unwrap(), b"flags v1");
+        fs::write(profile.join(FLAG_CACHE), b"flags v2").unwrap(); // a newer one replaces the copy
+        assert_eq!(keep_flag_cache(profile).unwrap(), FlagCache::Kept);
+        fs::remove_file(profile.join(FLAG_CACHE)).unwrap();
+        keep_flag_cache(profile).unwrap();
+        assert_eq!(fs::read(profile.join(FLAG_CACHE)).unwrap(), b"flags v2");
     }
 
     #[test]
