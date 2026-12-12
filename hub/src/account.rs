@@ -14,7 +14,7 @@
 //!
 //! The macro decides what happens in the game, the hub decides which processes
 //! run. Starting the macro opens the game; the macro asking for a rejoin or a
-//! new server goes through the hub (hub.sock or the Natro bridge, `ipc.rs`), which
+//! new server goes through the hub (hub.sock or the Natro bridge, `account/ipc.rs`), which
 //! sends the link straight into the running client (Cordial's `join`) and restarts
 //! the client only if that does not land. Stopping the macro closes the game.
 //!
@@ -42,16 +42,17 @@ use crate::config::Config;
 use crate::cordial::{self, RuntimeControl};
 use crate::fuzzy::{Fuzzy, FuzzyPaths};
 use crate::history::{History, Report, Sample};
-use crate::ipc;
-use crate::macros::{MacroKind, Macros, RunState};
+use crate::macros::{MacroKind, Macros};
 use crate::natro::{Natro, NatroPaths};
 use crate::procs::{Events, Managed};
 use crate::roblox::Builds;
+use crate::state::{Doing, Phase, RunState};
 use crate::stats::{Stats, cpu_and_memory};
 use crate::util::{AbortOnDrop, blocking, lock, random_hex, round};
 
 mod desktop;
 mod game;
+pub mod ipc;
 
 pub use desktop::{Graphics, directx, graphics, ppm_to_jpeg, render_node};
 pub use game::{HoverTimes, hover_while_loading};
@@ -79,53 +80,6 @@ const CLIENT_GRACE: Duration = Duration::from_secs(8);
 const NO_RENDERER: &str = "Failed to create renderer";
 /// What Mesa's EGL prints when the driver it was told to use (on Windows: d3d12) can't start.
 const NO_DIRECTX: &str = "failed to create dri2 screen";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Phase {
-    Stopped,
-    Waiting,
-    SignIn,
-    Ready,
-    Playing,
-    Blocked,
-}
-
-/// What an account is doing, as one word for the dashboard to colour.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Doing {
-    Stopped,
-    Blocked,
-    Waiting,
-    SignIn,
-    Ready,
-    Opening,
-    Joining,
-    Rejoining,
-    Starting,
-    Running,
-    Paused,
-}
-
-impl Doing {
-    /// The word a statistics sample keeps.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Doing::Stopped => "stopped",
-            Doing::Blocked => "blocked",
-            Doing::Waiting => "waiting",
-            Doing::SignIn => "sign_in",
-            Doing::Ready => "ready",
-            Doing::Opening => "opening",
-            Doing::Joining => "joining",
-            Doing::Rejoining => "rejoining",
-            Doing::Starting => "starting",
-            Doing::Running => "running",
-            Doing::Paused => "paused",
-        }
-    }
-}
 
 /// What an account is doing: the word, and what the dashboard says about it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

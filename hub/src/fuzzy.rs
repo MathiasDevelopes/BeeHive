@@ -17,8 +17,9 @@ use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
 use crate::history::Report;
-use crate::macros::{RunState, install};
+use crate::install::install;
 use crate::procs::{Events, Managed, read_line_capped};
+use crate::state::RunState;
 use crate::util::{blocking, lock};
 
 /// Paths inside Fuzzy's tree that hold the user's state. They live in the copy

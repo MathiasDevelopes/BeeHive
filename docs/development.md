@@ -12,7 +12,7 @@ browser ──:8080──▶ hub (hub/beehive)
                     ├ hub.rs      accounts (/data/hub/accounts.json), live snapshot over SSE
                     ├ roblox.rs   runs beehive-fetch: Roblox build store shared by all accounts
                     └ account.rs  one per account: its phase, commands and status
-                         (account/desktop.rs, account/game.rs; cordial.rs, fuzzy.rs, natro.rs, ipc.rs)
+                         (account/desktop.rs, account/game.rs, account/ipc.rs; cordial.rs, macros.rs)
                          desktop  sway, headless (GPU render node when /dev/dri is passed in),
                                   with its seat, capture service and sound server (desktop.rs)
                          roblox   Cordial: the launcher (sign-in) or --play (in the game) (game.rs);
@@ -107,7 +107,8 @@ what Natro says and does on stdout. Under its second name,
 `RobloxPlayerBeta.exe`, it is the "Roblox" window Natro looks for and the
 `roblox://` handler Natro opens to (re)join: it hands the link to the bridge,
 which prints `game join <link>`; when Natro closes that window, `game stop`.
-`ipc::natro_lines` treats those exactly like Fuzzy's join and stop requests.
+`account::ipc` turns those and Fuzzy's join and stop requests into the same
+`MacroRequest`, which `Account::on_macro` acts on.
 
 Natro runs only while the account plays. Each account has its own prefix and
 Natro copy under `/data/accounts/<name>/natro` and so its own wineserver;

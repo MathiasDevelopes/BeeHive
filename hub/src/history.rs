@@ -17,7 +17,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::account::Doing;
+use crate::state::Doing;
 use crate::util::{blocking, lock};
 
 pub const KEEP_DAYS: u64 = 60;

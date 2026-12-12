@@ -31,8 +31,9 @@ use tokio::process::Command;
 use tokio::sync::mpsc;
 
 use crate::history::{Planter, Quest, Report, short_text};
-use crate::macros::{RunState, install};
+use crate::install::install;
 use crate::procs::{Events, Managed};
+use crate::state::RunState;
 use crate::util::{blocking, lock};
 
 pub mod library;
@@ -198,7 +199,7 @@ impl Natro {
         self.env.clone()
     }
 
-    /// The bridge's lines, for the one task that acts on them (`ipc::natro_lines`).
+    /// The bridge's lines, for the one task that acts on them (`account::ipc::natro_lines`).
     pub fn take_lines(&self) -> Option<mpsc::Receiver<String>> {
         lock(&self.lines).take()
     }

@@ -2,11 +2,13 @@ use std::os::unix::fs::PermissionsExt;
 use std::time::Instant;
 
 use super::*;
-use crate::account::{Account, Phase};
+use crate::account::Account;
+use crate::account::ipc;
 use crate::config::Config;
-use crate::ipc;
-use crate::macros::{MacroKind, RunState};
+use crate::macros::MacroKind;
 use crate::roblox::{Builds, OnNewBuild};
+use crate::state::Phase;
+use crate::state::RunState;
 use crate::testing::fake_program;
 
 fn natro(root: &Path) -> Natro {
