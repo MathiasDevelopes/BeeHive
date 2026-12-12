@@ -28,7 +28,7 @@ type Shared = Weak<Account>;
 
 /// Listen on the account's hub.sock. The task ends when the returned handle is aborted.
 pub fn serve(account: &Arc<Account>) -> std::io::Result<AbortHandle> {
-    let path = account.fuzzy.hub_socket.clone();
+    let path = account.macros.fuzzy.hub_socket.clone();
     let _ = fs::remove_file(&path);
     let listener = UnixListener::bind(&path)?;
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
@@ -43,12 +43,12 @@ pub fn serve(account: &Arc<Account>) -> std::io::Result<AbortHandle> {
 
 /// Act on what Natro's bridge says, as on Fuzzy's requests to hub.sock. Ends when the handle is aborted.
 pub fn natro_lines(account: &Arc<Account>) -> Option<AbortHandle> {
-    let mut lines = account.natro.take_lines()?;
+    let mut lines = account.macros.natro.take_lines()?;
     let account = Arc::downgrade(account);
     let task = tokio::spawn(async move {
         while let Some(line) = lines.recv().await {
             let Some(account) = account.upgrade() else { return };
-            match account.natro.heard(&line) {
+            match account.macros.natro.heard(&line) {
                 Heard::Join(link) => match normalize_join_link(&link) {
                     Ok((link, _)) => account.join(&link, "macro").await,
                     Err(error) => account.events.add("roblox.join_refused", json!({"error": error})),
@@ -156,7 +156,7 @@ async fn event(State(account): State<Shared>, body: axum::body::Bytes) -> Respon
 /// The macro's numbers for the statistics, about once a minute: its session totals and the backpack.
 async fn stats(State(account): State<Shared>, body: axum::body::Bytes) -> Response {
     if let Some(account) = account.upgrade() {
-        account.macro_reported(Report::from_json(&object(&body)));
+        account.macros.fuzzy.reported(Report::from_json(&object(&body)));
     }
     reply(StatusCode::OK, json!({"ok": true}))
 }

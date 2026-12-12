@@ -82,7 +82,7 @@ fn macro_gets_the_desktop_and_control_socket_but_no_hub_settings() {
         [("LANG", "C.UTF-8"), ("BEEHIVE_SECRET_TEST", "x")].map(|(k, v)| (k.into(), v.into())),
     );
     let a = account_with(cfg, json!({}));
-    let env = a.fuzzy.env();
+    let env = a.macros.fuzzy.env();
     assert!(!env.contains_key("BEEHIVE_SECRET_TEST"));
     assert!(!env.contains_key("DISPLAY"));
     assert_eq!(env["LANG"], "C.UTF-8");
@@ -99,9 +99,10 @@ fn macro_gets_the_desktop_and_control_socket_but_no_hub_settings() {
 fn the_macro_reads_the_screen_through_its_accounts_capture_service() {
     let tmp = tempfile::tempdir().unwrap();
     let a = account(tmp.path(), json!({}));
-    let env = a.fuzzy.env();
-    assert_eq!(env["BEEHIVE_CAPTURE_SOCKET"], a.fuzzy.capture_socket.display().to_string());
-    assert_eq!(a.fuzzy.capture_socket.parent(), Some(a.xdg_runtime().as_path()));
+    let env = a.macros.fuzzy.env();
+    assert_eq!(env["BEEHIVE_CAPTURE_SOCKET"], a.capture_socket.display().to_string());
+    assert_eq!(a.capture_socket.parent(), Some(a.xdg_runtime().as_path()));
+    assert_eq!(a.macros.natro.env()["BEEHIVE_CAPTURE_SOCKET"], a.capture_socket.display().to_string());
     assert!(Arc::ptr_eq(a.process("capture").unwrap(), &a.capture));
 }
 
@@ -301,7 +302,7 @@ fn playing(root: &Path) -> (Arc<Account>, Arc<Mutex<Vec<String>>>) {
     fake_program(root, "cordial", "exec sleep 60");
     let a = account(root, json!({"macro_on": true}));
     a.state().phase = Phase::Playing;
-    let calls = fake_socket(&a.fuzzy.socket, |_| r#"{"ok": true}"#.into());
+    let calls = fake_socket(&a.macros.fuzzy.socket, |_| r#"{"ok": true}"#.into());
     (a, calls)
 }
 
@@ -311,7 +312,7 @@ fn macro_is(a: &Account, state: RunState) {
         RunState::Stopped => 3,
         _ => 6,
     };
-    a.fuzzy.set_state(&json!({"ok": true, "run_state": code}));
+    a.macros.fuzzy.set_state(&json!({"ok": true, "run_state": code}));
 }
 
 fn commands(calls: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
@@ -531,7 +532,7 @@ async fn a_loaded_game_is_left_alone() {
 
 async fn ask_hub(a: &Account, path: &str, token: &str) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let mut stream = tokio::net::UnixStream::connect(&a.fuzzy.hub_socket).await.unwrap();
+    let mut stream = tokio::net::UnixStream::connect(&a.macros.fuzzy.hub_socket).await.unwrap();
     let request =
         format!("GET {path} HTTP/1.1\r\nHost: hub\r\nX-Beehive-Local-Token: {token}\r\nConnection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).await.unwrap();
@@ -572,7 +573,7 @@ async fn the_macros_report_goes_into_the_next_sample() {
         a.ipc_token,
         body.len()
     );
-    let mut stream = tokio::net::UnixStream::connect(&a.fuzzy.hub_socket).await.unwrap();
+    let mut stream = tokio::net::UnixStream::connect(&a.macros.fuzzy.hub_socket).await.unwrap();
     stream.write_all(request.as_bytes()).await.unwrap();
     let mut answer = String::new();
     stream.read_to_string(&mut answer).await.unwrap();
@@ -583,10 +584,10 @@ async fn the_macros_report_goes_into_the_next_sample() {
     assert!(sample.done.is_empty()); // the first time seen only says when it was
     assert_eq!(a.game_now()["planters"][0]["field"], "sunflower");
     // the clock again: done once more
-    a.macro_reported(Report::from_json(&json!({"done": {"wealth_clock": 1_800_000_030u64}})));
+    a.macros.fuzzy.reported(Report::from_json(&json!({"done": {"wealth_clock": 1_800_000_030u64}})));
     assert_eq!(a.sample(1_800_000_060, None).await.done, ["wealth_clock"]);
     // a report goes stale when the macro stops sending
-    a.state().macro_report.as_mut().unwrap().0 = ago(600);
+    a.macros.fuzzy.age_report(Duration::from_secs(600));
     assert!(a.sample(1_800_000_120, None).await.totals.is_empty());
     server.abort();
 }

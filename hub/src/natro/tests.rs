@@ -199,8 +199,8 @@ async fn natro_opens_the_game_through_the_hub_and_its_wine_ends_with_it() {
     a.state().phase = Phase::Playing;
     let _lines = ipc::natro_lines(&a).unwrap();
 
-    a.natro.start().await;
-    let home = a.natro.paths.home.clone();
+    a.macros.natro.start().await;
+    let home = a.macros.natro.paths.home.clone();
     assert!(home.join("prefix").join(PREFIX_READY).exists());
     // a copy, not a link: Wine would name the process after the link's target
     let game = home.join("prefix/drive_c/beehive/RobloxPlayerBeta.exe");
@@ -222,7 +222,7 @@ async fn natro_opens_the_game_through_the_hub_and_its_wine_ends_with_it() {
     until("paused", || a.macro_run_state() == Some(RunState::Paused)).await;
     assert!(a.use_macro(MacroKind::Fuzzy).await.is_err()); // one macro per game: not while it plays
 
-    a.natro.stop().await;
+    a.macros.natro.stop().await;
     a.roblox.stop().await;
     let calls = fs::read_to_string(home.join("wine-calls")).unwrap();
     assert!(calls.contains("wineboot -i") && calls.contains("reg import"));
@@ -238,9 +238,9 @@ async fn switching_and_resetting_keep_each_macros_own_folder() {
     fs::create_dir_all(fuzzy.join("settings")).unwrap();
     a.use_macro(MacroKind::Natro).await.unwrap();
     assert_eq!(a.record().macro_kind, MacroKind::Natro);
-    a.natro.set("HiveSlot", &json!(3)).unwrap();
+    a.macros.natro.set("HiveSlot", &json!(3)).unwrap();
     a.reset_macro().await.unwrap();
-    assert!(!a.natro.paths.home.exists());
+    assert!(!a.macros.natro.paths.home.exists());
     assert!(fuzzy.exists()); // Fuzzy's settings stay
     assert_eq!(serde_json::to_value(a.record()).unwrap()["macro"], "natro");
 }

@@ -2,7 +2,7 @@
 // Hand-made SVG, no chart library. Every chart has a hover readout and a table view;
 // colours come from the --viz tokens in app.css, text from the text tokens.
 import { html, useState, useRef, useLayoutEffect } from "/static/vendor/preact-htm.js";
-import { api, accountPath, useInterval, remember, fmtHoney, fmtCount, fmtPct, fmtHours, fmtSpan } from "/static/lib.js";
+import { api, accountPath, useInterval, remember, fmtHoney, fmtCount, fmtPct, fmtHours, fmtSpan, macroOf } from "/static/lib.js";
 
 export const RANGES = [["1h", "Hour"], ["24h", "Day"], ["7d", "Week"], ["30d", "Month"]];
 const RANGE_WORDS = { "1h": "hour", "24h": "24 hours", "7d": "7 days", "30d": "30 days" };
@@ -371,7 +371,7 @@ function lastDone(nows) {
   for (const done of nows) for (const [k, at] of Object.entries(done || {})) last[k] = Math.max(last[k] || 0, at);
   return last;
 }
-const LOOT_EMPTY = "Fuzzy Macro's item monitor counts the loot it sees, such as Royal Jelly and Treats. Natro Macro does not keep a count.";
+const LOOT_EMPTY = "The macro's item monitor counts the loot it sees, such as Royal Jelly and Treats.";
 const panel = (title, body) => html`<div class="panel panel-pad"><h3>${title}</h3>${body}</div>`;
 
 export function StatsTab({ a }) {
@@ -379,7 +379,7 @@ export function StatsTab({ a }) {
   const { data, loading } = useStats(a.name, range);
   const s = data?.summary, t = s?.totals, b = data?.before, now = data?.now || {};
   const word = RANGE_WORDS[range];
-  const natro = a.macro?.kind === "natro";
+  const m = macroOf(a);
   return html`<div class="stats ${loading && data ? "refreshing" : ""}">
     <div class="toolbar"><${RangePicker} range=${range} setRange=${setRange} />
       <span class="muted">compared with the ${word} before</span></div>
@@ -404,10 +404,10 @@ export function StatsTab({ a }) {
           ${panel("Planters", html`<${Planters} planters=${now.planters} />`)}
         </aside>
       </div>
-      ${(natro || now.quests?.length > 0) && panel("Quests", now.quests?.length ? html`<${Quests} quests=${now.quests} />`
-        : html`<p class="muted">Natro Macro shows its quests here once it has read them in the game.</p>`)}
+      ${(m.quests || now.quests?.length > 0) && panel("Quests", now.quests?.length ? html`<${Quests} quests=${now.quests} />`
+        : html`<p class="muted">${m.name} shows its quests here once it has read them in the game.</p>`)}
       ${panel("Collected and defeated", html`<${Done} counts=${t.done} last=${now.done} word=${word} />`)}
-      ${!natro && panel("Loot", html`<${Bars} rows=${sortedRows(t.items)} fmt=${fmtCount} empty=${LOOT_EMPTY} />`)}`}
+      ${m.loot && panel("Loot", html`<${Bars} rows=${sortedRows(t.items)} fmt=${fmtCount} empty=${LOOT_EMPTY} />`)}`}
   </div>`;
 }
 export function HiveBanner({ accounts }) {

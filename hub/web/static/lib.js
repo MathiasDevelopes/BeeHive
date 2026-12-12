@@ -2,10 +2,12 @@
 import { html, useEffect, useRef, useState, createContext } from "/static/vendor/preact-htm.js";
 
 // The macros an account can play with, one at a time. The hub says which one an account uses (a.macro.kind).
+// What each macro is called and what the dashboard shows for it. `loot`: it counts the items it
+// sees. `quests`: it always knows its quests. `resetAlso`: what "Start it over" deletes besides settings and logs.
 export const MACROS = {
-  fuzzy: { name: "Fuzzy Macro", url: "https://github.com/Fuzzy-Team/Fuzzy-Macro",
+  fuzzy: { name: "Fuzzy Macro", url: "https://github.com/Fuzzy-Team/Fuzzy-Macro", loot: true,
     about: "Five fields, planters, quests and boosts. Its settings change while it plays." },
-  natro: { name: "Natro Macro", url: "https://github.com/NatroTeam/NatroMacro",
+  natro: { name: "Natro Macro", url: "https://github.com/NatroTeam/NatroMacro", quests: true, resetAlso: "its Wine setup",
     about: "The long-standing Windows macro, run in BeeHive's own Wine. Three fields, quests and boosts. Its settings change while it is stopped." },
 };
 export const macroOf = (a) => MACROS[a?.macro?.kind] || MACROS.fuzzy;
