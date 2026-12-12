@@ -23,6 +23,11 @@ use crate::procs::{Managed, read_line_capped};
 use crate::state::RunState;
 use crate::util::{blocking, lock};
 
+/// The longest back-off of a crashing macro.
+const MAX_BACKOFF: Duration = Duration::from_secs(120);
+/// A macro that runs this long without answering its socket is taken to be stuck.
+const ANSWER_WITHIN: Duration = Duration::from_secs(90);
+
 /// Paths inside Fuzzy's tree that hold the user's state. They live in the copy
 /// on /data and are never replaced when a newer image brings newer code.
 const PERSISTENT: [&str; 4] = ["settings", "src/data/user", "src/models", "src/.logs"];
@@ -102,7 +107,7 @@ impl Fuzzy {
             resolution,
             ipc_token,
             inherited,
-            proc: Managed::build("macro", Arc::clone(&events), true, Duration::from_secs(120), None),
+            proc: Managed::build("macro", Arc::clone(&events), true, MAX_BACKOFF, None),
             events,
             state: Mutex::default(),
             report: Mutex::default(),
@@ -216,7 +221,7 @@ impl Fuzzy {
             *lock(&self.state) = result.as_object().cloned().unwrap_or_default();
             return;
         }
-        if self.proc.started_at().is_none_or(|at| at.elapsed() > Duration::from_secs(90)) {
+        if self.proc.started_at().is_none_or(|at| at.elapsed() > ANSWER_WITHIN) {
             // alive but not answering: its main thread is gone; a restart is the only fix
             self.events.add("macro.unresponsive", json!({"error": result.get("error")}));
             lock(&self.state).clear();

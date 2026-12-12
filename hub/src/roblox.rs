@@ -22,6 +22,9 @@ use crate::events::Events;
 use crate::procs::read_line_capped;
 use crate::util::{lock, unix_now};
 
+/// After a failed update, the next try comes this soon instead of at the configured interval.
+const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(600);
+
 /// What a failure kind from beehive-fetch means to someone who doesn't know the tools.
 fn plain(kind: &str) -> &'static str {
     match kind {
@@ -109,7 +112,7 @@ impl Builds {
                 me.update().await;
                 // back off quickly after a failure, otherwise wait the configured interval
                 let wait = if lock(&me.now).state == DownloadState::Failed {
-                    Duration::from_secs(600)
+                    RETRY_AFTER_FAILURE
                 } else {
                     Duration::from_secs_f64(me.cfg.update_hours * 3600.0)
                 };

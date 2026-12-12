@@ -16,6 +16,19 @@ use tokio::sync::{Notify, mpsc, watch};
 use crate::events::Events;
 use crate::util::lock;
 
+/// How long a process gets after TERM before KILL.
+const STOP_GRACE: Duration = Duration::from_secs(8);
+/// The longest wait for a line written to a child's stdin.
+const SEND_TIMEOUT: Duration = Duration::from_secs(5);
+/// The first wait before a restart; it doubles while the process keeps failing.
+const FIRST_BACKOFF: Duration = Duration::from_secs(1);
+/// A process that exits sooner than this with an error has its last lines logged.
+const DIED_AT_ONCE: Duration = Duration::from_secs(10);
+/// A process that ran longer than this before exiting starts again at once.
+const RAN_A_WHILE: Duration = Duration::from_secs(120);
+/// The longest back-off of a process that does not say otherwise.
+const DEFAULT_MAX_BACKOFF: Duration = Duration::from_secs(60);
+
 /// Why restarting a process can't help, read from its own output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Halt {
@@ -65,7 +78,7 @@ const LINE_MAX: usize = 8 * 1024;
 
 impl Managed {
     pub fn new(name: &'static str, events: Arc<Events>) -> Arc<Managed> {
-        Managed::build(name, events, true, Duration::from_secs(60), None)
+        Managed::build(name, events, true, DEFAULT_MAX_BACKOFF, None)
     }
 
     pub fn build(
@@ -110,7 +123,7 @@ impl Managed {
         let Some(mut input) = lock(&self.input).take() else { return false };
         let line = format!("{line}\n");
         let write = input.write_all(line.as_bytes());
-        let sent = matches!(tokio::time::timeout(Duration::from_secs(5), write).await, Ok(Ok(())));
+        let sent = matches!(tokio::time::timeout(SEND_TIMEOUT, write).await, Ok(Ok(())));
         let mut slot = lock(&self.input);
         if sent && slot.is_none() {
             *slot = Some(input); // unless the child was restarted meanwhile
@@ -204,11 +217,11 @@ impl Managed {
     pub async fn stop(&self) {
         self.state().want = false;
         self.wake.notify_one();
-        self.terminate(Duration::from_secs(8)).await;
+        self.terminate(STOP_GRACE).await;
     }
 
     pub async fn restart_now(self: &Arc<Self>) {
-        self.terminate(Duration::from_secs(8)).await;
+        self.terminate(STOP_GRACE).await;
         self.start();
     }
 
@@ -283,14 +296,14 @@ impl Managed {
 
     /// Wait for the child; start it again with back-off while it is wanted.
     async fn supervise(self: Arc<Self>, mut child: Child) {
-        let mut backoff = Duration::from_secs(1);
+        let mut backoff = FIRST_BACKOFF;
         loop {
             let code = child.wait().await.ok().and_then(|status| status.code());
             let ran = self.started_at().map_or(Duration::ZERO, |at| at.elapsed());
             let ran_seconds = (ran.as_secs_f64() * 10.0).round() / 10.0;
             self.running.send_replace(false);
             self.events.add("process.exited", json!({"process": self.name, "code": code, "ran_seconds": ran_seconds}));
-            if code != Some(0) && ran < Duration::from_secs(10) {
+            if code != Some(0) && ran < DIED_AT_ONCE {
                 // a process that dies at once says why in its last lines; without them the log only shows a loop
                 let tail = self.last_lines(15);
                 let tail = if tail.is_empty() { "(no output)".to_owned() } else { tail.join("\n  ") };
@@ -308,11 +321,7 @@ impl Managed {
             }
             if self.want() {
                 // one that ran a while starts again at once; a crash loop slows down
-                backoff = if ran > Duration::from_secs(120) {
-                    Duration::from_secs(1)
-                } else {
-                    (backoff * 2).min(self.max_backoff)
-                };
+                backoff = if ran > RAN_A_WHILE { FIRST_BACKOFF } else { (backoff * 2).min(self.max_backoff) };
                 self.state().restarts += 1;
                 let _ = tokio::time::timeout(backoff, self.wake.notified()).await;
             }

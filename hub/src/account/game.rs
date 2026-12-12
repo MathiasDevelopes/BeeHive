@@ -4,9 +4,9 @@
 use std::time::SystemTime;
 
 use super::{
-    Account, Arc, BTreeMap, CLIENT_GRACE, DROP_CHECK_AFTER, Duration, Graphics, HOVER_AFTER_JOIN, HOVER_FOR, Instant,
-    JOIN_GRACE, LOAD_TIME, MACRO_HOLD, MACRO_OPENS, Path, PendingJoin, Phase, RunState, Value, blocking, cordial,
-    graphics, json,
+    Account, Arc, BTreeMap, CLIENT_GRACE, DROP_CHECK_AFTER, Duration, Graphics, HOVER_AFTER_JOIN, HOVER_EVERY,
+    HOVER_FOR, Instant, JOIN_ANSWER, JOIN_GRACE, LOAD_TIME, MACRO_HOLD, MACRO_OPENS, MOVE_ANSWER, Path, PendingJoin,
+    Phase, RunState, Value, blocking, cordial, graphics, json,
 };
 use crate::cordial::control::devctl;
 
@@ -100,7 +100,7 @@ impl Account {
                     &socket,
                     center,
                     || control.in_game(),
-                    HoverTimes { at_most: HOVER_FOR, after_join: HOVER_AFTER_JOIN, every: Duration::from_millis(250) },
+                    HoverTimes { at_most: HOVER_FOR, after_join: HOVER_AFTER_JOIN, every: HOVER_EVERY },
                 )
                 .await;
             });
@@ -252,7 +252,7 @@ impl Account {
             self.events.add("roblox.join_restart", json!({"reason": "the game was not in a server yet"}));
             self.stop_roblox().await; // the next tick starts it on join_link
         } else if playing && self.roblox.running() {
-            let reply = devctl(&self.devctl_socket(), &format!("join {link}"), Duration::from_secs(5)).await;
+            let reply = devctl(&self.devctl_socket(), &format!("join {link}"), JOIN_ANSWER).await;
             if reply.as_deref().is_some_and(|r| r.starts_with("ok")) {
                 self.state().join =
                     Some(PendingJoin { joins: self.control.joins(), deadline: Instant::now() + JOIN_GRACE });
@@ -315,7 +315,7 @@ pub async fn hover_while_loading(socket: &Path, at: (u32, u32), joined: impl Fn(
             seen_join = true;
             deadline = deadline.min(Instant::now() + after_join);
         }
-        if devctl(socket, &line, Duration::from_secs(1)).await.as_deref() == Some("ok") {
+        if devctl(socket, &line, MOVE_ANSWER).await.as_deref() == Some("ok") {
             moved += 1;
         }
         tokio::time::sleep(every).await;

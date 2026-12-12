@@ -75,6 +75,14 @@ const DROP_CHECK_AFTER: Duration = Duration::from_secs(10);
 const HOVER_FOR: Duration = Duration::from_secs(180);
 /// ...and until this long after Cordial reports the join (it reports it as the join starts).
 const HOVER_AFTER_JOIN: Duration = Duration::from_secs(30);
+/// The longest back-off of a crashing game client.
+const ROBLOX_MAX_BACKOFF: Duration = Duration::from_secs(60);
+/// How often the game is hovered while it loads (`hover_while_loading`).
+const HOVER_EVERY: Duration = Duration::from_millis(250);
+/// How long Cordial gets to answer a join sent into the running client.
+const JOIN_ANSWER: Duration = Duration::from_secs(5);
+/// How long Cordial gets to answer one pointer move.
+const MOVE_ANSWER: Duration = Duration::from_secs(1);
 /// How long a game client gets to save and exit before it is killed.
 const CLIENT_GRACE: Duration = Duration::from_secs(8);
 /// What sway prints when the GPU it was given can't draw.
@@ -200,13 +208,8 @@ impl Account {
         let run_dir = cfg.run.join(&record.name);
         let profile = record.name.clone();
         let profile_dir = cfg.profile_dir(&profile);
-        let roblox = Managed::build(
-            "roblox",
-            Arc::clone(&events),
-            true,
-            Duration::from_secs(60),
-            Some(cordial::control::watch_line),
-        );
+        let roblox =
+            Managed::build("roblox", Arc::clone(&events), true, ROBLOX_MAX_BACKOFF, Some(cordial::control::watch_line));
         let ipc_token = random_hex(32);
         let xdg_runtime = run_dir.join("xdg");
         let devctl_socket = run_dir.join("devctl.sock");

@@ -37,6 +37,14 @@ use crate::procs::Managed;
 use crate::state::RunState;
 use crate::util::{blocking, lock};
 
+/// The longest back-off of a crashing Natro.
+const MAX_BACKOFF: Duration = Duration::from_secs(120);
+/// How long ending an account's Wine session may take.
+const WINESERVER_STOP: Duration = Duration::from_secs(10);
+/// Setting up a new Wine prefix: the first boot is slow, the rest quick.
+const WINEBOOT_TIMEOUT: Duration = Duration::from_secs(180);
+const WINE_STEP_TIMEOUT: Duration = Duration::from_secs(60);
+
 pub mod library;
 
 /// What survives an image update in the account's copy of Natro.
@@ -192,7 +200,7 @@ impl Natro {
         for (key, value) in sockets {
             env.insert(key.into(), value);
         }
-        let (proc, lines) = Managed::talking("macro", Arc::clone(&events), Duration::from_secs(120));
+        let (proc, lines) = Managed::talking("macro", Arc::clone(&events), MAX_BACKOFF);
         Natro { paths, env, events, proc, lines: Mutex::new(Some(lines)), seen: Mutex::default() }
     }
 
@@ -267,7 +275,7 @@ impl Natro {
     /// Stop Natro and end the account's Wine session with it: nothing is left running.
     pub async fn stop(&self) {
         self.proc.stop().await;
-        let _ = self.wine(&self.paths.wine_bin("wineserver"), &["-k"], Duration::from_secs(10)).await;
+        let _ = self.wine(&self.paths.wine_bin("wineserver"), &["-k"], WINESERVER_STOP).await;
         *lock(&self.seen) = Seen::default();
     }
 
@@ -298,11 +306,11 @@ impl Natro {
             let _ = fs::remove_dir_all(&prefix); // half made by a setup that did not finish
             fs::create_dir_all(&self.paths.home).map_err(|e| e.to_string())?;
             let wine = self.paths.wine_bin("wine");
-            self.wine(&wine, &["wineboot", "-i"], Duration::from_secs(180)).await?;
+            self.wine(&wine, &["wineboot", "-i"], WINEBOOT_TIMEOUT).await?;
             let reg = self.paths.home.join("beehive.reg");
             fs::write(&reg, REGISTRY).map_err(|e| e.to_string())?;
-            self.wine(&wine, &["reg", "import", &windows_path(&reg)], Duration::from_secs(60)).await?;
-            self.wine(&self.paths.wine_bin("wineserver"), &["-w"], Duration::from_secs(60)).await?;
+            self.wine(&wine, &["reg", "import", &windows_path(&reg)], WINE_STEP_TIMEOUT).await?;
+            self.wine(&self.paths.wine_bin("wineserver"), &["-w"], WINE_STEP_TIMEOUT).await?;
             fs::write(prefix.join(PREFIX_READY), "").map_err(|e| e.to_string())?;
         }
         // The bridge under both its names, copied at every start so an image update brings the new

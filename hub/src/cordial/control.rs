@@ -16,6 +16,13 @@ use crate::events::Events;
 use crate::procs::{Halt, Managed, read_line_capped};
 use crate::util::{self, lock};
 
+/// How often to look for the runtime control socket while the client starts.
+const SOCKET_POLL: Duration = Duration::from_secs(2);
+/// The wait before connecting again after a session with the socket ended.
+const RECONNECT_AFTER: Duration = Duration::from_secs(3);
+/// How often to look whether a closed client is gone.
+const EXIT_POLL: Duration = Duration::from_millis(100);
+
 /// The few lines Cordial prints that change what BeeHive should do.
 pub fn watch_line(text: &str) -> Option<Halt> {
     let lowered = text.to_lowercase();
@@ -103,7 +110,7 @@ impl RuntimeControl {
     async fn run(self: Arc<Self>) {
         while self.cordial.want() {
             match self.socket().filter(|_| self.cordial.running()) {
-                None => tokio::time::sleep(Duration::from_secs(2)).await,
+                None => tokio::time::sleep(SOCKET_POLL).await,
                 Some(path) => {
                     if let Err(e) = self.session(&path).await {
                         tracing::debug!("control socket {}: {e}", path.display());
@@ -112,7 +119,7 @@ impl RuntimeControl {
                     // session's `state.get` says where that one is. Kept, a restarted game counted as joined
                     // while it still loaded, and the macro was started into its loading screen.
                     self.forget();
-                    tokio::time::sleep(Duration::from_secs(3)).await;
+                    tokio::time::sleep(RECONNECT_AFTER).await;
                 }
             }
         }
@@ -236,7 +243,7 @@ pub async fn close_client(profile_dir: &Path, grace: Duration) {
     let alive = |pid: i32| Path::new(&format!("/proc/{pid}")).exists() && !is_zombie(pid);
     let deadline = tokio::time::Instant::now() + grace;
     while holders.iter().any(|&pid| alive(pid)) && tokio::time::Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(EXIT_POLL).await;
     }
     for pid in holders.into_iter().filter(|&pid| alive(pid)) {
         let _ = kill(Pid::from_raw(pid), Signal::SIGKILL);
