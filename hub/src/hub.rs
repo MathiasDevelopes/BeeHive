@@ -178,7 +178,7 @@ impl Hub {
         for account in self.accounts() {
             let honey = if account.honey_visible() {
                 read_any = true;
-                self.reader.honey(&account.fuzzy.capture_socket, self.cfg.width).await
+                self.reader.honey(&account.capture_socket, self.cfg.width).await
             } else {
                 None
             };

@@ -339,9 +339,12 @@ function MacroPicker({ a }) {
   </div>`;
 }
 
+// Each macro's own settings page, by its id in MACROS.
+const SETTINGS = { fuzzy: FuzzySettings, natro: NatroSettings };
+
 function MacroTab({ a }) {
-  return html`<${MacroPicker} a=${a} />
-    ${a.macro?.kind === "natro" ? html`<${NatroSettings} key="natro" a=${a} />` : html`<${FuzzySettings} key="fuzzy" a=${a} />`}`;
+  const kind = SETTINGS[a.macro?.kind] ? a.macro.kind : "fuzzy";
+  return html`<${MacroPicker} a=${a} /><${SETTINGS[kind]} key=${kind} a=${a} />`;
 }
 
 function Overview({ a, roblox }) {
@@ -467,9 +470,9 @@ function EventsTab({ a }) {
 // A clean slate for the macro that plays this account; the other macro's settings stay.
 function ResetMacro({ a }) {
   const [confirm, setConfirm] = useState(false);
-  const name = macroOf(a).name;
+  const { name, resetAlso } = macroOf(a);
   return html`<div class="panel panel-pad"><h3>Start ${name} over</h3>
-    <p class="muted">Deletes ${name}'s settings and logs for this account${a.macro?.kind === "natro" ? ", with its Wine setup" : ""}.
+    <p class="muted">Deletes ${name}'s settings and logs for this account${resetAlso ? `, with ${resetAlso}` : ""}.
       The other macro's settings stay. ${a.macro_on ? "Stop the macro first." : ""}</p>
     ${confirm
       ? html`<div class="btn-group">

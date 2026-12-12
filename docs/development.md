@@ -73,6 +73,20 @@ already open in another Cordial client" until the old client died by itself.
 All internal communication is local: Unix sockets and loopback only. The
 browser never reaches a process other than the hub.
 
+### The macros
+
+`macros.rs` is the one place that asks which macro plays an account. The account
+and the web handlers call `Macros` with the account's `MacroKind` (start, stop,
+command, run state, summary, report, settings, set, logs, folder), and
+`MacroKind::runs_in` says in which phases a macro's process runs. What a macro
+does differently stays in its own module (`fuzzy.rs`, `natro.rs`); Fuzzy's
+fields and profiles are its own routes. The capture socket belongs to the
+account: both macros and the honey reader read the screen through it.
+
+Adding a macro: its module, a `MacroKind` variant and its arms in `Macros`, an
+entry in `MACROS` (`lib.js`) and in `SETTINGS` (`app.js`) with its settings
+page, its image stage in the Dockerfile, and its patches.
+
 ### Natro Macro
 
 Natro is AutoHotkey for Windows. It runs unchanged but for three small patches

@@ -125,6 +125,7 @@ const REGISTRY: &str = r#"Windows Registry Editor Version 5.00
 @="\"C:\\beehive\\RobloxPlayerBeta.exe\" \"%1\""
 "#;
 
+#[derive(Clone)]
 pub struct NatroPaths {
     /// Natro and our bridge as the image carries them: `app/` and `bin/`.
     pub image: PathBuf,
@@ -216,6 +217,11 @@ impl Natro {
             return String::new();
         }
         lock(&self.seen).status.clone()
+    }
+
+    /// What the dashboard shows of it beside the account.
+    pub fn summary(&self) -> Value {
+        json!({"status": Some(self.status()).filter(|s| !s.is_empty())})
     }
 
     /// Take in one line from beehive-natro.exe.
@@ -343,28 +349,80 @@ impl Natro {
     /// Natro's settings as it reads them: every key of `nm_config.ini` and `manual_planters.ini`, numbers
     /// as numbers. Blocking.
     pub fn settings(&self) -> Map<String, Value> {
-        let read = |file| read_ini(&fs::read_to_string(self.paths.app().join(file)).unwrap_or_default());
-        let mut settings = read(SETTINGS);
-        settings.extend(read(MANUAL_PLANTERS));
-        settings
+        read_settings(&self.paths.app())
     }
 
     /// Change one setting; Natro takes it in when it next starts. Blocking.
     pub fn set(&self, key: &str, value: &Value) -> Result<(), String> {
-        let value = ini_value(value)?;
-        if !is_key(key) {
-            return Err("Natro has no setting by that name.".into());
-        }
-        let path = self.paths.app().join(file_of(key));
-        let text = fs::read_to_string(&path).unwrap_or_default();
-        fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
-        fs::write(&path, set_ini(&text, key, &value)).map_err(|e| format!("Could not save Natro's settings: {e}"))
+        write_setting(&self.paths.app(), key, value)
     }
 
     /// The last lines of Natro's own log. Blocking.
     pub fn log(&self, limit: usize) -> Vec<String> {
         tail(&self.paths.app().join(LOG), limit)
     }
+
+    // ---- the same, as the Macro tab and the statistics ask for them ----
+
+    /// Natro reads its settings when it starts: while it runs, a change would be lost.
+    pub fn settings_locked(&self) -> bool {
+        self.proc.want()
+    }
+
+    /// Every setting in its file, whether they can be changed now, and the patterns the user
+    /// uploaded, which the pattern lists offer beside Natro's own.
+    pub async fn settings_page(&self) -> Value {
+        let locked = self.settings_locked();
+        let paths = self.paths.clone();
+        blocking(move || {
+            let library = library::list(&paths.library, &paths.image.join("app"));
+            let settings = read_settings(&paths.app());
+            json!({"ok": true, "macro": "natro", "settings": settings, "locked": locked, "patterns": library["patterns"]})
+        })
+        .await
+    }
+
+    /// One change from the Macro tab: `{"key", "value"}`.
+    pub async fn set_from(&self, body: &Value) -> Value {
+        let (key, value, app) =
+            (body["key"].as_str().unwrap_or("").to_owned(), body["value"].clone(), self.paths.app());
+        match blocking(move || write_setting(&app, &key, &value)).await {
+            Ok(()) => json!({"ok": true}),
+            Err(error) => json!({"ok": false, "error": error}),
+        }
+    }
+
+    pub async fn logs(&self, limit: usize) -> Value {
+        let path = self.paths.app().join(LOG);
+        json!({"ok": true, "logs": blocking(move || tail(&path, limit)).await})
+    }
+
+    /// Natro's planters and quests mean something while it is off too; its file is read, never written.
+    pub async fn latest_report(&self) -> Report {
+        let app = self.paths.app();
+        blocking(move || report(&app)).await
+    }
+}
+
+/// Natro's settings in its app folder `app`, as it reads them: every key of `nm_config.ini` and
+/// `manual_planters.ini`, numbers as numbers. Blocking.
+fn read_settings(app: &Path) -> Map<String, Value> {
+    let read = |file| read_ini(&fs::read_to_string(app.join(file)).unwrap_or_default());
+    let mut settings = read(SETTINGS);
+    settings.extend(read(MANUAL_PLANTERS));
+    settings
+}
+
+/// Change one setting in the app folder `app`; Natro takes it in when it next starts. Blocking.
+fn write_setting(app: &Path, key: &str, value: &Value) -> Result<(), String> {
+    let value = ini_value(value)?;
+    if !is_key(key) {
+        return Err("Natro has no setting by that name.".into());
+    }
+    let path = app.join(file_of(key));
+    let text = fs::read_to_string(&path).unwrap_or_default();
+    fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
+    fs::write(&path, set_ini(&text, key, &value)).map_err(|e| format!("Could not save Natro's settings: {e}"))
 }
 
 /// What Natro keeps about its game in its settings file in the app folder `app`, as the statistics

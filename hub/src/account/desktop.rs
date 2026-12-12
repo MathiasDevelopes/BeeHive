@@ -223,7 +223,7 @@ impl Account {
         if self.capture.want() {
             return;
         }
-        let sock = &self.fuzzy.capture_socket;
+        let sock = &self.capture_socket;
         let _ = fs::remove_file(sock); // one left by an earlier run would look like a ready service
         self.capture.configure(&["beehive-capture", &sock.display().to_string()], self.wayland_env(), None);
         self.capture.start();

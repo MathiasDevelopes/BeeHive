@@ -34,7 +34,6 @@ use tokio_stream::wrappers::WatchStream;
 use crate::account::{Account, Phase};
 use crate::auth::{Auth, SESSION_TTL, SetupError};
 use crate::cordial::{self, normalize_join_link};
-use crate::fuzzy::CALL_TIMEOUT;
 use crate::history::{self, combine};
 use crate::hub::{Hub, is_fresh};
 use crate::macros::MacroKind;
@@ -485,37 +484,23 @@ async fn macro_command(
             (done(account.use_macro(kind).await), StatusCode::CONFLICT)
         }
         "reset" => (done(account.reset_macro().await), StatusCode::CONFLICT),
-        // Natro's settings are a file it reads when it starts
-        "setting" if account.macro_kind() == MacroKind::Natro => {
-            if account.natro.proc.want() {
-                return Err(error(
-                    StatusCode::CONFLICT,
-                    "Stop the macro to change Natro's settings: it reads them when it starts.",
-                ));
-            }
-            let (key, value) = (body["key"].as_str().unwrap_or("").to_owned(), body["value"].clone());
-            let natro = Arc::clone(&account);
-            (done(blocking(move || natro.natro.set(&key, &value)).await), StatusCode::BAD_REQUEST)
-        }
-        // one change from the Macro tab, checked by the macro's own settings store
         "setting" => {
-            let args = json!({"scope": body["scope"], "key": body["key"], "value": body["value"]});
-            (account.fuzzy.call("set", args, CALL_TIMEOUT).await, StatusCode::BAD_REQUEST)
+            let kind = account.macro_kind();
+            if let Some(why) = account.macros.settings_locked(kind) {
+                return Err(error(StatusCode::CONFLICT, &why));
+            }
+            (account.macros.set(kind, &body).await, StatusCode::BAD_REQUEST)
         }
-        "field" | "profile" if account.macro_kind() == MacroKind::Natro => {
-            return Err(error(
-                StatusCode::BAD_REQUEST,
-                "Natro keeps its settings in one place: change them on the Macro tab.",
-            ));
+        // Fuzzy's own: a field's settings at once, and its profiles
+        "field" | "profile" if account.macro_kind() != MacroKind::Fuzzy => {
+            let message = format!(
+                "{} keeps its settings in one place: change them on the Macro tab.",
+                account.macro_kind().title()
+            );
+            return Err(error(StatusCode::BAD_REQUEST, &message));
         }
-        "field" => {
-            let args = json!({"field": body["field"], "settings": body["settings"]});
-            (account.fuzzy.call("set_field", args, CALL_TIMEOUT).await, StatusCode::BAD_REQUEST)
-        }
-        "profile" => {
-            let args = json!({"name": body["name"]});
-            (account.fuzzy.call("switch_profile", args, CALL_TIMEOUT).await, StatusCode::BAD_REQUEST)
-        }
+        "field" => (account.macros.fuzzy.set_field(&body).await, StatusCode::BAD_REQUEST),
+        "profile" => (account.macros.fuzzy.switch_profile(&body).await, StatusCode::BAD_REQUEST),
         _ => return Err(error(StatusCode::NOT_FOUND, "no such command")),
     };
     app.hub.poke();
@@ -531,33 +516,15 @@ fn done(result: Result<(), String>) -> Value {
     }
 }
 
-/// Everything the Macro tab shows. Fuzzy: the profile's settings, their defaults, fields and patterns.
-/// Natro: every setting in its file, and whether they can be changed now.
+/// Everything the Macro tab shows, as the macro that plays the account has it.
 async fn macro_settings(State(app): State<App>, UrlPath(name): UrlPath<String>) -> Answer {
     let account = account(&app, &name)?;
-    if account.macro_kind() == MacroKind::Natro {
-        let locked = account.natro.proc.want();
-        let natro = Arc::clone(&account);
-        let (settings, patterns) = blocking(move || {
-            let library = library::list(&natro.natro.paths.library, &natro.natro.paths.image.join("app"));
-            (natro.natro.settings(), library["patterns"].clone())
-        })
-        .await;
-        // the patterns the user uploaded, which the pattern lists offer beside Natro's own
-        let body = json!({"ok": true, "macro": "natro", "settings": settings, "locked": locked, "patterns": patterns});
-        return Ok(reply(StatusCode::OK, body));
-    }
-    macro_ask(&app, &name, "settings", Value::Null).await
+    Ok(asked(account.macros.settings(account.macro_kind()).await))
 }
 
 async fn macro_logs(State(app): State<App>, UrlPath(name): UrlPath<String>) -> Answer {
     let account = account(&app, &name)?;
-    if account.macro_kind() == MacroKind::Natro {
-        let natro = Arc::clone(&account);
-        let logs = blocking(move || natro.natro.log(200)).await;
-        return Ok(reply(StatusCode::OK, json!({"ok": true, "logs": logs})));
-    }
-    macro_ask(&app, &name, "logs", json!({"limit": 200})).await
+    Ok(asked(account.macros.logs(account.macro_kind(), 200).await))
 }
 
 // ---- Natro's patterns and paths, for every account ----
@@ -598,11 +565,10 @@ async fn natro_remove(State(app): State<App>, UrlPath((kind, name)): UrlPath<(St
     }
 }
 
-async fn macro_ask(app: &App, name: &str, cmd: &str, args: Value) -> Answer {
-    let account = account(app, name)?;
-    let result = account.fuzzy.call(cmd, args, CALL_TIMEOUT).await;
+/// A macro's answer: a refusal means it can't answer now (it is starting, or off).
+fn asked(result: Value) -> Response {
     let status = if result["ok"] == true { StatusCode::OK } else { StatusCode::CONFLICT };
-    Ok(reply(status, result))
+    reply(status, result)
 }
 
 // ---- the live screen ----

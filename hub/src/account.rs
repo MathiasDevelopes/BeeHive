@@ -40,11 +40,11 @@ use tokio::task::AbortHandle;
 
 use crate::config::Config;
 use crate::cordial::{self, RuntimeControl};
-use crate::fuzzy::{CALL_TIMEOUT, Macro, MacroPaths};
+use crate::fuzzy::{Fuzzy, FuzzyPaths};
 use crate::history::{History, Report, Sample};
 use crate::ipc;
-use crate::macros::{MacroKind, RunState};
-use crate::natro::{self, Natro, NatroPaths};
+use crate::macros::{MacroKind, Macros, RunState};
+use crate::natro::{Natro, NatroPaths};
 use crate::procs::{Events, Managed};
 use crate::roblox::Builds;
 use crate::stats::{Stats, cpu_and_memory};
@@ -77,8 +77,6 @@ const HOVER_AFTER_JOIN: Duration = Duration::from_secs(30);
 const CLIENT_GRACE: Duration = Duration::from_secs(8);
 /// What sway prints when the GPU it was given can't draw.
 const NO_RENDERER: &str = "Failed to create renderer";
-/// A macro's report for the statistics counts for this long; then the macro is taken to have stopped reporting.
-const REPORT_FRESH: Duration = Duration::from_secs(180);
 /// What Mesa's EGL prints when the driver it was told to use (on Windows: d3d12) can't start.
 const NO_DIRECTX: &str = "failed to create dri2 screen";
 
@@ -184,8 +182,6 @@ pub(crate) struct State {
     pub start_sent: Option<Instant>,
     /// The Roblox start whose loading was checked (`check_loaded`).
     pub load_checked: Option<Instant>,
-    /// The macro's last report for the statistics, and when it came.
-    pub macro_report: Option<(Instant, Report)>,
     /// (when, CPU seconds used) at the last sample, for the CPU of the minute.
     pub last_cpu: Option<(u64, f64)>,
     /// When the macro last did each timed thing, to see it do one again.
@@ -228,8 +224,9 @@ pub struct Account {
     pub capture: Arc<Managed>,
     pub roblox: Arc<Managed>,
     pub control: Arc<RuntimeControl>,
-    pub fuzzy: Macro,
-    pub natro: Natro,
+    /// The screen capture service the macros and the honey reader read the screen through.
+    pub capture_socket: PathBuf,
+    pub macros: Macros,
     pub history: History,
     pub(crate) ipc_token: String,
     state: Mutex<State>,
@@ -257,13 +254,15 @@ impl Account {
         // what the macros inherit: the hub's allowed environment and the image's PATH
         let mut macro_env = cfg.child_env.clone();
         macro_env.insert("PATH".into(), cfg.path.clone());
-        let fuzzy = Macro::new(
-            MacroPaths {
+        let capture_socket = xdg_runtime.join("capture.sock");
+        let fuzzy = Fuzzy::new(
+            FuzzyPaths {
                 src: cfg.fuzzy_src.clone(),
                 app: account_dir.join("macro"),
                 run_dir: run_dir.clone(),
                 xdg_runtime,
                 devctl_socket: devctl_socket.clone(),
+                capture_socket: capture_socket.clone(),
                 python: cfg.fuzzy_python.clone(),
             },
             (cfg.width, cfg.height),
@@ -280,7 +279,7 @@ impl Account {
             },
             macro_env,
             [
-                ("BEEHIVE_CAPTURE_SOCKET", fuzzy.capture_socket.display().to_string()),
+                ("BEEHIVE_CAPTURE_SOCKET", capture_socket.display().to_string()),
                 ("BEEHIVE_DEVCTL_SOCKET", devctl_socket.display().to_string()),
                 ("BEEHIVE_RESOLUTION", format!("{}x{}", cfg.width, cfg.height)),
             ],
@@ -297,8 +296,8 @@ impl Account {
             seat: Managed::new("seat", Arc::clone(&events)),
             capture: Managed::new("capture", Arc::clone(&events)),
             roblox,
-            fuzzy,
-            natro,
+            capture_socket,
+            macros: Macros { fuzzy, natro },
             history: History::new(account_dir.join("stats")),
             ipc_token,
             state: Mutex::new(State {
@@ -313,7 +312,6 @@ impl Account {
                 macro_was: None,
                 start_sent: None,
                 load_checked: None,
-                macro_report: None,
                 last_cpu: None,
                 last_done: BTreeMap::new(),
                 game_now: Report::default(),
@@ -358,31 +356,16 @@ impl Account {
 
     /// `None` while the macro can't be asked.
     pub fn macro_run_state(&self) -> Option<RunState> {
-        match self.macro_kind() {
-            MacroKind::Fuzzy => self.fuzzy.run_state(),
-            MacroKind::Natro => self.natro.run_state(),
-        }
+        self.macros.run_state(self.macro_kind())
     }
 
     pub fn macro_proc(&self) -> &Arc<Managed> {
-        match self.macro_kind() {
-            MacroKind::Fuzzy => &self.fuzzy.proc,
-            MacroKind::Natro => &self.natro.proc,
-        }
+        self.macros.proc(self.macro_kind())
     }
 
     /// start | stop | pause | resume, to whichever macro plays.
     async fn tell_macro(&self, action: &str) -> Value {
-        match self.macro_kind() {
-            MacroKind::Fuzzy => self.fuzzy.call(action, Value::Null, CALL_TIMEOUT).await,
-            MacroKind::Natro => self.natro.command(action).await,
-        }
-    }
-
-    /// Both macros' processes stopped: the one that plays and one left over from before a switch.
-    async fn stop_macros(&self) {
-        self.fuzzy.stop().await;
-        self.natro.stop().await;
+        self.macros.command(self.macro_kind(), action).await
     }
 
     fn xdg_runtime(&self) -> PathBuf {
@@ -456,12 +439,12 @@ impl Account {
         if let Some(hover) = self.state().hover.take() {
             hover.abort();
         }
-        self.stop_macros().await;
+        self.macros.stop_all().await;
         self.stop_roblox().await;
         for proc in [&self.vnc, &self.audio, &self.capture, &self.seat, &self.desktop] {
             proc.stop().await;
         }
-        let _ = fs::remove_file(&self.fuzzy.hub_socket);
+        let _ = fs::remove_file(&self.macros.fuzzy.hub_socket);
     }
 
     pub fn poke(&self) {
@@ -519,14 +502,7 @@ impl Account {
         if phase == Phase::SignIn {
             self.ensure_roblox(false).await;
         }
-        match self.macro_kind() {
-            MacroKind::Fuzzy if matches!(phase, Phase::Ready | Phase::Playing) => {
-                self.fuzzy.start().await; // its settings are edited in the dashboard even while it is off
-                self.fuzzy.refresh().await;
-            }
-            MacroKind::Natro if phase == Phase::Playing => self.natro.start().await,
-            _ => {}
-        }
+        self.macros.keep_up(self.macro_kind(), phase).await;
         if phase == Phase::Playing {
             self.drive_game().await;
         }
@@ -535,8 +511,7 @@ impl Account {
 
     async fn leave(&self, phase: Phase, next: Phase) {
         if phase == Phase::Playing {
-            self.fuzzy.call("stop", Value::Null, CALL_TIMEOUT).await;
-            self.natro.stop().await; // Natro only runs while playing
+            self.macros.leave_game().await;
         }
         if matches!(phase, Phase::SignIn | Phase::Playing) {
             self.stop_roblox().await;
@@ -544,7 +519,7 @@ impl Account {
             self.state().join = None;
         }
         if matches!(next, Phase::Stopped | Phase::Waiting | Phase::SignIn | Phase::Blocked) {
-            self.stop_macros().await;
+            self.macros.stop_all().await;
         }
         if next == Phase::Stopped {
             for proc in [&self.vnc, &self.audio, &self.capture, &self.seat, &self.desktop] {
@@ -639,9 +614,7 @@ impl Account {
         }
         let result = self.tell_macro(action).await;
         self.events.add(&format!("macro.{action}"), json!({"ok": result["ok"] == true}));
-        if self.macro_kind() == MacroKind::Fuzzy {
-            self.fuzzy.refresh().await;
-        }
+        self.macros.refresh(self.macro_kind()).await;
         result
     }
 
@@ -659,7 +632,7 @@ impl Account {
         }
         (self.on_change)();
         self.events.add("macro.switched", json!({"macro": kind.as_str()}));
-        self.stop_macros().await; // the next tick starts the one now chosen
+        self.macros.stop_all().await; // the next tick starts the one now chosen
         self.poke();
         Ok(())
     }
@@ -670,11 +643,8 @@ impl Account {
         if self.macro_on() {
             return Err("Stop the macro first, then reset it.".into());
         }
-        self.stop_macros().await;
-        let dir = match kind {
-            MacroKind::Fuzzy => self.fuzzy.paths.app.clone(),
-            MacroKind::Natro => self.natro.paths.home.clone(),
-        };
+        self.macros.stop_all().await;
+        let dir = self.macros.folder(kind);
         let removed = blocking(move || match fs::remove_dir_all(&dir) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
             _ => Ok(()),
@@ -710,11 +680,6 @@ impl Account {
 
     // ---- statistics (history.rs) ----
 
-    /// The macro's numbers for the statistics (Fuzzy, over hub.sock), kept for the next sample.
-    pub fn macro_reported(&self, report: Report) {
-        self.state().macro_report = Some((Instant::now(), report));
-    }
-
     /// The honey counter is on the screen: the game runs and the macro plays it.
     pub fn honey_visible(&self) -> bool {
         self.activity().key == Doing::Running
@@ -723,23 +688,11 @@ impl Account {
     /// This minute of the account. `honey` is what the hub read off its screen.
     pub async fn sample(&self, t: u64, honey: Option<u64>) -> Sample {
         let doing = self.activity().key;
-        let kind = self.macro_kind();
-        // Natro's planters and quests mean something while it is off too; its file is read, never written
-        let natro_report = if kind == MacroKind::Natro {
-            let app = self.natro.paths.app();
-            Some(blocking(move || natro::report(&app)).await)
-        } else {
-            None
-        };
+        let report = self.macros.report(self.macro_kind()).await.unwrap_or_default();
         let pids: Vec<u32> = self.processes().into_iter().filter_map(|(_, p)| p.pid()).collect();
         let (cpu_seconds, rss) = blocking(move || cpu_and_memory(pids)).await;
         let restarts = u64::from(self.roblox.restarts());
         let mut s = self.state();
-        let report = match kind {
-            MacroKind::Fuzzy => s.macro_report.clone().filter(|(at, _)| at.elapsed() < REPORT_FRESH).map(|(_, r)| r),
-            MacroKind::Natro => natro_report,
-        }
-        .unwrap_or_default();
         // a timed thing was done again when its time moved on; the first time seen only says when it was
         let done = report.done.iter().filter(|(k, t)| s.last_done.get(*k).is_some_and(|before| *t > before));
         let done: Vec<String> = done.map(|(k, _)| k.clone()).collect();
@@ -778,13 +731,7 @@ impl Account {
         let kind = self.macro_kind();
         let run_state = self.macro_run_state();
         let running = self.macro_proc().running();
-        let macro_status = match kind {
-            MacroKind::Fuzzy => {
-                let fuzzy = self.fuzzy.state();
-                json!({"status": fuzzy.get("status"), "profile": fuzzy.get("profile"), "version": fuzzy.get("version")})
-            }
-            MacroKind::Natro => json!({"status": Some(self.natro.status()).filter(|s| !s.is_empty())}),
-        };
+        let macro_status = self.macros.summary(kind);
         let resources: serde_json::Map<String, Value> = self
             .processes()
             .into_iter()

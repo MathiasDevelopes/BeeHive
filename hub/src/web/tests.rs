@@ -46,7 +46,7 @@ impl Dashboard {
         let cfg = Arc::new(Config::for_tests(tmp.path()));
         let hub = Hub::new(Arc::clone(&cfg));
         let main = hub.add_record("main").unwrap();
-        fake_socket(&main.fuzzy.socket, |line| {
+        fake_socket(&main.macros.fuzzy.socket, |line| {
             let call: Value = serde_json::from_str(line).unwrap();
             if call["cmd"] == "set" && call["args"]["key"] == "nonsense" {
                 json!({"ok": false, "error": {"setting": "nonsense", "reason": "unknown setting"}}).to_string()
@@ -211,6 +211,7 @@ async fn an_account_switches_macro_only_while_the_macro_is_off() {
     assert_eq!(settings["settings"]["FieldName1"], "Rose");
     let bad = json!({"key": "FieldName1", "value": "Rose\r\nHiveSlot=1"});
     assert_eq!(d.post("/api/accounts/main/macro/setting", bad).await.status, 400);
+    assert_eq!(d.post("/api/accounts/main/macro/profile", json!({"name": "a"})).await.status, 400); // Fuzzy's own
     d.main().state().record.macro_on = true;
     assert_eq!(d.post("/api/accounts/main/macro/use", json!({"macro": "fuzzy"})).await.status, 409);
     assert_eq!(d.post("/api/accounts/main/macro/reset", json!({})).await.status, 409);
