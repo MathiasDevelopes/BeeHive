@@ -13,6 +13,7 @@ pub mod ipc;
 pub mod macros;
 pub mod natro;
 pub mod procs;
+pub mod release;
 pub mod roblox;
 pub mod stats;
 pub mod util;

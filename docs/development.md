@@ -146,6 +146,19 @@ with one crosshair and one readout, so a dip lines up with its cause. The
 idea comes from Natro's hourly report; here it is live, interactive and the
 same for every macro.
 
+### A new BeeHive version
+
+The container cannot update itself (it has no Docker socket, on purpose), so
+the dashboard only says when `latest` is newer and shows the command. CI bakes
+the commit and repository an image is built from into it (`BEEHIVE_REVISION`,
+`BEEHIVE_REPOSITORY`); a local build has no commit and never asks. Every six
+hours the hub runs `beehive-fetch beehive-release <repo> <commit>`
+(`fetch/src/release.rs`, on Cordial's HTTP client): the newest successful
+`image.yml` run on main names the commit `latest` was built from, and GitHub's
+compare says how many commits that is ahead of ours. Two unsigned API calls per
+check; 0 (same, older, or another branch) shows nothing. `release.rs` keeps the
+answer in the hive snapshot, and "Later" hides that version in the browser.
+
 ## Layout
 
 | Path | What |

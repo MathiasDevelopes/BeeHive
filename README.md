@@ -99,7 +99,7 @@ Each account's **Overview** shows Graphics: GPU (DirectX, Windows) when the card
 > [!NOTE]
 > You can switch macros while the macro is stopped; each keeps its own settings. Natro's own patterns and paths (`.ahk`) go under **Macro → Patterns & paths**. They are code, so only add files from people you trust.
 
-To update BeeHive, `docker pull ghcr.io/mathiasdevelopes/beehive:latest` and recreate the container. The `/data` volume keeps everything.
+To update BeeHive, `docker pull ghcr.io/mathiasdevelopes/beehive:latest` and recreate the container (with Compose: `docker compose pull && docker compose up -d`). The `/data` volume keeps everything. The dashboard says when a new version is out.
 
 ## Configuration
 
@@ -111,6 +111,7 @@ All optional, as environment variables or in `.env`. See [.env.example](.env.exa
 | `BEEHIVE_FPS` | `30` | Frame cap per account |
 | `BEEHIVE_GRAPHICS` | `lean` | Graphics flags: `lean`, `aggressive`, `off` |
 | `BEEHIVE_UPDATE_HOURS` | `6` | How often to look for a new Roblox build |
+| `BEEHIVE_VERSION_CHECK` | `1` | `0` stops asking GitHub whether a new BeeHive is out |
 | `BEEHIVE_COOKIE_SECURE` | `0` | `1` behind a TLS reverse proxy |
 
 > [!WARNING]

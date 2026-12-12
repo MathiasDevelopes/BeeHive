@@ -42,6 +42,12 @@ pub struct Config {
     pub fetch_bin: String,
     /// The Cordial this image carries; a change clears automatic rollbacks.
     pub cordial_version: String,
+    /// The commit this image was built from; `None` for a local build, which never asks for a newer one.
+    pub revision: Option<String>,
+    /// Where this image is published from (`owner/name` on GitHub).
+    pub repository: String,
+    /// Ask GitHub now and then whether a newer image is published.
+    pub version_check: bool,
     /// PATH for child processes, and where their programs are looked up.
     pub path: String,
     /// The hub's environment minus its own BEEHIVE_ settings: what child processes may inherit.
@@ -93,6 +99,11 @@ impl Config {
         if !["auto", "vulkan", "gles"].contains(&graphics_backend.as_str()) {
             return Err("BEEHIVE_GRAPHICS_BACKEND is auto, vulkan or gles".into());
         }
+        let repository = var("BEEHIVE_REPOSITORY", "MathiasDevelopes/BeeHive");
+        if !is_repository(&repository) {
+            return Err(format!("BEEHIVE_REPOSITORY must look like owner/name, not {repository:?}"));
+        }
+        let revision = Some(var("BEEHIVE_REVISION", "")).filter(|r| is_commit(r));
         Ok(Config {
             data: var("BEEHIVE_DATA", "/data").into(),
             run: var("BEEHIVE_RUN_DIR", "/tmp/beehive").into(),
@@ -100,7 +111,7 @@ impl Config {
             flag_profiles: var("BEEHIVE_FLAG_PROFILES", "/etc/beehive/cordial").into(),
             listen_host: var("BEEHIVE_LISTEN_HOST", "0.0.0.0"),
             listen_port: number("BEEHIVE_LISTEN_PORT", 8080)?,
-            cookie_secure: boolean("BEEHIVE_COOKIE_SECURE"),
+            cookie_secure: boolean("BEEHIVE_COOKIE_SECURE", false),
             width,
             height,
             fps: number::<u32>("BEEHIVE_FPS", 30)?.clamp(5, 240),
@@ -115,6 +126,9 @@ impl Config {
             wine_dir: var("BEEHIVE_WINE_DIR", "/opt/wine").into(),
             fetch_bin: var("BEEHIVE_FETCH", "/usr/local/bin/beehive-fetch"),
             cordial_version: var("BEEHIVE_CORDIAL_VERSION", "dev"),
+            revision,
+            repository,
+            version_check: boolean("BEEHIVE_VERSION_CHECK", true),
             path: var("PATH", "/usr/local/bin:/usr/bin:/bin"),
             child_env: inheritable(env::vars()),
             render_nodes: "/dev/dri".into(),
@@ -148,6 +162,9 @@ impl Config {
             wine_dir: root.join("wine"),
             fetch_bin: root.join("fetch").display().to_string(),
             cordial_version: "test".into(),
+            revision: None,
+            repository: "owner/beehive".into(),
+            version_check: false,
             path: format!("{}:/usr/bin:/bin", root.join("bin").display()),
             child_env: BTreeMap::new(),
             render_nodes: root.join("dri"),
@@ -173,8 +190,24 @@ fn number<T: std::str::FromStr>(name: &str, default: T) -> Result<T, String> {
     }
 }
 
-fn boolean(name: &str) -> bool {
-    matches!(var(name, "0").trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on")
+fn boolean(name: &str, default: bool) -> bool {
+    match env::var(name).ok().filter(|v| !v.trim().is_empty()) {
+        None => default,
+        Some(v) => matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on"),
+    }
+}
+
+/// A full commit id, as git prints it.
+pub fn is_commit(text: &str) -> bool {
+    text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// `owner/name` as GitHub allows them; nothing that could change a URL's path.
+pub fn is_repository(text: &str) -> bool {
+    let part = |s: &str| {
+        !s.is_empty() && !s.starts_with('.') && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+    };
+    text.split_once('/').is_some_and(|(owner, name)| part(owner) && part(name))
 }
 
 fn parse_resolution(text: &str) -> Option<(u32, u32)> {
@@ -196,6 +229,16 @@ mod tests {
         assert_eq!(parse_resolution("800x600"), Some((800, 600)));
         for bad in ["1920", "1920x", "x1080", "19x1080", "1920x1080x2", "1920X1080", "+920x1080"] {
             assert_eq!(parse_resolution(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn repository_and_revision_cannot_bend_a_url() {
+        assert!(is_commit("0123456789abcdef0123456789abcdef01234567"));
+        assert!(!is_commit("0123456789ABCDEF0123456789abcdef01234567") && !is_commit("abc1234"));
+        assert!(is_repository("MathiasDevelopes/BeeHive") && is_repository("a-b/c_d.e"));
+        for bad in ["", "a", "a/", "/b", "a/b/c", "a/../b", "../b", "a/b?x=1", "a b/c"] {
+            assert!(!is_repository(bad), "{bad}");
         }
     }
 }

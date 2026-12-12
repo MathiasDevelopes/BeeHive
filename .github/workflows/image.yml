@@ -111,7 +111,10 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: WINE_IMAGE=${{ steps.wine-pin.outputs.image }}
+          build-args: |
+            WINE_IMAGE=${{ steps.wine-pin.outputs.image }}
+            BEEHIVE_REVISION=${{ github.sha }}
+            BEEHIVE_REPOSITORY=${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4

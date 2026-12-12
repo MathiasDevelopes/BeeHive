@@ -226,6 +226,12 @@ a { color: var(--honey); }
 .steps p { margin: 0; color: var(--muted); font-size: 13px; }
 .notice { padding: 12px 14px; border-radius: 11px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--muted); font-size: 13px; }
 .notice.warn { border-color: color-mix(in oklab, var(--warn) 40%, transparent); background: color-mix(in oklab, var(--warn) 8%, var(--panel)); color: var(--text); }
+.notice.update { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 16px; color: var(--text);
+  border-color: color-mix(in oklab, var(--honey) 45%, transparent); background: color-mix(in oklab, var(--honey) 7%, var(--panel)); }
+.update-text { flex: 1; min-width: 0; }
+.update-text p { margin: 6px 0 0; }
+.update-text a { color: var(--honey); margin-left: 4px; }
+.copyable { user-select: all; overflow-wrap: anywhere; padding: 1px 5px; border-radius: 5px; background: var(--panel-2); }
 .toast {
   position: fixed; right: 18px; bottom: 18px; z-index: 50; max-width: 380px; padding: 12px 14px; border-radius: 12px;
   background: var(--panel-2); border: 1px solid var(--line-2); box-shadow: var(--shadow); font-size: 13px;
