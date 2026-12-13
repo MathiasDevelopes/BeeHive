@@ -68,11 +68,32 @@ def pixels(data, w, h, stride, fmt, y_invert):
     return np.ascontiguousarray(rows[:, :, list(bgr)])
 
 
+def gold_text(image):
+    """The part of the honey counter that holds the number. The counter is one line, `Honey`
+    in white, the number in gold, the rate `(+1,234/sec)` in grey; read whole, the recogniser
+    squeezes that long line and runs the label, number and bracket together ("Honey4059,").
+    So keep the columns from the first gold one to the last before a wide gap, with a margin.
+    A region with no gold (another font, the counter hidden) is read whole."""
+    b, g, r = (image[:, :, i].astype(np.int16) for i in range(3))
+    gold = ((r > 150) & (g > 120) & (r - b > 60)).sum(axis=0) > 0
+    columns = np.flatnonzero(gold)
+    if len(columns) < 4:
+        return image
+    gap = max(6, image.shape[0] // 4)  # wider than the space between two digits or a comma
+    end = columns[0]
+    for x in columns[1:]:
+        if x - end > gap:
+            break
+        end = x
+    margin = image.shape[0] // 6
+    return np.ascontiguousarray(image[:, max(0, columns[0] - margin) : end + margin + 1])
+
+
 def answer(line):
     try:
         request = json.loads(line)
         x, y, w, h = (int(v) for v in request["region"])
-        image = grab(str(request["capture"]), x, y, w, h)
+        image = gold_text(grab(str(request["capture"]), x, y, w, h))
         # The region holds one line, so only the recognition model runs: about 20 ms. Finding
         # text boxes first split a counter like 12,345,678 into overlapping pieces.
         result, _ = reader(image, use_det=False, use_cls=False, use_rec=True)
