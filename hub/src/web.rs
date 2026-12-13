@@ -369,7 +369,12 @@ async fn account_history(
     let account = account(&app, &name)?;
     let (from, to, step) = stats_window(&query)?;
     let (summary, before) = account.history.report(from, to, step).await;
-    Ok(reply(StatusCode::OK, json!({"ok": true, "summary": summary, "before": before, "now": account.game_now()})))
+    let honey_problem = app.hub.reader.problem(&account.capture_socket);
+    let now = account.game_now();
+    Ok(reply(
+        StatusCode::OK,
+        json!({"ok": true, "summary": summary, "before": before, "now": now, "honey_problem": honey_problem}),
+    ))
 }
 
 /// The whole hive over a window: every account's totals, and their charts added up.

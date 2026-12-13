@@ -6,7 +6,7 @@
 //! says where the counter is and which number the text holds.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -50,6 +50,8 @@ pub struct Reader {
     /// Its answers. Taken out for a whole question and answer, so answers can't cross; a second
     /// read while one runs gets `None` (the hub reads one account at a time anyway).
     answers: Mutex<Option<mpsc::Receiver<String>>>,
+    /// Why each account's last read failed, by its capture socket; gone once a read works.
+    problems: Mutex<BTreeMap<PathBuf, String>>,
 }
 
 impl Reader {
@@ -63,12 +65,38 @@ impl Reader {
             env.insert(var.into(), "1".into());
         }
         proc.configure(&[cfg.fuzzy_python.as_str(), cfg.reader.as_str()], env, None);
-        Reader { proc, answers: Mutex::new(Some(answers)) }
+        Reader { proc, answers: Mutex::new(Some(answers)), problems: Mutex::default() }
     }
 
-    /// The honey on an account's screen, or `None` when it can't be read now.
+    /// The honey on an account's screen, or `None` when it can't be read now (`problem` says why).
     pub async fn honey(&self, capture: &Path, width: u32) -> Option<u64> {
-        parse(&self.read(capture, region(width)).await?)
+        let text = self.read(capture, region(width)).await;
+        let honey = text.as_deref().and_then(parse);
+        if text.is_some() && honey.is_none() {
+            self.note(capture, Err("it sees no number where the honey counter should be".into()));
+        }
+        honey
+    }
+
+    /// Why the honey on an account's screen could not be read last time, if it could not.
+    pub fn problem(&self, capture: &Path) -> Option<String> {
+        lock(&self.problems).get(capture).cloned()
+    }
+
+    /// Keep how a read went. A new problem is logged once, not every minute.
+    fn note(&self, capture: &Path, result: Result<(), String>) {
+        let mut problems = lock(&self.problems);
+        match result {
+            Ok(()) => {
+                problems.remove(capture);
+            }
+            Err(problem) => {
+                if problems.get(capture) != Some(&problem) {
+                    tracing::warn!("reader: cannot read the honey of {}: {problem}", capture.display());
+                    problems.insert(capture.to_path_buf(), problem);
+                }
+            }
+        }
     }
 
     /// The text in a region of an account's screen. Starts the reader when it isn't running.
@@ -76,29 +104,41 @@ impl Reader {
         if !self.proc.want() {
             self.proc.start();
         }
+        let starting = !self.proc.running();
         let mut answers = lock(&self.answers).take()?;
         let text = self.ask(&mut answers, capture, region).await;
         *lock(&self.answers) = Some(answers);
-        text
+        if !(starting && text.is_err()) {
+            self.note(capture, text.as_ref().map(|_| ()).map_err(Clone::clone)); // a reader still starting is no problem yet
+        }
+        text.ok()
     }
 
-    async fn ask(&self, answers: &mut mpsc::Receiver<String>, capture: &Path, region: [u32; 4]) -> Option<String> {
+    async fn ask(
+        &self,
+        answers: &mut mpsc::Receiver<String>,
+        capture: &Path,
+        region: [u32; 4],
+    ) -> Result<String, String> {
         while answers.try_recv().is_ok() {} // late answers to questions that timed out
         let question = json!({"capture": capture.display().to_string(), "region": region});
         if !self.proc.send(&question.to_string()).await {
-            return None;
+            return Err("the reader is not running".into());
         }
         loop {
-            let line = tokio::time::timeout(READ_TIME, answers.recv()).await.ok()??;
+            let line = match tokio::time::timeout(READ_TIME, answers.recv()).await {
+                Ok(Some(line)) => line,
+                Ok(None) => return Err("the reader stopped".into()),
+                Err(_) => return Err("the reader took too long".into()),
+            };
             let Ok(answer) = serde_json::from_str::<Value>(&line) else { continue };
             if answer["ready"] == true {
                 continue; // it has just started
             }
             if answer["ok"] != true {
-                tracing::debug!("reading {}: {}", capture.display(), answer["error"]);
-                return None;
+                return Err(answer["error"].as_str().unwrap_or("the reader failed").chars().take(200).collect());
             }
-            return answer["text"].as_str().map(str::to_owned);
+            return Ok(answer["text"].as_str().unwrap_or_default().to_owned());
         }
     }
 
@@ -155,7 +195,11 @@ done"#,
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         assert_eq!(honey, Some(1_234_567));
+        assert_eq!(reader.problem(&capture), None);
         assert_eq!(reader.read(&capture, [0, 0, 1, 1]).await, None);
+        assert_eq!(reader.problem(&capture).as_deref(), Some("no picture")); // shown on the Stats tab
+        assert_eq!(reader.honey(&capture, 1920).await, Some(1_234_567));
+        assert_eq!(reader.problem(&capture), None);
         reader.stop().await;
         assert!(!reader.proc.running());
     }
