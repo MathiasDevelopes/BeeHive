@@ -525,8 +525,14 @@ fn smoothed_honey(samples: &[&Sample]) -> Vec<(u64, u64)> {
 }
 
 /// (when, before, after) for each pair of honey readings; spending honey is not a loss of earnings.
+/// A reading over ten times the one before is not honey made in a minute but a new start of the
+/// readings (a run of misreads ended, or the reader was fixed): it counts from there.
 fn honey_steps(samples: &[&Sample]) -> Vec<(u64, u64, u64)> {
-    smoothed_honey(samples).windows(2).map(|w| (w[1].0, w[0].1, w[1].1)).collect()
+    let jump = |before: u64, after: u64| after > before.saturating_mul(10);
+    smoothed_honey(samples)
+        .windows(2)
+        .map(|w| (w[1].0, if jump(w[0].1, w[1].1) { w[1].1 } else { w[0].1 }, w[1].1))
+        .collect()
 }
 
 /// What a running total added up over the range. It goes back to 0 when the macro starts over,
@@ -557,6 +563,16 @@ mod tests {
 
     fn sample(minute: u64, honey: Option<u64>) -> Sample {
         Sample { t: 1_000_000 * 60 + minute * 60, state: "running".into(), on: true, honey, ..Sample::default() }
+    }
+
+    #[test]
+    fn a_run_of_misreads_ending_adds_no_fortune() {
+        // the counter read as "4" for a while, then right
+        let mut samples: Vec<Sample> = (0..6).map(|m| sample(m, Some(4))).collect();
+        samples.extend((6..12).map(|m| sample(m, Some(405_000_000_000 + m * 1_000_000))));
+        let refs: Vec<&Sample> = samples.iter().collect();
+        let gained: u64 = honey_steps(&refs).iter().map(|(_, before, after)| after.saturating_sub(*before)).sum();
+        assert_eq!(gained, 5_000_000);
     }
 
     #[test]
